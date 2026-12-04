@@ -19,7 +19,7 @@ interface CountsPayload {
   keys: number;
   clicks: { left: number; right: number; middle: number };
   distance_m: number;
-  hour: number;
+  hour: number[];
 }
 type Permission = "granted" | "denied";
 type View = "onboarding" | "dashboard" | "settings";
@@ -32,10 +32,8 @@ let lang: Lang = "en";
 let settings: Settings = { language: "en", milestone_notifications: true };
 let view: View = "dashboard";
 let running = false;
-let nowHour = new Date().getHours();
 let counts = { keys: 0, left: 0, right: 0, middle: 0, distance_m: 0 };
 let hourly: number[] = Array(24).fill(0);
-let hourlyTimer = 0;
 let toastTimer = 0;
 const bars: HTMLDivElement[] = [];
 
@@ -91,11 +89,12 @@ function renderNumbers(animate: boolean) {
 
 function renderChart() {
   const max = Math.max(1, ...hourly);
+  const now = new Date().getHours();
   bars.forEach((bar, h) => {
     const v = hourly[h] ?? 0;
     bar.style.height = `${(v / max) * 100}%`;
     bar.title = `${h}:00 — ${fmt(v)}`;
-    bar.classList.toggle("now", h === nowHour);
+    bar.classList.toggle("now", h === now);
   });
 }
 
@@ -152,35 +151,24 @@ function toast(msg: string) {
   toastTimer = window.setTimeout(() => el.classList.remove("show"), 3500);
 }
 
-async function loadDashboard(full: boolean) {
+async function loadDashboard() {
   try {
     const d = await invoke<Dashboard>("get_dashboard");
     running = d.running;
     hourly = d.hourly;
-    if (full) {
-      counts = {
-        keys: d.keys,
-        left: d.left_clicks,
-        right: d.right_clicks,
-        middle: d.middle_clicks,
-        distance_m: d.move_m,
-      };
-      renderNumbers(true);
-    }
+    counts = {
+      keys: d.keys,
+      left: d.left_clicks,
+      right: d.right_clicks,
+      middle: d.middle_clicks,
+      distance_m: d.move_m,
+    };
+    renderNumbers(true);
     renderStatus();
     renderChart();
   } catch (e) {
     showError(String(e));
   }
-}
-
-// The counts event has no hourly breakdown, so re-read the hourly totals at most once a second.
-function scheduleHourly() {
-  if (hourlyTimer) return;
-  hourlyTimer = window.setTimeout(() => {
-    hourlyTimer = 0;
-    void loadDashboard(false);
-  }, 1000);
 }
 
 function onCounts(p: CountsPayload) {
@@ -191,10 +179,9 @@ function onCounts(p: CountsPayload) {
     middle: p.clicks.middle,
     distance_m: p.distance_m,
   };
-  nowHour = p.hour;
+  hourly = p.hour;
   renderNumbers(true);
   renderChart();
-  scheduleHourly();
 }
 
 function applyPermission(p: Permission) {
@@ -202,7 +189,7 @@ function applyPermission(p: Permission) {
     showView("onboarding");
   } else if (view === "onboarding") {
     showView("dashboard");
-    void loadDashboard(true);
+    void loadDashboard();
   }
 }
 
@@ -214,7 +201,7 @@ function bindUi() {
     } catch (e) {
       showError(String(e));
     }
-    await loadDashboard(true);
+    await loadDashboard();
   });
   $("open-settings").addEventListener("click", () => showView("settings"));
   $("back").addEventListener("click", () => showView("dashboard"));
@@ -277,7 +264,7 @@ async function init() {
     showView("onboarding");
   } else {
     showView("dashboard");
-    await loadDashboard(true);
+    await loadDashboard();
   }
 }
 
