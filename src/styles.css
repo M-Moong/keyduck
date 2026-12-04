@@ -1,15 +1,94 @@
 :root {
   color-scheme: light dark;
-  font-family: system-ui, sans-serif;
+  --bg: #f6f6f6;
+  --fg: #1a1a1a;
+  --muted: #777;
+  --card: #fff;
+  --accent: #3b82f6;
+  --error: #c0392b;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #1e1e1e;
+    --fg: #eee;
+    --muted: #999;
+    --card: #2a2a2a;
+    --accent: #60a5fa;
+    --error: #ff7b6b;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #1e1e1e;
+  --fg: #eee;
+  --muted: #999;
+  --card: #2a2a2a;
+  --accent: #60a5fa;
+  --error: #ff7b6b;
 }
 body {
   margin: 0;
-  background: #f6f6f6;
-  color: #1a1a1a;
+  background: var(--bg);
+  color: var(--fg);
 }
-@media (prefers-color-scheme: dark) {
-  body {
-    background: #1e1e1e;
-    color: #eee;
-  }
+.container {
+  padding: 16px;
+  max-width: 480px;
+  margin: 0 auto;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 14px; margin: 20px 0 8px; }
+button {
+  padding: 6px 16px;
+  font-size: 14px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--accent);
+  color: #fff;
+  cursor: pointer;
+}
+.muted { color: var(--muted); font-size: 12px; margin: 4px 0; }
+.error { color: var(--error); font-size: 13px; white-space: pre-wrap; }
+.cards {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+.card {
+  background: var(--card);
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+}
+.label { font-size: 12px; color: var(--muted); }
+.card strong { font-size: 26px; font-variant-numeric: tabular-nums; }
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 140px;
+  background: var(--card);
+  border-radius: 8px;
+  padding: 8px;
+  box-sizing: border-box;
+}
+.bar {
+  flex: 1;
+  min-height: 1px;
+  background: var(--accent);
+  border-radius: 2px 2px 0 0;
+}
+.axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: var(--muted);
+  margin-top: 4px;
 }

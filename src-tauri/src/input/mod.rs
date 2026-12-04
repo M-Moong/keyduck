@@ -1,0 +1,15 @@
+//! Global input listener. Each platform backend folds events into a shared `Delta`.
+//! Backends expose `start(sink) -> Result<Listener, String>` and `Listener::stop(self)`.
+
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::{start, Listener};
+
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+pub use windows::{start, Listener};
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+compile_error!("Desktrace supports only macOS and Windows");

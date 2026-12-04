@@ -1,0 +1,129 @@
+//! macOS backend: listen-only CGEventTap. rdev is not used here because its keyboard
+//! path calls TIS (keyboard layout) APIs off the main queue, which aborts on recent macOS.
+//! shortcut: a listen-only tap sees key identity too, but we read only the auto-repeat flag and never the keycode.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc;
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+use core_foundation::runloop::{kCFRunLoopCommonModes, kCFRunLoopDefaultMode, CFRunLoop};
+use core_graphics::event::{
+    CGEvent, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType,
+    CallbackResult, EventField,
+};
+
+use crate::stats::{Button, Delta, InputEvent};
+
+#[link(name = "CoreGraphics", kind = "framework")]
+extern "C" {
+    fn CGPreflightListenEventAccess() -> bool;
+}
+
+pub const PERMISSION_MSG: &str = "Input Monitoring permission is required. Open System Settings > Privacy & Security > Input Monitoring, allow Desktrace, then restart the app.";
+
+pub struct Listener {
+    stop: Arc<AtomicBool>,
+    thread: JoinHandle<()>,
+}
+
+pub fn start(sink: Arc<Mutex<Delta>>) -> Result<Listener, String> {
+    if !unsafe { CGPreflightListenEventAccess() } {
+        return Err(PERMISSION_MSG.to_string());
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let (ready_tx, ready_rx) = mpsc::channel::<Result<(), String>>();
+    let thread_stop = stop.clone();
+    let thread = std::thread::spawn(move || {
+        let events = vec![
+            CGEventType::KeyDown,
+            CGEventType::LeftMouseDown,
+            CGEventType::RightMouseDown,
+            CGEventType::OtherMouseDown,
+            CGEventType::MouseMoved,
+            CGEventType::LeftMouseDragged,
+            CGEventType::RightMouseDragged,
+            CGEventType::OtherMouseDragged,
+        ];
+        let tap = CGEventTap::new(
+            CGEventTapLocation::Session,
+            CGEventTapPlacement::HeadInsertEventTap,
+            CGEventTapOptions::ListenOnly,
+            events,
+            move |_proxy, etype, event: &CGEvent| {
+                if let Some(ev) = to_input_event(etype, event) {
+                    sink.lock().unwrap().apply(ev);
+                }
+                CallbackResult::Keep
+            },
+        );
+        let tap = match tap {
+            Ok(tap) => tap,
+            Err(()) => {
+                let _ = ready_tx.send(Err(PERMISSION_MSG.to_string()));
+                return;
+            }
+        };
+        let source = tap
+            .mach_port()
+            .create_runloop_source(0)
+            .expect("CFRunLoopSource creation failed");
+        CFRunLoop::get_current().add_source(&source, unsafe { kCFRunLoopCommonModes });
+        tap.enable();
+        let _ = ready_tx.send(Ok(()));
+
+        // Poll the stop flag between run-loop slices, so stop() never races a not-yet-running loop.
+        while !thread_stop.load(Ordering::SeqCst) {
+            CFRunLoop::run_in_mode(unsafe { kCFRunLoopDefaultMode }, Duration::from_millis(200), false);
+        }
+        // `tap` drops here, which invalidates the event port.
+        drop(tap);
+    });
+
+    match ready_rx.recv() {
+        Ok(Ok(())) => Ok(Listener { stop, thread }),
+        Ok(Err(e)) => {
+            let _ = thread.join();
+            Err(e)
+        }
+        Err(_) => Err("input listener thread exited before starting".to_string()),
+    }
+}
+
+impl Listener {
+    pub fn stop(self) {
+        self.stop.store(true, Ordering::SeqCst);
+        let _ = self.thread.join();
+    }
+}
+
+fn to_input_event(etype: CGEventType, event: &CGEvent) -> Option<InputEvent> {
+    match etype {
+        CGEventType::KeyDown => {
+            // Auto-repeat is holding a key down, not a new press.
+            if event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT) != 0 {
+                None
+            } else {
+                Some(InputEvent::Key)
+            }
+        }
+        CGEventType::LeftMouseDown => Some(InputEvent::Click(Button::Left)),
+        CGEventType::RightMouseDown => Some(InputEvent::Click(Button::Right)),
+        CGEventType::OtherMouseDown => {
+            // Button number 2 is the middle button; back/forward buttons are ignored.
+            match event.get_integer_value_field(EventField::MOUSE_EVENT_BUTTON_NUMBER) {
+                2 => Some(InputEvent::Click(Button::Middle)),
+                _ => None,
+            }
+        }
+        CGEventType::MouseMoved
+        | CGEventType::LeftMouseDragged
+        | CGEventType::RightMouseDragged
+        | CGEventType::OtherMouseDragged => Some(InputEvent::MouseMove {
+            dx: event.get_integer_value_field(EventField::MOUSE_EVENT_DELTA_X) as f64,
+            dy: event.get_integer_value_field(EventField::MOUSE_EVENT_DELTA_Y) as f64,
+        }),
+        _ => None,
+    }
+}

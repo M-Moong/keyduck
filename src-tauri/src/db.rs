@@ -1,0 +1,96 @@
+//! Per-hour totals in local SQLite. Daily numbers are sums over a day's hourly rows.
+
+use std::path::Path;
+
+use chrono::{Local, Timelike};
+use rusqlite::{params, Connection, Result};
+
+use crate::stats::Delta;
+
+pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
+    let conn = Connection::open(path)?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS hourly (
+            date TEXT NOT NULL,
+            hour INTEGER NOT NULL,
+            keys INTEGER NOT NULL,
+            left_clicks INTEGER NOT NULL,
+            right_clicks INTEGER NOT NULL,
+            middle_clicks INTEGER NOT NULL,
+            move_px REAL NOT NULL,
+            PRIMARY KEY (date, hour)
+        );",
+    )?;
+    Ok(conn)
+}
+
+/// Local (date "YYYY-MM-DD", hour 0-23) right now.
+pub fn local_now() -> (String, u32) {
+    let now = Local::now();
+    (now.format("%Y-%m-%d").to_string(), now.hour())
+}
+
+pub fn add(conn: &Connection, date: &str, hour: u32, d: &Delta) -> Result<()> {
+    conn.execute(
+        "INSERT INTO hourly (date, hour, keys, left_clicks, right_clicks, middle_clicks, move_px)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT (date, hour) DO UPDATE SET
+            keys = keys + excluded.keys,
+            left_clicks = left_clicks + excluded.left_clicks,
+            right_clicks = right_clicks + excluded.right_clicks,
+            middle_clicks = middle_clicks + excluded.middle_clicks,
+            move_px = move_px + excluded.move_px",
+        params![
+            date,
+            hour,
+            d.keys as i64,
+            d.left as i64,
+            d.right as i64,
+            d.middle as i64,
+            d.move_px
+        ],
+    )?;
+    Ok(())
+}
+
+pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
+    let mut stmt = conn.prepare(
+        "SELECT hour, keys, left_clicks, right_clicks, middle_clicks, move_px
+         FROM hourly WHERE date = ?1 ORDER BY hour",
+    )?;
+    let rows = stmt.query_map([date], |r| {
+        Ok((
+            r.get::<_, u32>(0)?,
+            Delta {
+                keys: r.get::<_, i64>(1)? as u64,
+                left: r.get::<_, i64>(2)? as u64,
+                right: r.get::<_, i64>(3)? as u64,
+                middle: r.get::<_, i64>(4)? as u64,
+                move_px: r.get(5)?,
+            },
+        ))
+    })?;
+    rows.collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn add_accumulates_same_hour_and_keeps_days_separate() {
+        let conn = open(":memory:").unwrap();
+        let d = Delta { keys: 2, left: 1, move_px: 1.5, ..Default::default() };
+        add(&conn, "2026-01-01", 10, &d).unwrap();
+        add(&conn, "2026-01-01", 10, &d).unwrap();
+        add(&conn, "2026-01-02", 10, &d).unwrap();
+
+        let rows = day_rows(&conn, "2026-01-01").unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].0, 10);
+        assert_eq!(rows[0].1.keys, 4);
+        assert_eq!(rows[0].1.left, 2);
+        assert!((rows[0].1.move_px - 3.0).abs() < 1e-9);
+        assert_eq!(day_rows(&conn, "2026-01-02").unwrap().len(), 1);
+    }
+}

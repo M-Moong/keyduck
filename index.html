@@ -8,6 +8,35 @@
     <script type="module" src="/src/main.ts" defer></script>
   </head>
   <body>
-    <main></main>
+    <main class="container">
+      <header>
+        <h1>Desktrace</h1>
+        <button id="toggle" type="button">Start</button>
+      </header>
+      <p class="muted" id="status">Stopped</p>
+      <p class="error" id="error" hidden></p>
+
+      <section class="cards">
+        <div class="card">
+          <span class="label">Key presses</span>
+          <strong id="keys">0</strong>
+        </div>
+        <div class="card">
+          <span class="label">Mouse clicks</span>
+          <strong id="clicks">0</strong>
+          <small class="muted" id="clicks-detail"></small>
+        </div>
+        <div class="card">
+          <span class="label">Mouse moved</span>
+          <strong id="move">0.0 m</strong>
+        </div>
+      </section>
+
+      <section>
+        <h2>Today by hour (keys + clicks)</h2>
+        <div class="chart" id="chart"></div>
+        <div class="axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+      </section>
+    </main>
   </body>
 </html>
