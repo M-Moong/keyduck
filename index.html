@@ -9,34 +9,88 @@
   </head>
   <body>
     <main class="container">
-      <header>
-        <h1>Desktrace</h1>
-        <button id="toggle" type="button">Start</button>
-      </header>
-      <p class="muted" id="status">Stopped</p>
+      <!-- Onboarding: shown while permission is denied -->
+      <section id="onboarding" class="view" hidden>
+        <div class="onb">
+          <div class="onb-icon" aria-hidden="true">⌨️</div>
+          <h1 data-i18n="onbTitle"></h1>
+          <p class="lead" data-i18n="onbWhy"></p>
+          <p class="privacy" data-i18n="onbPrivacy"></p>
+          <button id="open-perm" class="primary wide" type="button" data-i18n="openSettings"></button>
+          <p class="waiting"><span class="pulse" aria-hidden="true"></span><span data-i18n="waiting"></span></p>
+        </div>
+      </section>
+
+      <!-- Dashboard -->
+      <section id="dashboard" class="view">
+        <header>
+          <div class="title">
+            <h1 data-i18n="appName"></h1>
+            <span id="status" class="pill"></span>
+          </div>
+          <div class="actions">
+            <button id="toggle" class="primary" type="button"></button>
+            <button id="open-settings" class="icon-btn" type="button" data-i18n-label="settings">⚙</button>
+          </div>
+        </header>
+
+        <div class="cards">
+          <div class="card hero">
+            <span class="label" data-i18n="keys"></span>
+            <strong id="keys" class="num">0</strong>
+          </div>
+          <div class="row">
+            <div class="card">
+              <span class="label" data-i18n="clicks"></span>
+              <strong id="clicks" class="num">0</strong>
+              <small class="muted" id="clicks-detail"></small>
+            </div>
+            <div class="card">
+              <span class="label" data-i18n="distance"></span>
+              <strong id="move" class="num">0 m</strong>
+            </div>
+          </div>
+        </div>
+
+        <section class="card chart-card">
+          <h2 data-i18n="byHour"></h2>
+          <div class="chart" id="chart"></div>
+          <div class="axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+        </section>
+      </section>
+
+      <!-- Settings -->
+      <section id="settings" class="view" hidden>
+        <header>
+          <div class="title">
+            <button id="back" class="icon-btn" type="button" data-i18n-label="back">←</button>
+            <h1 data-i18n="settings"></h1>
+          </div>
+        </header>
+        <div class="cards">
+          <div class="card setting">
+            <span data-i18n="language"></span>
+            <div class="seg">
+              <button type="button" data-lang="ko" aria-pressed="false">한국어</button>
+              <button type="button" data-lang="en" aria-pressed="false">English</button>
+            </div>
+          </div>
+          <div class="card setting">
+            <div>
+              <div data-i18n="milestones"></div>
+              <small class="muted" data-i18n="milestoneHint"></small>
+            </div>
+            <label class="switch">
+              <input id="milestones" type="checkbox" />
+              <span></span>
+            </label>
+          </div>
+        </div>
+      </section>
+
       <p class="error" id="error" hidden></p>
-
-      <section class="cards">
-        <div class="card">
-          <span class="label">Key presses</span>
-          <strong id="keys">0</strong>
-        </div>
-        <div class="card">
-          <span class="label">Mouse clicks</span>
-          <strong id="clicks">0</strong>
-          <small class="muted" id="clicks-detail"></small>
-        </div>
-        <div class="card">
-          <span class="label">Mouse moved</span>
-          <strong id="move">0.0 m</strong>
-        </div>
-      </section>
-
-      <section>
-        <h2>Today by hour (keys + clicks)</h2>
-        <div class="chart" id="chart"></div>
-        <div class="axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
-      </section>
     </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
   </body>
 </html>
