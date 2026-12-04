@@ -94,9 +94,50 @@ impl From<&Delta> for DashboardTotals {
     }
 }
 
+pub const MILESTONE_STEP: u64 = 10_000;
+
+/// Milestones passed when the key count goes from `prev` to `now`. Empty if it did not rise (e.g. day rollover).
+pub fn crossed_milestones(prev: u64, now: u64) -> impl Iterator<Item = u64> {
+    (prev / MILESTONE_STEP + 1..=now / MILESTONE_STEP).map(|k| k * MILESTONE_STEP)
+}
+
+pub fn milestone_message(lang: &str, keys: u64) -> String {
+    let n = group_thousands(keys);
+    if lang == "ko" {
+        format!("키보드 {n}타 돌파!")
+    } else {
+        format!("{n} keystrokes!")
+    }
+}
+
+pub fn group_thousands(n: u64) -> String {
+    let s = n.to_string();
+    s.as_bytes()
+        .rchunks(3)
+        .rev()
+        .map(|c| std::str::from_utf8(c).unwrap())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn milestones_fire_once_per_crossing() {
+        assert_eq!(crossed_milestones(9_999, 10_000).collect::<Vec<_>>(), vec![10_000]);
+        assert_eq!(crossed_milestones(10_000, 10_000).count(), 0);
+        assert_eq!(crossed_milestones(0, 9_999).count(), 0);
+        assert_eq!(crossed_milestones(9_000, 31_000).collect::<Vec<_>>(), vec![10_000, 20_000, 30_000]);
+        assert_eq!(crossed_milestones(20_000, 5_000).count(), 0); // day rollover
+    }
+
+    #[test]
+    fn milestone_message_per_language() {
+        assert_eq!(milestone_message("ko", 10_000), "키보드 10,000타 돌파!");
+        assert_eq!(milestone_message("en", 1_230_000), "1,230,000 keystrokes!");
+    }
 
     #[test]
     fn apply_counts_each_kind_separately() {

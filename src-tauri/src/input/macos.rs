@@ -28,8 +28,12 @@ pub struct Listener {
     thread: JoinHandle<()>,
 }
 
+pub fn permission_granted() -> bool {
+    unsafe { CGPreflightListenEventAccess() }
+}
+
 pub fn start(sink: Arc<Mutex<Delta>>) -> Result<Listener, String> {
-    if !unsafe { CGPreflightListenEventAccess() } {
+    if !permission_granted() {
         return Err(PERMISSION_MSG.to_string());
     }
     let stop = Arc::new(AtomicBool::new(false));

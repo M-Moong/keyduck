@@ -13,6 +13,10 @@ type Sink = Arc<Mutex<Delta>>;
 static ACTIVE_SINK: Mutex<Option<Sink>> = Mutex::new(None);
 static SPAWN_HOOK: Once = Once::new();
 
+pub fn permission_granted() -> bool {
+    true // rdev needs no OS permission
+}
+
 pub struct Listener;
 
 pub fn start(sink: Sink) -> Result<Listener, String> {
