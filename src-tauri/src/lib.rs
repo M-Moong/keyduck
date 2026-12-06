@@ -236,6 +236,11 @@ fn permission_status() -> &'static str {
 }
 
 #[tauri::command]
+fn restart_app(app: AppHandle) {
+    app.restart()
+}
+
+#[tauri::command]
 fn open_permission_settings() -> Result<(), String> {
     #[cfg(target_os = "macos")]
     std::process::Command::new("open")
@@ -303,6 +308,9 @@ pub fn run() {
                 .build(app)?;
             app.manage(TrayItems { keys, clicks, dist, toggle });
 
+            if !input::permission_granted() {
+                input::request_permission();
+            }
             spawn_ticker(app.handle().clone());
             Ok(())
         })
@@ -312,6 +320,7 @@ pub fn run() {
             get_dashboard,
             permission_status,
             open_permission_settings,
+            restart_app,
             get_settings,
             set_settings
         ])

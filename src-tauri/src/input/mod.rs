@@ -4,12 +4,12 @@
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub use macos::{permission_granted, start, Listener};
+pub use macos::{permission_granted, request_permission, start, Listener};
 
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
-pub use windows::{permission_granted, start, Listener};
+pub use windows::{permission_granted, request_permission, start, Listener};
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 compile_error!("Desktrace supports only macOS and Windows");

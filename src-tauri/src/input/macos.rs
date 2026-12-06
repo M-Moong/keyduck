@@ -19,6 +19,7 @@ use crate::stats::{Button, Delta, InputEvent};
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
     fn CGPreflightListenEventAccess() -> bool;
+    fn CGRequestListenEventAccess() -> bool;
 }
 
 pub const PERMISSION_MSG: &str = "Input Monitoring permission is required. Open System Settings > Privacy & Security > Input Monitoring, allow Desktrace, then restart the app.";
@@ -30,6 +31,11 @@ pub struct Listener {
 
 pub fn permission_granted() -> bool {
     unsafe { CGPreflightListenEventAccess() }
+}
+
+/// Registers the app in the Input Monitoring list and shows the system prompt once.
+pub fn request_permission() {
+    unsafe { CGRequestListenEventAccess() };
 }
 
 pub fn start(sink: Arc<Mutex<Delta>>) -> Result<Listener, String> {
