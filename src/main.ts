@@ -23,19 +23,35 @@ interface CountsPayload {
 }
 type Permission = "granted" | "denied";
 type View = "onboarding" | "dashboard" | "settings";
+interface Counts {
+  keys: number;
+  left: number;
+  right: number;
+  middle: number;
+  distance_m: number;
+}
 
 const $ = (id: string) => document.getElementById(id)!;
+const root = document.documentElement;
 const VIEWS: View[] = ["onboarding", "dashboard", "settings"];
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const MILESTONE = 10_000;
+const FIELD_M = 105; // football pitch length
+const ROUTE_M = 325_000; // Seoul–Busan, straight line
+const WINDOW_MS = 2000; // typing-speed window
+const FAST_KPS = 6; // keys per second that reads as full heat
+const IDLE_MS = 6000;
 
 let lang: Lang = "en";
 let settings: Settings = { language: "en", milestone_notifications: true };
 let view: View = "dashboard";
 let running = false;
-let counts = { keys: 0, left: 0, right: 0, middle: 0, distance_m: 0 };
+let counts: Counts = { keys: 0, left: 0, right: 0, middle: 0, distance_m: 0 };
 let hourly: number[] = Array(24).fill(0);
 let toastTimer = 0;
+let idleTimer = 0;
 const bars: HTMLDivElement[] = [];
+const lastBump: Record<string, number> = {};
 
 function t(key: Key, vars: Record<string, string> = {}): string {
   let s: string = DICT[lang][key];
@@ -44,6 +60,12 @@ function t(key: Key, vars: Record<string, string> = {}): string {
 }
 const fmt = (n: number) => Math.round(n).toLocaleString(lang === "ko" ? "ko-KR" : "en-US");
 const fmtDist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(1)} m`);
+function compare(m: number): string {
+  if (m >= ROUTE_M) return t("cmpRoute", { n: (m / ROUTE_M).toFixed(2) });
+  if (m >= FIELD_M) return t("cmpFields", { n: fmt(m / FIELD_M) });
+  return t("cmpPct", { n: fmt((m / FIELD_M) * 100) });
+}
+const clicksOf = (c: Counts) => c.left + c.right + c.middle;
 
 function showError(msg: string) {
   const el = $("error");
@@ -79,12 +101,17 @@ function tween(id: string, to: number, format: (n: number) => string, animate = 
 }
 
 function renderNumbers(animate: boolean) {
-  const { left, right, middle } = counts;
   tween("keys", counts.keys, fmt, animate);
-  tween("clicks", left + right + middle, fmt, animate);
+  tween("clicks", clicksOf(counts), fmt, animate);
   tween("move", counts.distance_m, fmtDist, animate);
-  $("clicks-detail").textContent =
-    `${t("left")} ${fmt(left)} · ${t("right")} ${fmt(right)} · ${t("middle")} ${fmt(middle)}`;
+  $("clk-l").textContent = fmt(counts.left);
+  $("clk-r").textContent = fmt(counts.right);
+  $("clk-m").textContent = fmt(counts.middle);
+  $("compare").textContent = compare(counts.distance_m);
+  const into = counts.keys % MILESTONE;
+  $("progress-fill").style.transform = `scaleX(${into / MILESTONE})`;
+  $("progress-left").textContent = t("toGo", { n: fmt(MILESTONE - into) });
+  root.toggleAttribute("data-empty", counts.keys + clicksOf(counts) + counts.distance_m === 0);
 }
 
 function renderChart() {
@@ -92,7 +119,7 @@ function renderChart() {
   const now = new Date().getHours();
   bars.forEach((bar, h) => {
     const v = hourly[h] ?? 0;
-    bar.style.height = `${(v / max) * 100}%`;
+    bar.style.transform = `scaleY(${Math.max(v / max, 0.03)})`;
     bar.title = `${h}:00 — ${fmt(v)}`;
     bar.classList.toggle("now", h === now);
   });
@@ -100,8 +127,9 @@ function renderChart() {
 
 function renderStatus() {
   $("status").textContent = running ? t("counting") : t("stopped");
-  $("status").classList.toggle("on", running);
   $("toggle").textContent = running ? t("stop") : t("start");
+  root.dataset.state = running ? "running" : "stopped";
+  if (!running) root.setAttribute("data-idle", "");
 }
 
 function renderSettings() {
@@ -120,7 +148,7 @@ function renderAll() {
 
 function applyLang(l: Lang) {
   lang = l;
-  document.documentElement.lang = l;
+  root.lang = l;
   document.querySelectorAll<HTMLElement>("[data-i18n]").forEach((el) => {
     el.textContent = t(el.dataset.i18n as Key);
   });
@@ -144,11 +172,71 @@ async function saveSettings(next: Settings) {
 }
 
 function toast(msg: string) {
-  const el = $("toast");
-  el.textContent = msg;
-  el.classList.add("show");
+  $("toast").querySelector(".toast-text")!.textContent = msg;
+  $("toast").classList.add("show");
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.classList.remove("show"), 3500);
+  toastTimer = window.setTimeout(() => $("toast").classList.remove("show"), 3500);
+}
+
+// Burst of particles around the hero number on a milestone. Transform and opacity only.
+function celebrate() {
+  if (reduceMotion) return;
+  const host = $("celebrate");
+  const colors = ["var(--c-keys)", "var(--c-click)", "var(--c-dist)"];
+  for (let i = 0; i < 18; i++) {
+    const a = (i / 18) * Math.PI * 2;
+    const d = 80 + ((i * 37) % 40);
+    const p = document.createElement("i");
+    p.style.background = colors[i % 3];
+    host.append(p);
+    p.animate(
+      [
+        { transform: "translate(0, 0) scale(0.6)", opacity: 1 },
+        { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d}px) scale(1)`, opacity: 0 },
+      ],
+      { duration: 1000, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)", fill: "forwards" },
+    ).onfinish = () => p.remove();
+  }
+}
+
+// Key-rate heat: a rAF loop that runs only while typing decays, then stops.
+let typing: { t: number; n: number }[] = [];
+let heat = 0;
+let heatRaf = 0;
+function noteTyping(n: number) {
+  if (reduceMotion) return;
+  typing.push({ t: performance.now(), n });
+  if (!heatRaf) heatRaf = requestAnimationFrame(stepHeat);
+}
+function stepHeat(now: number) {
+  typing = typing.filter((s) => now - s.t < WINDOW_MS);
+  const kps = typing.reduce((a, s) => a + s.n, 0) / (WINDOW_MS / 1000);
+  heat += (Math.min(1, kps / FAST_KPS) - heat) * 0.12;
+  if (typing.length === 0 && heat < 0.01) {
+    heat = 0;
+    root.style.setProperty("--heat", "0");
+    heatRaf = 0;
+    return;
+  }
+  root.style.setProperty("--heat", heat.toFixed(3));
+  heatRaf = requestAnimationFrame(stepHeat);
+}
+
+// Scale pop on a card when its own count rises, at most once per 700ms.
+function bump(id: string) {
+  const now = performance.now();
+  if (reduceMotion || now - (lastBump[id] ?? 0) < 700) return;
+  lastBump[id] = now;
+  $(id).animate(
+    [{ transform: "scale(1)" }, { transform: "scale(1.035)" }, { transform: "scale(1)" }],
+    { duration: 300, easing: "ease-out" },
+  );
+}
+
+function markActive() {
+  root.removeAttribute("data-idle");
+  clearTimeout(idleTimer);
+  idleTimer = window.setTimeout(() => root.setAttribute("data-idle", ""), IDLE_MS);
 }
 
 async function loadDashboard() {
@@ -172,6 +260,7 @@ async function loadDashboard() {
 }
 
 function onCounts(p: CountsPayload) {
+  const prev = counts;
   counts = {
     keys: p.keys,
     left: p.clicks.left,
@@ -180,8 +269,15 @@ function onCounts(p: CountsPayload) {
     distance_m: p.distance_m,
   };
   hourly = p.hour;
+  if (counts.keys > prev.keys) {
+    noteTyping(counts.keys - prev.keys);
+    bump("card-keys");
+  }
+  if (clicksOf(counts) > clicksOf(prev)) bump("card-clicks");
+  if (counts.distance_m > prev.distance_m) bump("card-dist");
   renderNumbers(true);
   renderChart();
+  markActive();
 }
 
 function applyPermission(p: Permission) {
@@ -209,9 +305,25 @@ function bindUi() {
     showError("");
     try {
       await invoke("open_permission_settings");
+      $("restart-block").hidden = false;
     } catch (e) {
       showError(String(e));
     }
+  });
+  $("restart").addEventListener("click", async () => {
+    showError("");
+    try {
+      await invoke("restart_app");
+    } catch (e) {
+      showError(String(e));
+    }
+  });
+  // Users often come back from System Settings by switching windows, so re-check then.
+  window.addEventListener("focus", () => {
+    if (view !== "onboarding") return;
+    invoke<Permission>("permission_status")
+      .then(applyPermission)
+      .catch(() => {});
   });
   document.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach((b) => {
     b.addEventListener("click", () => {
@@ -226,12 +338,19 @@ function bindUi() {
       milestone_notifications: (e.target as HTMLInputElement).checked,
     });
   });
+  // Stop animation work while the window is hidden; the rAF loops also pause on their own.
+  document.addEventListener("visibilitychange", () => {
+    root.toggleAttribute("data-paused", document.hidden);
+  });
 }
 
 async function init() {
+  if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
+
   // Listen before the first invoke so no event is missed.
   void listen<CountsPayload>("counts-updated", (e) => onCounts(e.payload));
   void listen<{ keys: number }>("milestone", (e) => {
+    celebrate();
     if (settings.milestone_notifications) toast(t("milestoneToast", { n: fmt(e.payload.keys) }));
   });
   void listen<Permission>("permission-changed", (e) => applyPermission(e.payload));
@@ -253,6 +372,7 @@ async function init() {
     // keep English defaults when the backend has no settings yet
   }
   applyLang(settings.language);
+  markActive();
 
   let perm: Permission = "granted";
   try {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-state="stopped">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -12,62 +12,99 @@
       <!-- Onboarding: shown while permission is denied -->
       <section id="onboarding" class="view" hidden>
         <div class="onb">
-          <div class="onb-icon" aria-hidden="true">⌨️</div>
+          <div class="orb" aria-hidden="true"><span></span><b>⌨️</b></div>
           <h1 data-i18n="onbTitle"></h1>
           <p class="lead" data-i18n="onbWhy"></p>
-          <p class="privacy" data-i18n="onbPrivacy"></p>
-          <button id="open-perm" class="primary wide" type="button" data-i18n="openSettings"></button>
+          <p class="privacy"><span aria-hidden="true">🔒</span> <span data-i18n="onbPrivacy"></span></p>
+          <button id="open-perm" class="btn primary wide" type="button" data-i18n="openSettings"></button>
+          <div id="restart-block" class="restart" hidden>
+            <p class="muted" data-i18n="restartAsk"></p>
+            <button id="restart" class="btn ghost wide" type="button" data-i18n="restartBtn"></button>
+          </div>
           <p class="waiting"><span class="pulse" aria-hidden="true"></span><span data-i18n="waiting"></span></p>
         </div>
       </section>
 
       <!-- Dashboard -->
       <section id="dashboard" class="view">
-        <header>
-          <div class="title">
-            <h1 data-i18n="appName"></h1>
-            <span id="status" class="pill"></span>
+        <header class="topbar">
+          <div class="brand">
+            <span class="logo breathe" aria-hidden="true"></span>
+            <div>
+              <h1 data-i18n="appName"></h1>
+              <p class="tagline" data-i18n="tagline"></p>
+            </div>
           </div>
           <div class="actions">
-            <button id="toggle" class="primary" type="button"></button>
             <button id="open-settings" class="icon-btn" type="button" data-i18n-label="settings">⚙</button>
           </div>
         </header>
 
-        <div class="cards">
-          <div class="card hero">
-            <span class="label" data-i18n="keys"></span>
-            <strong id="keys" class="num">0</strong>
-          </div>
+        <div class="controls">
+          <span id="status" class="pill"></span>
+          <button id="toggle" class="btn primary small" type="button"></button>
+        </div>
+
+        <div class="grid">
+          <article class="card hero" id="card-keys">
+            <div class="glow" aria-hidden="true"></div>
+            <div class="hero-top">
+              <span class="label" data-i18n="keys"></span>
+              <svg id="sleepy" class="sleepy" viewBox="0 0 64 64" aria-hidden="true">
+                <path class="zz" d="M44 8h10l-10 11h10" />
+                <path class="zz z2" d="M54 22h6l-6 7h6" />
+                <path d="M16 34q6 5 12 0M36 34q6 5 12 0" />
+                <path d="M26 46q6 4 12 0" />
+              </svg>
+            </div>
+            <strong id="keys" class="num xl">0</strong>
+            <p class="hint stopped-only" data-i18n="stoppedHint"></p>
+            <p class="hint zero-only" data-i18n="zeroTitle"></p>
+            <div class="progress" aria-hidden="true"><div id="progress-fill" class="fill"></div></div>
+            <div class="progress-meta">
+              <span data-i18n="nextGoal"></span>
+              <span id="progress-left"></span>
+            </div>
+            <div id="celebrate" class="burst" aria-hidden="true"></div>
+          </article>
+
           <div class="row">
-            <div class="card">
+            <article class="card" id="card-clicks">
               <span class="label" data-i18n="clicks"></span>
               <strong id="clicks" class="num">0</strong>
-              <small class="muted" id="clicks-detail"></small>
-            </div>
-            <div class="card">
+              <ul class="chips">
+                <li><i class="dot c-click"></i><span data-i18n="left"></span> <b id="clk-l">0</b></li>
+                <li><i class="dot c-keys"></i><span data-i18n="right"></span> <b id="clk-r">0</b></li>
+                <li><i class="dot c-dist"></i><span data-i18n="middle"></span> <b id="clk-m">0</b></li>
+              </ul>
+            </article>
+            <article class="card" id="card-dist">
               <span class="label" data-i18n="distance"></span>
               <strong id="move" class="num">0 m</strong>
-            </div>
+              <small id="compare" class="muted"></small>
+            </article>
           </div>
         </div>
 
         <section class="card chart-card">
           <h2 data-i18n="byHour"></h2>
-          <div class="chart" id="chart"></div>
+          <div class="chart-wrap">
+            <div class="chart" id="chart"></div>
+            <p class="empty-hint" data-i18n="zeroHint"></p>
+          </div>
           <div class="axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
         </section>
       </section>
 
       <!-- Settings -->
       <section id="settings" class="view" hidden>
-        <header>
-          <div class="title">
+        <header class="topbar">
+          <div class="brand">
             <button id="back" class="icon-btn" type="button" data-i18n-label="back">←</button>
             <h1 data-i18n="settings"></h1>
           </div>
         </header>
-        <div class="cards">
+        <div class="grid">
           <div class="card setting">
             <span data-i18n="language"></span>
             <div class="seg">
@@ -91,6 +128,6 @@
       <p class="error" id="error" hidden></p>
     </main>
 
-    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"><span class="toast-text"></span></div>
   </body>
 </html>
