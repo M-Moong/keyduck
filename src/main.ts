@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Key, Lang } from "./i18n";
-import { $, fmt, fmtDist, fmtWheel, compare, keyLabel, MILESTONE, renderProgress, setText, state, t, translate, type Settings, type TopKey } from "./shared";
+import { $, countTo, fmt, fmtDist, fmtWheel, compare, keyLabel, MILESTONE, renderProgress, setText, state, t, translate, type Settings, type TopKey } from "./shared";
 import { anim, celebrate, cheekPop, glance, hop, leafSway, motion, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
 
 interface Dashboard {
@@ -108,17 +108,23 @@ function say(cat: Say, force = false) {
   anim(el, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], 300);
 }
 
-function renderNumbers() {
+function renderNumbers(animate = false) {
   const clicks = clicksOf(counts);
   const into = counts.keys % MILESTONE;
-  setText("keys", fmt(counts.keys));
-  setText("clicks", fmt(clicks));
-  setText("wheel", fmtWheel(counts.wheel));
-  setText("move", fmtDist(counts.distance_m));
-  for (const id of ["clicks", "wheel", "move"]) $(id).classList.toggle("long", $(id).textContent!.length > 9);
-  setText("clk-l", fmt(counts.left));
-  setText("clk-r", fmt(counts.right));
-  setText("clk-m", fmt(counts.middle));
+  countTo("keys", counts.keys, fmt, animate);
+  const stats: [string, number, (v: number) => string][] = [
+    ["clicks", clicks, fmt],
+    ["wheel", counts.wheel, fmtWheel],
+    ["move", counts.distance_m, fmtDist],
+  ];
+  for (const [id, value, format] of stats) {
+    // Size by the final text, so the font does not change while the number climbs.
+    $(id).classList.toggle("long", format(value).length > 9);
+    countTo(id, value, format, animate);
+  }
+  countTo("clk-l", counts.left, fmt, animate);
+  countTo("clk-r", counts.right, fmt, animate);
+  countTo("clk-m", counts.middle, fmt, animate);
   setText("compare", compare(counts.distance_m));
   renderProgress(counts.keys);
   const cycle = Math.floor(counts.keys / MILESTONE);
@@ -296,7 +302,7 @@ function onCounts(p: CountsPayload) {
   const dClicks = clicksOf(counts) - clicksOf(prev);
   const dWheel = counts.wheel - prev.wheel;
   const dDist = counts.distance_m - prev.distance_m;
-  renderNumbers();
+  renderNumbers(loaded);
   renderChart();
   // Counts never change `running`; while paused they only update numbers, no reactions.
   if (!running) return;

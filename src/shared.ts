@@ -21,6 +21,40 @@ export const setText = (id: string, s: string) => {
   $(id).textContent = s;
 };
 
+// Counting-up numbers. A new value continues from the one on screen and arrives within TWEEN_MS, so it
+// never falls further behind the 250ms updates. A lower value (new day) is set directly.
+const TWEEN_MS = 300;
+const tweens = new Map<string, { shown: number; raf: number; finish: () => void }>();
+
+export function countTo(id: string, to: number, format: (v: number) => string, animate: boolean) {
+  const prev = tweens.get(id);
+  if (prev) cancelAnimationFrame(prev.raf);
+  const from = prev?.shown ?? to;
+  const write = (v: number) => {
+    tw.shown = v;
+    setText(id, format(v));
+  };
+  const tw = { shown: from, raf: 0, finish: () => write(to) };
+  tweens.set(id, tw);
+  if (!animate || to <= from || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return write(to);
+  const start = performance.now();
+  const step = (now: number) => {
+    const p = Math.min(1, Math.max(0, (now - start) / TWEEN_MS));
+    write(from + (to - from) * p);
+    if (p < 1) tw.raf = requestAnimationFrame(step);
+  };
+  step(start);
+}
+
+// A hidden page gets no animation frames, so finish at once.
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) return;
+  for (const tw of tweens.values()) {
+    cancelAnimationFrame(tw.raf);
+    tw.finish();
+  }
+});
+
 export function t(key: Key, vars: Record<string, string> = {}): string {
   let s: string = DICT[state.lang][key];
   for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);

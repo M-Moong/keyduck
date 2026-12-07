@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Lang } from "./i18n";
-import { $, fmt, fmtDist, fmtWheel, keyLabel, MILESTONE, renderProgress, setText, stepLabel, t, translate, type Settings, type TopKey } from "./shared";
+import { $, countTo, fmt, fmtDist, fmtWheel, keyLabel, MILESTONE, renderProgress, setText, stepLabel, t, translate, type Settings, type TopKey } from "./shared";
 import { celebrate, cheekPop, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
 
 interface Dashboard {
@@ -71,7 +71,7 @@ function renderTop() {
   setText("top", first ? t("topLine", { k: keyLabel(first.key), n: t("pressCount", { n: fmt(first.count) }) }) : t("topKeysEmpty"));
 }
 
-function render() {
+function render(animate = false) {
   setText("status", t(running ? "counting" : "stopped"));
   setText("toggle", t(running ? "pause" : "resume"));
   root.dataset.state = running ? "running" : "stopped";
@@ -80,13 +80,18 @@ function render() {
     setDoze(false);
     stopBlink();
   }
-  setText("keys", fmt(keys));
+  countTo("keys", keys, fmt, animate);
   $("keys").classList.toggle("long", fmt(keys).length > 6);
   renderProgress(keys);
-  setText("clicks", fmt(clicks));
-  setText("wheel", fmtWheel(wheel));
-  setText("move", fmtDist(distance));
-  for (const id of ["clicks", "wheel", "move"]) $(id).classList.toggle("long", $(id).textContent!.length > 9);
+  const stats: [string, number, (v: number) => string][] = [
+    ["clicks", clicks, fmt],
+    ["wheel", wheel, fmtWheel],
+    ["move", distance, fmtDist],
+  ];
+  for (const [id, value, format] of stats) {
+    $(id).classList.toggle("long", format(value).length > 9);
+    countTo(id, value, format, animate);
+  }
   renderBadges();
   renderTop();
   $("perm").hidden = perm !== "denied";
@@ -134,7 +139,7 @@ function onCounts(p: CountsPayload) {
   wheel = p.wheel_turns ?? 0;
   distance = p.distance_m;
   top = p.top_keys ?? [];
-  render();
+  render(true);
   // Reactions only while visible and counting; a hidden panel stays still.
   if (!running || document.hidden) return;
   if (dKeys > 0) tapPaw();
