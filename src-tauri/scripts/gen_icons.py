@@ -16,7 +16,7 @@ BODY_FUR = "M70 200C58 110 92 44 150 44s92 66 80 156z"
 BODY_LEAF = "M150 46c-3-19 7-31 25-32-1 18-9 29-25 32z"
 
 
-def character(tx, ty, s, dy, eye_rx, eye_ry, closed, mono, mouth_w, cheeks, mouth=True):
+def character(tx, ty, s, dy, eye_rx, eye_ry, closed, mono, mouth_w, cheeks, mouth=True, eye_y=98):
     """Body with face. (tx,ty,s) map the 300x225 pet box; eyes are placed in output units.
 
     In mono (template) output the eyes and mouth are holes: they are cut from the mask, so they
@@ -29,7 +29,7 @@ def character(tx, ty, s, dy, eye_rx, eye_ry, closed, mono, mouth_w, cheeks, mout
     features = []
     ink = "#000" if mono else EYE
     for ex in (125, 175):
-        cx, cy = T(ex, 98)
+        cx, cy = T(ex, eye_y)
         if closed:
             w = eye_rx * 1.4
             features.append(f'<path d="M{cx-w:.2f} {cy:.2f} q{w:.2f} {eye_ry*1.2:.2f} {2*w:.2f} 0" fill="none" '
@@ -68,20 +68,29 @@ def svg(size, body, bg=None):
 
 
 def app_icon():
-    # macOS grid: 824 px squircle inside 1024 canvas, 100 px margin.
-    bg = (f'<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">'
-          f'<stop offset="0" stop-color="{BG_TOP}"/><stop offset="1" stop-color="{BG_BOT}"/></linearGradient></defs>'
+    """Mint squircle, a character pressing one big keycap. 1024 canvas, 100 px margin (macOS grid)."""
+    bg = ('<defs>'
+          '<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">'
+          '<stop offset="0" stop-color="#d4f3e2"/><stop offset="1" stop-color="#a8dfc1"/></linearGradient>'
+          '<linearGradient id="top" x1="0" y1="0" x2="0" y2="1">'
+          '<stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#e3f8ec"/></linearGradient>'
+          '</defs>'
           '<rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>')
-    s = 2.7
-    tx = 512 - 144 * s
-    ty = 170 - 44 * s
+    s = 2.3
+    tx = 512 - 144 * s          # body centred on x=512
+    ty = 96                     # face centre ~ y 455 (upper half), leaf top ~ y 128 (inside the squircle)
     parts = [
-        character(tx, ty, s, 0, 17, 22, False, False, 11, True),
-        # keyboard base and one big keycap, struck by the paw
-        f'<rect x="344" y="640" width="336" height="176" rx="40" fill="{KB}"/>',
-        f'<rect x="378" y="640" width="268" height="150" rx="34" fill="{KEY}"/>',
-        f'<rect x="378" y="640" width="268" height="150" rx="34" fill="none" stroke="{EYE}" stroke-opacity="0.18" stroke-width="6"/>',
-        f'<ellipse cx="512" cy="668" rx="74" ry="50" fill="{PAW}"/>',
+        character(tx, ty, s, 0, 17, 23, False, False, 12, True, eye_y=106),
+        # body continues under the key, so its flat base never shows
+        f'<rect x="{tx+70*s:.1f}" y="{ty+180*s:.1f}" width="{160*s:.1f}" height="{70*s:.1f}" fill="{FUR}"/>',
+        # dark base the key sinks into
+        '<rect x="168" y="700" width="688" height="186" rx="78" fill="#1d4a3a"/>',
+        # key front side (darker), then the light top face on it
+        '<rect x="200" y="636" width="624" height="200" rx="60" fill="#4f9f80"/>',
+        '<rect x="200" y="588" width="624" height="164" rx="60" fill="url(#top)"/>',
+        # both paws on the key, overlapping the body above and the key top
+        f'<ellipse cx="392" cy="584" rx="68" ry="50" fill="{PAW}"/>',
+        f'<ellipse cx="632" cy="584" rx="68" ry="50" fill="{PAW}"/>',
     ]
     return svg(1024, "\n".join(parts), bg)
 

@@ -33,6 +33,9 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
         .focusable(false)
+        .transparent(true)
+        // The card draws its own shadow; a native one would frame the transparent rectangle.
+        .shadow(false)
         .visible(false)
         .build()?;
     #[cfg(target_os = "macos")]

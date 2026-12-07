@@ -29,6 +29,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .always_on_top(true)
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
+        .transparent(true)
         .shadow(true)
         .visible(false)
         .build()?;
