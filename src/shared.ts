@@ -37,10 +37,20 @@ export function stepLabel(n: number): string {
 }
 
 // Progress toward the next 10,000 step. The bar always spans the current step, ends labelled.
+let shownStart = -1;
 export function renderProgress(keys: number) {
   const start = Math.floor(keys / MILESTONE) * MILESTONE;
   const end = start + MILESTONE;
-  $("progress-fill").style.transform = `scaleX(${(keys - start) / MILESTONE})`;
+  const fill = $("progress-fill");
+  // A new step, or a hidden page (transitions do not run there), jumps without animating.
+  const instant = document.hidden || start !== shownStart;
+  shownStart = start;
+  if (instant) fill.style.transition = "none";
+  fill.style.transform = `scaleX(${(keys - start) / MILESTONE})`;
+  if (instant) {
+    void fill.offsetWidth; // apply the jump before the CSS transition comes back
+    fill.style.transition = "";
+  }
   setText("bar-start", stepLabel(start));
   setText("bar-end", stepLabel(end));
   setText("keys-sub", t("toGo", { n: fmt(end - keys), goal: stepLabel(end) }));

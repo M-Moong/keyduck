@@ -220,7 +220,9 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
   transition: transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.3s;
 }
 .col.now { opacity: 1; background: var(--c-keys); }
-.axis { flex: none; display: flex; justify-content: space-between; font-size: 11px; color: var(--sub); margin-top: 6px; padding: 0 2px; font-variant-numeric: tabular-nums; }
+/* Same 24-column grid and gap as .chart, so each label sits under its own bar. */
+.axis { flex: none; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; font-size: 11px; color: var(--sub); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.axis span { text-align: center; }
 
 /* Onboarding and settings */
 .lead { font-size: 15px; line-height: 1.55; }

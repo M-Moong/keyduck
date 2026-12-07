@@ -75,7 +75,7 @@
             <div class="hourly">
               <h2 data-i18n="byHour"></h2>
               <div class="chart" id="chart"></div>
-              <div class="axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+              <div class="axis"><span style="grid-column: 1">0</span><span style="grid-column: 7">6</span><span style="grid-column: 13">12</span><span style="grid-column: 19">18</span><span style="grid-column: 24">23</span></div>
             </div>
           </div>
         </section>
@@ -91,25 +91,6 @@
             <button id="restart" class="btn ghost wide" type="button" data-i18n="restartBtn"></button>
           </div>
           <p class="waiting"><span class="pulse" aria-hidden="true"></span><span data-i18n="waiting"></span></p>
-        </section>
-
-        <!-- Notifications step: after Input Monitoring, or once for existing users -->
-        <section id="notify" class="view form" hidden>
-          <h1 data-i18n="notifyTitle"></h1>
-          <p class="lead" data-i18n="notifyWhy"></p>
-          <div class="restart">
-            <button id="notify-allow" class="btn primary wide" type="button" data-i18n="notifyAllow"></button>
-            <button id="notify-later" class="btn ghost wide" type="button" data-i18n="notifyLater"></button>
-          </div>
-          <div id="notify-denied" class="restart" hidden>
-            <p class="muted" data-i18n="notifyDenied"></p>
-            <button id="notify-settings" class="btn ghost wide" type="button" data-i18n="openNotifSettings"></button>
-            <button id="notify-continue" class="btn primary wide" type="button" data-i18n="notifyContinue"></button>
-          </div>
-          <div id="notify-fallback" class="restart" hidden>
-            <p class="muted" data-i18n="notifyFallback"></p>
-            <button id="notify-fallback-go" class="btn primary wide" type="button" data-i18n="notifyContinue"></button>
-          </div>
         </section>
 
         <!-- Settings -->
@@ -131,13 +112,6 @@
               <input id="milestones" type="checkbox" />
               <span></span>
             </label>
-          </div>
-          <div class="row-set">
-            <div>
-              <div data-i18n="notifStatusLabel"></div>
-              <small id="notif-state" class="muted"></small>
-            </div>
-            <button id="notif-action" class="chip" type="button"></button>
           </div>
           <div class="row-set">
             <div>

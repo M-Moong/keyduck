@@ -40,8 +40,7 @@ export function installMock(params: URLSearchParams) {
     ),
   };
   let permission = scenario === "denied" ? "denied" : "granted";
-  // notif=granted|denied|not_determined at start; notif_result = answer to the prompt; testfail = test notification rejects.
-  let notif = params.get("notif") ?? "not_determined";
+  // testfail = send_test_notification rejects, to show the error text.
   const settings = { language: params.get("lang") === "ko" ? "ko" : "en", milestone_notifications: true };
 
   const emit = (event: string, payload: unknown) =>
@@ -70,13 +69,6 @@ export function installMock(params: URLSearchParams) {
     start_tracking: () => setRunning(true),
     stop_tracking: () => setRunning(false),
     open_permission_settings: () => undefined,
-    notification_status: () => notif,
-    request_notifications: () => {
-      notif = params.get("notif_result") ?? "granted";
-      emit("notification-changed", notif);
-      return notif;
-    },
-    open_notification_settings: () => undefined,
     open_main: () => undefined,
     hide_panel: () => undefined,
     quit_app: () => undefined,

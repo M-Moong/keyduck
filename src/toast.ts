@@ -23,8 +23,9 @@ async function show(p: { keys: number; test: boolean }) {
   } catch {
     // keep the current language
   }
-  const floor = Math.floor(p.keys / MILESTONE) * MILESTONE;
-  setText("t-title", t("toastTitle", { n: stepLabel(floor) }));
+  // A test below the first step shows 10,000 / 1만, never "0".
+  const step = Math.max(MILESTONE, Math.floor(p.keys / MILESTONE) * MILESTONE);
+  setText("t-title", t("toastTitle", { n: stepLabel(step) }));
   setText("t-line", t(p.test ? "toastTestLine" : "toastLine"));
   $("t-tag").hidden = !p.test;
 

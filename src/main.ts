@@ -26,8 +26,7 @@ interface CountsPayload {
   hour: number[];
 }
 type Permission = "granted" | "denied";
-type View = "onboarding" | "notify" | "dashboard" | "settings";
-type NotifStatus = "granted" | "denied" | "not_determined" | "unsupported";
+type View = "onboarding" | "dashboard" | "settings";
 type Say = "start" | "zero" | "fast" | "idle" | "near" | "goal" | "stopped" | "onb" | "settings";
 interface Counts {
   keys: number;
@@ -53,8 +52,7 @@ const SAY: Record<Say, Key> = {
 };
 
 const root = document.documentElement;
-const VIEWS: View[] = ["onboarding", "notify", "dashboard", "settings"];
-const NOTIFY_DONE_KEY = "desktrace.notifyStepDone";
+const VIEWS: View[] = ["onboarding", "dashboard", "settings"];
 const IDLE_MS = 6000;
 const FAST_KPS = 4; // keys per second that makes the character hop harder
 const SAY_GAP = 120_000; // minimum gap between any two bubble lines
@@ -69,7 +67,6 @@ let counts: Counts = { keys: 0, left: 0, right: 0, middle: 0, distance_m: 0, whe
 let hourly: number[] = Array(24).fill(0);
 let toastTimer = 0;
 let trackingFailed = false;
-let notif: NotifStatus = "not_determined";
 let pendingMilestone: number | null = null; // milestone that arrived while hidden or unfocused; in memory only
 let idleTimer = 0;
 let lastSay = 0;
@@ -80,13 +77,6 @@ let recent: { t: number; n: number }[] = [];
 const bars: HTMLDivElement[] = [];
 // Bumped by every tracking-changed event, so a dashboard read that started earlier cannot overwrite it.
 let trackingSeq = 0;
-
-const notifStateKey: Record<NotifStatus, Key> = {
-  granted: "notifOn",
-  denied: "notifOff",
-  not_determined: "notifAsk",
-  unsupported: "notifUnsupported",
-};
 
 const clicksOf = (c: Counts) => c.left + c.right + c.middle;
 const syncSleep = () => setSleep(!running && view !== "onboarding");
@@ -153,7 +143,8 @@ function renderTop() {
     if (cap.dataset.key !== key) {
       cap.dataset.key = key;
       cap.textContent = entry ? keyLabel(entry.key) : "–";
-      if (entry) anim(cap, [{ opacity: 0.2, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], 260);
+      // A hidden page never finishes the fade, so the label would stay half faded; set it plainly.
+      if (entry && !document.hidden) anim(cap, [{ opacity: 0.2, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], 260);
     }
     row.querySelector<HTMLElement>(".count")!.textContent = entry ? t("pressCount", { n: fmt(entry.count) }) : "";
     row.classList.toggle("empty", !entry);
@@ -192,10 +183,6 @@ function renderSettings() {
     b.setAttribute("aria-pressed", String(b.dataset.lang === settings.language));
   });
   ($("milestones") as HTMLInputElement).checked = settings.milestone_notifications;
-  setText("notif-state", t(notifStateKey[notif]));
-  const action = $("notif-action");
-  action.hidden = notif === "granted" || notif === "unsupported";
-  action.textContent = t(notif === "denied" ? "openNotifSettings" : "notifyAllow");
 }
 
 function renderAll() {
@@ -320,38 +307,6 @@ function onCounts(p: CountsPayload) {
   if (dKeys > 0 || dClicks > 0 || dWheel > 0 || dDist > 0) markActive();
 }
 
-function notifyStepDone(): boolean {
-  try {
-    return localStorage.getItem(NOTIFY_DONE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-function markNotifyStepDone() {
-  try {
-    localStorage.setItem(NOTIFY_DONE_KEY, "1");
-  } catch {
-    // no storage: the step may show once more, which is harmless
-  }
-}
-// The step is shown once, only while macOS has not been asked yet.
-const needNotifyStep = () => !notifyStepDone() && notif === "not_determined";
-
-function setNotif(s: NotifStatus) {
-  notif = s;
-  renderSettings();
-  if (view !== "notify") return;
-  if (s === "granted") finishNotifyStep();
-  else if (s === "denied") $("notify-denied").hidden = false;
-  else if (s === "unsupported") $("notify-fallback").hidden = false;
-}
-
-function finishNotifyStep() {
-  markNotifyStepDone();
-  showView("dashboard");
-  void loadDashboard();
-}
-
 function playMilestone(keys: number) {
   celebrate();
   say("goal", true);
@@ -374,7 +329,7 @@ function applyPermission(p: Permission) {
     }
   } else if (view === "onboarding") {
     void loadDashboard();
-    showView(needNotifyStep() ? "notify" : "dashboard");
+    showView("dashboard");
   }
 }
 
@@ -420,31 +375,11 @@ function bindUi() {
       .then(applyPermission)
       .catch(() => {});
   });
-  $("notify-allow").addEventListener("click", async () => {
-    markNotifyStepDone();
-    try {
-      setNotif(await invoke<NotifStatus>("request_notifications"));
-    } catch (e) {
-      showError(String(e));
-    }
-  });
-  $("notify-later").addEventListener("click", finishNotifyStep);
-  $("notify-continue").addEventListener("click", finishNotifyStep);
-  $("notify-fallback-go").addEventListener("click", finishNotifyStep);
-  $("notify-settings").addEventListener("click", () => invoke("open_notification_settings").catch((e) => showError(String(e))));
-  $("notif-action").addEventListener("click", async () => {
-    try {
-      if (notif === "denied") await invoke("open_notification_settings");
-      else setNotif(await invoke<NotifStatus>("request_notifications"));
-    } catch (e) {
-      showError(String(e));
-    }
-  });
   $("test-notif").addEventListener("click", async () => {
     setText("test-result", "");
     try {
-      const how = await invoke<"system" | "toast">("send_test_notification");
-      setText("test-result", t(how === "toast" ? "testSentToast" : "testSent"));
+      await invoke("send_test_notification");
+      setText("test-result", t("testSent"));
     } catch (e) {
       setText("test-result", String(e));
     }
@@ -482,7 +417,6 @@ async function init() {
         if (document.hidden || !document.hasFocus()) pendingMilestone = e.payload.keys;
         else playMilestone(e.payload.keys);
       }),
-      listen<NotifStatus>("notification-changed", (e) => setNotif(e.payload)),
       listen<string>("tracking-error", () => {
         trackingFailed = true;
         showError(t("trackingError"));
@@ -521,17 +455,12 @@ async function init() {
   } catch {
     // assume granted when the status command is unavailable
   }
-  try {
-    notif = await invoke<NotifStatus>("notification_status");
-  } catch {
-    // backend without notifications: keep the default
-  }
   if (perm === "denied") {
     showView("onboarding");
     say("onb", true);
   } else {
     await loadDashboard();
-    showView(needNotifyStep() ? "notify" : "dashboard");
+    showView("dashboard");
   }
 }
 
