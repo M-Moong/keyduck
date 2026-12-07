@@ -23,7 +23,7 @@ pub struct PanelState {
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("panel.html".into()))
-        .title("Desktrace")
+        .title("Keyduck")
         .inner_size(SIZE_PT.0, SIZE_PT.1)
         .decorations(false)
         .resizable(false)

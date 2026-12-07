@@ -3,7 +3,7 @@
 # Without this, each rebuild changes the cdhash and macOS drops the Input Monitoring grant.
 # shortcut: ad-hoc signing only (no Apple Developer ID on this Mac), upgrade by signing with a stable identity.
 set -e
-APP="${1:-$(dirname "$0")/../target/release/bundle/macos/Desktrace.app}"
+APP="${1:-$(dirname "$0")/../target/release/bundle/macos/Keyduck.app}"
 codesign --force -s - -i com.desktrace.app -r='designated => identifier "com.desktrace.app"' "$APP"
 codesign --verify --strict "$APP"
 codesign -d -r- "$APP"

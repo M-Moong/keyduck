@@ -29,7 +29,7 @@ extern "C" {
 /// kCGScrollWheelEventMomentumPhase (CGEventTypes.h); not exposed by the core-graphics crate.
 const SCROLL_MOMENTUM_PHASE: u32 = 123;
 
-pub const PERMISSION_MSG: &str = "Input Monitoring permission is required. Open System Settings > Privacy & Security > Input Monitoring, allow Desktrace, then restart the app.";
+pub const PERMISSION_MSG: &str = "Input Monitoring permission is required. Open System Settings > Privacy & Security > Input Monitoring, allow Keyduck, then restart the app.";
 
 
 pub struct Listener {

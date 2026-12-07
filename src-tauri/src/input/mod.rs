@@ -12,4 +12,4 @@ mod windows;
 pub use windows::{permission_granted, request_permission, start, Listener};
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-compile_error!("Desktrace supports only macOS and Windows");
+compile_error!("Keyduck supports only macOS and Windows");
