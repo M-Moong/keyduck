@@ -308,7 +308,7 @@ function noteKeys(n: number) {
   recent = recent.filter((s) => now - s.t < 2000);
   recent.push({ t: now, n });
   const kps = recent.reduce((a, s) => a + s.n, 0) / 2;
-  tapPaw();
+  motion("tap", 250, tapPaw);
   if (kps >= 3) motion("hop", 250, () => hop(kps >= FAST_KPS ? 8 : 4));
   if (kps >= FAST_KPS) say("fast");
 }

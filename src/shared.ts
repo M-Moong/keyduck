@@ -22,10 +22,8 @@ export const setText = (id: string, s: string) => {
   $(id).textContent = s;
 };
 
-// Rolling digits (number-flow). While typing, updates come every 250ms: at most one roll per ROLL_GAP_MS is
-// started and it ends before the next, so digits come to rest between rolls. The latest value is never dropped.
-const ROLL_GAP_MS = 500;
-const ROLL: EffectTiming = { duration: 350, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
+// Rolling digits (number-flow). Every update rolls at once; one still running carries on from where it is.
+const ROLL: EffectTiming = { duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
 
 export interface Shown {
   value: number;
@@ -51,9 +49,6 @@ interface Roller {
   el: NumberFlow;
   raw: number;
   text: string;
-  at: number;
-  timer: number;
-  apply: (animate: boolean) => void;
 }
 const rollers = new Map<string, Roller>();
 
@@ -70,45 +65,24 @@ export function roll(id: string, raw: number, n: Shown, animate: boolean): strin
     const el = document.createElement("number-flow") as NumberFlow;
     el.trend = 1;
     el.transformTiming = el.spinTiming = ROLL;
-    el.opacityTiming = { duration: 200, easing: "ease-out" };
+    el.opacityTiming = { duration: 100, easing: "ease-out" };
     $(id).replaceChildren(el);
-    r = { el, raw, text: "", at: 0, timer: 0, apply: () => {} };
+    r = { el, raw, text: "" };
     rollers.set(id, r);
     animate = false;
   }
-  const roller = r;
-  const instant = !animate || raw < roller.raw || document.hidden;
-  const changed = text !== roller.text;
-  roller.raw = raw;
-  roller.text = text;
-  const lang = loc();
-  roller.apply = (rolling) => {
-    clearTimeout(roller.timer);
-    roller.timer = 0;
-    roller.at = performance.now();
-    const el = roller.el;
-    el.animated = rolling;
-    el.locales = lang;
-    el.format = numberFormat(n);
-    el.numberPrefix = n.prefix;
-    el.numberSuffix = n.suffix;
-    el.update(n.value);
-  };
-  if (instant) {
-    if (changed || roller.timer) roller.apply(false);
-  } else if (changed && !roller.timer) {
-    const wait = roller.at + ROLL_GAP_MS - performance.now();
-    if (wait <= 0) roller.apply(true);
-    else roller.timer = window.setTimeout(() => roller.apply(true), wait);
-  }
+  const rolling = animate && raw >= r.raw && !document.hidden;
+  r.raw = raw;
+  if (text === r.text) return text;
+  r.text = text;
+  r.el.animated = rolling;
+  r.el.locales = loc();
+  r.el.format = numberFormat(n);
+  r.el.numberPrefix = n.prefix;
+  r.el.numberSuffix = n.suffix;
+  r.el.update(n.value);
   return text;
 }
-
-// A hidden page throttles timers, so show waiting values at once.
-document.addEventListener("visibilitychange", () => {
-  if (!document.hidden) return;
-  for (const r of rollers.values()) if (r.timer) r.apply(false);
-});
 
 export function t(key: Key, vars: Record<string, string> = {}): string {
   let s: string = DICT[state.lang][key];

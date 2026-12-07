@@ -53,14 +53,14 @@ pub struct Dashboard {
     hour_keys: Vec<HourKeys>,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 struct Clicks {
     left: u64,
     right: u64,
     middle: u64,
 }
 
-#[derive(Clone, Serialize)]
+#[derive(Clone, PartialEq, Serialize)]
 struct CountsPayload {
     keys: u64,
     clicks: Clicks,
@@ -216,8 +216,20 @@ fn set_tray_pose(app: &AppHandle, pose: Pose) {
     }
 }
 
-/// Every 250ms: emit counts, fire milestones, move the tray character, poll permissions (1s),
-/// refresh tray labels and reduce-motion (2s).
+/// The ticker's beat. Everything periodic counts beats, so it keeps real time whatever the send rate.
+const BEAT: Duration = Duration::from_millis(250);
+/// How often counts are read while a window that shows them is open.
+const VISIBLE_EVERY: Duration = Duration::from_millis(100);
+
+fn counts_on_screen(app: &AppHandle) -> bool {
+    ["main", panel::LABEL]
+        .iter()
+        .filter_map(|label| app.get_webview_window(label))
+        .any(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+}
+
+/// Sends changed counts and fires milestones every 100ms while a window is visible, every beat otherwise.
+/// On beats: move the tray character, poll permissions (1s), refresh tray labels and reduce-motion (2s).
 fn spawn_ticker(app: AppHandle) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
@@ -228,11 +240,20 @@ fn spawn_ticker(app: AppHandle) {
         let mut last_pose: Option<Pose> = None;
         let mut reduce_motion = false;
         let mut tick: u32 = 0;
+        let mut next_beat = Instant::now() + BEAT;
+        let mut visible = false;
+        let mut last_sent: Option<(u32, CountsPayload)> = None;
         loop {
-            std::thread::sleep(Duration::from_millis(250));
+            let until_beat = next_beat.saturating_duration_since(Instant::now());
+            std::thread::sleep(if visible { until_beat.min(VISIBLE_EVERY) } else { until_beat });
+            let beat = Instant::now() >= next_beat;
+            if beat {
+                next_beat = (next_beat + BEAT).max(Instant::now());
+                visible = counts_on_screen(&app);
+            }
 
             let running = state.tracker.lock().unwrap().is_some();
-            if tick % 4 == 0 {
+            if beat && tick % 4 == 0 {
                 let granted = input::permission_granted();
                 if last_granted != Some(granted) {
                     last_granted = Some(granted);
@@ -245,11 +266,11 @@ fn spawn_ticker(app: AppHandle) {
                     }
                 }
             }
-            if tick % 8 == 0 {
+            if beat && tick % 8 == 0 {
                 reduce_motion = tray_pose::reduce_motion();
             }
 
-            let (date, _) = db::local_now();
+            let (date, hour) = db::local_now();
             if date != last_date {
                 // Counting that runs across midnight starts the new day at 00:00.
                 if running {
@@ -284,28 +305,34 @@ fn spawn_ticker(app: AppHandle) {
                 last_keys = keys;
 
                 let pose = tray_pose::pose(running, reduce_motion, last_key_at.map(|t| t.elapsed()), tick);
-                if last_pose != Some(pose) {
+                if beat && last_pose != Some(pose) {
                     last_pose = Some(pose);
                     set_tray_pose(&app, pose);
                 }
 
                 if running {
-                    let _ = app.emit(
-                        "counts-updated",
-                        CountsPayload {
-                            keys,
-                            clicks: Clicks { left: s.total.left, right: s.total.right, middle: s.total.middle },
-                            distance_m: px_to_meters(s.total.move_px),
-                            wheel_turns: s.total.wheel_turns,
-                            tracking_since,
-                            top_keys,
-                            hour: s.hourly,
-                            hour_keys,
-                        },
-                    );
+                    let payload = CountsPayload {
+                        keys,
+                        clicks: Clicks { left: s.total.left, right: s.total.right, middle: s.total.middle },
+                        distance_m: px_to_meters(s.total.move_px),
+                        wheel_turns: s.total.wheel_turns,
+                        tracking_since,
+                        top_keys,
+                        hour: s.hourly,
+                        hour_keys,
+                    };
+                    // The hour is compared too, so the chart's current-hour mark moves without input.
+                    let next = Some((hour, payload));
+                    if next != last_sent {
+                        let _ = app.emit("counts-updated", &next.as_ref().unwrap().1);
+                        last_sent = next;
+                    }
+                } else {
+                    // The first read after a resume is always sent: it clears a start error in the window.
+                    last_sent = None;
                 }
 
-                if tick % 8 == 0 {
+                if beat && tick % 8 == 0 {
                     if let Some(items) = app.try_state::<TrayItems>() {
                         let _ = items.keys.set_text(format!("Keys: {}", group_thousands(keys)));
                         let clicks = s.total.left + s.total.right + s.total.middle;
@@ -316,7 +343,9 @@ fn spawn_ticker(app: AppHandle) {
                     }
                 }
             }
-            tick = tick.wrapping_add(1);
+            if beat {
+                tick = tick.wrapping_add(1);
+            }
         }
     });
 }

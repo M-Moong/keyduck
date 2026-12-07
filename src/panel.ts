@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Lang } from "./i18n";
 import { $, count, distance, renderProgress, roll, setText, t, translate, wheelTurns, within, type Settings } from "./shared";
-import { celebrate, cheekPop, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
+import { celebrate, cheekPop, motion, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
 
 interface Dashboard {
   running: boolean;
@@ -96,8 +96,8 @@ function onCounts(p: CountsPayload) {
   render(true);
   // Reactions only while visible and counting; a hidden panel stays still.
   if (!running || document.hidden) return;
-  if (dKeys > 0) tapPaw();
-  if (dClicks > 0) cheekPop();
+  if (dKeys > 0) motion("tap", 250, tapPaw);
+  if (dClicks > 0) motion("click", 300, cheekPop);
 }
 
 async function hidePanel() {
