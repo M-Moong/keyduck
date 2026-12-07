@@ -6,9 +6,9 @@ use std::sync::{Arc, Mutex, Once};
 
 use rdev::{Button as RButton, Event, EventType};
 
-use crate::stats::{Button, Delta, InputEvent};
+use crate::stats::{Button, InputEvent, Pending};
 
-type Sink = Arc<Mutex<Delta>>;
+type Sink = Arc<Pending>;
 
 static ACTIVE_SINK: Mutex<Option<Sink>> = Mutex::new(None);
 static SPAWN_HOOK: Once = Once::new();
@@ -45,7 +45,7 @@ pub fn start(sink: Sink) -> Result<Listener, String> {
                     _ => None,
                 };
                 if let Some(ev) = ev {
-                    sink.lock().unwrap().apply(ev);
+                    sink.apply(ev);
                 }
             });
             if let Err(e) = res {

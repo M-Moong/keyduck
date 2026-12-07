@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use rusqlite::Connection;
 
-use crate::{db, input, stats::Delta};
+use crate::{db, input, stats::Pending};
 
 const FLUSH_EVERY: Duration = Duration::from_secs(5);
 
@@ -17,7 +17,7 @@ pub struct Tracker {
     flusher: JoinHandle<()>,
 }
 
-pub fn start(db: Arc<Mutex<Connection>>, pending: Arc<Mutex<Delta>>) -> Result<Tracker, String> {
+pub fn start(db: Arc<Mutex<Connection>>, pending: Arc<Pending>) -> Result<Tracker, String> {
     let listener = input::start(pending.clone())?;
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
     let flusher = std::thread::spawn(move || loop {
@@ -40,16 +40,16 @@ impl Tracker {
     }
 }
 
-/// Lock order is pending, then db. Holding pending across the write keeps readers from seeing a gap.
-fn flush(pending: &Mutex<Delta>, db: &Mutex<Connection>) {
-    let mut pending = pending.lock().unwrap();
-    if pending.is_empty() {
+/// Runs under the db lock, so `today_summary` never sees counts half moved from pending to the db.
+fn flush(pending: &Pending, db: &Mutex<Connection>) {
+    let conn = db.lock().unwrap();
+    let delta = pending.take();
+    if delta.is_empty() {
         return;
     }
     let (date, hour) = db::local_now();
-    let delta = *pending;
-    match db::add(&db.lock().unwrap(), &date, hour, &delta) {
-        Ok(()) => *pending = Delta::default(),
-        Err(e) => eprintln!("failed to save counts, keeping them for next flush: {e}"),
+    if let Err(e) = db::add(&conn, &date, hour, &delta) {
+        eprintln!("failed to save counts, keeping them for next flush: {e}");
+        pending.put_back(&delta);
     }
 }

@@ -1,5 +1,7 @@
 //! Pure counting and aggregation. Stores counts only, never which key was pressed.
 
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use serde::Serialize;
 
 #[derive(Clone, Copy, Debug)]
@@ -26,16 +28,6 @@ pub struct Delta {
 }
 
 impl Delta {
-    pub fn apply(&mut self, ev: InputEvent) {
-        match ev {
-            InputEvent::Key => self.keys += 1,
-            InputEvent::Click(Button::Left) => self.left += 1,
-            InputEvent::Click(Button::Right) => self.right += 1,
-            InputEvent::Click(Button::Middle) => self.middle += 1,
-            InputEvent::MouseMove { dx, dy } => self.move_px += (dx * dx + dy * dy).sqrt(),
-        }
-    }
-
     pub fn merge(&mut self, other: &Delta) {
         self.keys += other.keys;
         self.left += other.left;
@@ -46,6 +38,62 @@ impl Delta {
 
     pub fn is_empty(&self) -> bool {
         *self == Delta::default()
+    }
+}
+
+/// Counts waiting to be saved. Lock-free so the input callback never waits on the database.
+/// Mouse distance is kept in micro-pixels so it can live in an integer atomic.
+#[derive(Default)]
+pub struct Pending {
+    keys: AtomicU64,
+    left: AtomicU64,
+    right: AtomicU64,
+    middle: AtomicU64,
+    move_micro: AtomicU64,
+}
+
+impl Pending {
+    pub fn apply(&self, ev: InputEvent) {
+        let r = Ordering::Relaxed;
+        match ev {
+            InputEvent::Key => self.keys.fetch_add(1, r),
+            InputEvent::Click(Button::Left) => self.left.fetch_add(1, r),
+            InputEvent::Click(Button::Right) => self.right.fetch_add(1, r),
+            InputEvent::Click(Button::Middle) => self.middle.fetch_add(1, r),
+            InputEvent::MouseMove { dx, dy } => self.move_micro.fetch_add((dx.hypot(dy) * 1e6) as u64, r),
+        };
+    }
+
+    /// Moves everything out. Call `put_back` if the save fails.
+    pub fn take(&self) -> Delta {
+        let r = Ordering::Relaxed;
+        Delta {
+            keys: self.keys.swap(0, r),
+            left: self.left.swap(0, r),
+            right: self.right.swap(0, r),
+            middle: self.middle.swap(0, r),
+            move_px: self.move_micro.swap(0, r) as f64 / 1e6,
+        }
+    }
+
+    pub fn put_back(&self, d: &Delta) {
+        let r = Ordering::Relaxed;
+        self.keys.fetch_add(d.keys, r);
+        self.left.fetch_add(d.left, r);
+        self.right.fetch_add(d.right, r);
+        self.middle.fetch_add(d.middle, r);
+        self.move_micro.fetch_add((d.move_px * 1e6) as u64, r);
+    }
+
+    pub fn peek(&self) -> Delta {
+        let r = Ordering::Relaxed;
+        Delta {
+            keys: self.keys.load(r),
+            left: self.left.load(r),
+            right: self.right.load(r),
+            middle: self.middle.load(r),
+            move_px: self.move_micro.load(r) as f64 / 1e6,
+        }
     }
 }
 
@@ -141,22 +189,34 @@ mod tests {
 
     #[test]
     fn apply_counts_each_kind_separately() {
-        let mut d = Delta::default();
-        d.apply(InputEvent::Key);
-        d.apply(InputEvent::Key);
-        d.apply(InputEvent::Click(Button::Left));
-        d.apply(InputEvent::Click(Button::Right));
-        d.apply(InputEvent::Click(Button::Middle));
-        d.apply(InputEvent::Click(Button::Middle));
+        let p = Pending::default();
+        p.apply(InputEvent::Key);
+        p.apply(InputEvent::Key);
+        p.apply(InputEvent::Click(Button::Left));
+        p.apply(InputEvent::Click(Button::Right));
+        p.apply(InputEvent::Click(Button::Middle));
+        p.apply(InputEvent::Click(Button::Middle));
+        let d = p.take();
         assert_eq!((d.keys, d.left, d.right, d.middle), (2, 1, 1, 2));
+        assert!(p.take().is_empty());
     }
 
     #[test]
     fn mouse_move_accumulates_euclidean_distance() {
-        let mut d = Delta::default();
-        d.apply(InputEvent::MouseMove { dx: 3.0, dy: 4.0 });
-        d.apply(InputEvent::MouseMove { dx: -3.0, dy: -4.0 });
-        assert!((d.move_px - 10.0).abs() < 1e-9);
+        let p = Pending::default();
+        p.apply(InputEvent::MouseMove { dx: 3.0, dy: 4.0 });
+        p.apply(InputEvent::MouseMove { dx: -3.0, dy: -4.0 });
+        assert!((p.take().move_px - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn put_back_restores_counts_after_failed_save() {
+        let p = Pending::default();
+        p.apply(InputEvent::Key);
+        let d = p.take();
+        p.apply(InputEvent::Key);
+        p.put_back(&d);
+        assert_eq!(p.peek().keys, 2);
     }
 
     #[test]

@@ -3,6 +3,7 @@ mod input;
 mod stats;
 mod tracker;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -10,7 +11,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use stats::{
     crossed_milestones, group_thousands, milestone_message, px_to_meters, summarize, DaySummary,
-    DashboardTotals, Delta,
+    DashboardTotals, Pending,
 };
 use tauri::menu::{MenuBuilder, MenuEvent, MenuItem};
 use tauri::tray::TrayIconBuilder;
@@ -19,8 +20,10 @@ use tauri_plugin_notification::NotificationExt;
 
 pub struct AppState {
     db: Arc<Mutex<Connection>>,
-    pending: Arc<Mutex<Delta>>,
+    pending: Arc<Pending>,
     tracker: Mutex<Option<tracker::Tracker>>,
+    /// Counting should run: set at launch and by Start, cleared by Pause.
+    wanted: AtomicBool,
 }
 
 pub struct TrayItems {
@@ -66,10 +69,10 @@ pub struct Settings {
 
 fn today_summary(state: &AppState) -> Result<DaySummary, String> {
     let (date, hour) = db::local_now();
-    // Lock order: pending, then db (same as tracker flush).
-    let pending = state.pending.lock().unwrap();
-    let mut rows = db::day_rows(&state.db.lock().unwrap(), &date).map_err(|e| e.to_string())?;
-    rows.push((hour, *pending));
+    // Read under the db lock, the same lock flush takes to move pending counts into the db.
+    let conn = state.db.lock().unwrap();
+    let mut rows = db::day_rows(&conn, &date).map_err(|e| e.to_string())?;
+    rows.push((hour, state.pending.peek()));
     Ok(summarize(&rows))
 }
 
@@ -86,6 +89,17 @@ fn stop_inner(state: &AppState) {
     if let Some(t) = running {
         t.stop();
     }
+}
+
+/// Start/Pause from the user. The ticker restarts counting after a failed start while `wanted` is set.
+fn user_start(state: &AppState) -> Result<(), String> {
+    state.wanted.store(true, Ordering::SeqCst);
+    start_inner(state)
+}
+
+fn user_stop(state: &AppState) {
+    state.wanted.store(false, Ordering::SeqCst);
+    stop_inner(state);
 }
 
 fn default_language() -> String {
@@ -122,8 +136,8 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         "toggle" => {
             let running = state.tracker.lock().unwrap().is_some();
             if running {
-                stop_inner(&state);
-            } else if start_inner(&state).is_err() {
+                user_stop(&state);
+            } else if user_start(&state).is_err() {
                 // Show the window so the user sees the permission message.
                 show_main(app, None);
             }
@@ -145,18 +159,21 @@ fn spawn_ticker(app: AppHandle) {
         loop {
             std::thread::sleep(Duration::from_millis(250));
 
+            let running = state.tracker.lock().unwrap().is_some();
             if tick % 4 == 0 {
                 let granted = input::permission_granted();
                 if last_granted != Some(granted) {
                     last_granted = Some(granted);
                     let _ = app.emit("permission-changed", if granted { "granted" } else { "denied" });
-                    if granted {
-                        let _ = start_inner(&state);
+                }
+                if granted && state.wanted.load(Ordering::SeqCst) && !running {
+                    // Retries every second until it starts; a failure is reported, not dropped.
+                    if let Err(e) = start_inner(&state) {
+                        let _ = app.emit("tracking-error", e);
                     }
                 }
             }
 
-            let running = state.tracker.lock().unwrap().is_some();
             if let Ok(s) = today_summary(&state) {
                 let keys = s.total.keys;
                 let milestones: Vec<u64> = crossed_milestones(last_keys, keys).collect();
@@ -207,12 +224,12 @@ fn spawn_ticker(app: AppHandle) {
 
 #[tauri::command]
 async fn start_tracking(state: State<'_, AppState>) -> Result<(), String> {
-    start_inner(&state)
+    user_start(&state)
 }
 
 #[tauri::command]
 async fn stop_tracking(state: State<'_, AppState>) -> Result<(), String> {
-    stop_inner(&state);
+    user_stop(&state);
     Ok(())
 }
 
@@ -234,6 +251,7 @@ fn permission_status() -> &'static str {
         "denied"
     }
 }
+
 
 #[tauri::command]
 fn restart_app(app: AppHandle) {
@@ -282,8 +300,9 @@ pub fn run() {
             let conn = db::open(dir.join("desktrace.sqlite"))?;
             app.manage(AppState {
                 db: Arc::new(Mutex::new(conn)),
-                pending: Arc::new(Mutex::new(Delta::default())),
+                pending: Arc::new(Pending::default()),
                 tracker: Mutex::new(None),
+                wanted: AtomicBool::new(true),
             });
 
             let keys = MenuItem::with_id(app, "keys", "Keys: 0", false, None::<&str>)?;

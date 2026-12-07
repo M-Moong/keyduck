@@ -2,27 +2,31 @@
 //! path calls TIS (keyboard layout) APIs off the main queue, which aborts on recent macOS.
 //! shortcut: a listen-only tap sees key identity too, but we read only the auto-repeat flag and never the keycode.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use core_foundation::base::TCFType;
+use core_foundation::mach_port::CFMachPortRef;
 use core_foundation::runloop::{kCFRunLoopCommonModes, kCFRunLoopDefaultMode, CFRunLoop};
 use core_graphics::event::{
     CGEvent, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType,
     CallbackResult, EventField,
 };
 
-use crate::stats::{Button, Delta, InputEvent};
+use crate::stats::{Button, InputEvent, Pending};
 
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
     fn CGPreflightListenEventAccess() -> bool;
     fn CGRequestListenEventAccess() -> bool;
+    fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
 }
 
 pub const PERMISSION_MSG: &str = "Input Monitoring permission is required. Open System Settings > Privacy & Security > Input Monitoring, allow Desktrace, then restart the app.";
+
 
 pub struct Listener {
     stop: Arc<AtomicBool>,
@@ -38,7 +42,7 @@ pub fn request_permission() {
     unsafe { CGRequestListenEventAccess() };
 }
 
-pub fn start(sink: Arc<Mutex<Delta>>) -> Result<Listener, String> {
+pub fn start(sink: Arc<Pending>) -> Result<Listener, String> {
     if !permission_granted() {
         return Err(PERMISSION_MSG.to_string());
     }
@@ -56,14 +60,21 @@ pub fn start(sink: Arc<Mutex<Delta>>) -> Result<Listener, String> {
             CGEventType::RightMouseDragged,
             CGEventType::OtherMouseDragged,
         ];
+        let port = Arc::new(AtomicUsize::new(0));
+        let cb_port = port.clone();
         let tap = CGEventTap::new(
             CGEventTapLocation::Session,
             CGEventTapPlacement::HeadInsertEventTap,
             CGEventTapOptions::ListenOnly,
             events,
             move |_proxy, etype, event: &CGEvent| {
+                if matches!(etype, CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput) {
+                    // macOS switches a tap off after a timeout or user input and never turns it back on.
+                    unsafe { CGEventTapEnable(cb_port.load(Ordering::SeqCst) as CFMachPortRef, true) };
+                    return CallbackResult::Keep;
+                }
                 if let Some(ev) = to_input_event(etype, event) {
-                    sink.lock().unwrap().apply(ev);
+                    sink.apply(ev);
                 }
                 CallbackResult::Keep
             },
@@ -75,6 +86,7 @@ pub fn start(sink: Arc<Mutex<Delta>>) -> Result<Listener, String> {
                 return;
             }
         };
+        port.store(tap.mach_port().as_concrete_TypeRef() as usize, Ordering::SeqCst);
         let source = tap
             .mach_port()
             .create_runloop_source(0)
