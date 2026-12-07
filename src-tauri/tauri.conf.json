@@ -14,8 +14,10 @@
     "windows": [
       {
         "title": "Desktrace",
-        "width": 440,
-        "height": 640
+        "width": 880,
+        "height": 560,
+        "minWidth": 800,
+        "minHeight": 520
       }
     ],
     "security": {

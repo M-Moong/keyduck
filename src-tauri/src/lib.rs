@@ -1,25 +1,30 @@
 mod db;
 mod input;
+mod notify;
 mod stats;
 mod tracker;
+mod tray_pose;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use chrono::Local;
+use notify::Status;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use stats::{
     crossed_milestones, group_thousands, milestone_message, px_to_meters, summarize, top_keys,
     DaySummary, DashboardTotals, KeyCount, Pending, KEY_CODES,
 };
+use tauri::image::Image;
 use tauri::menu::{MenuBuilder, MenuEvent, MenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tauri_plugin_notification::NotificationExt;
+use tray_pose::Pose;
 
 pub struct AppState {
+    app: AppHandle,
     db: Arc<Mutex<Connection>>,
     pending: Arc<Pending>,
     tracker: Mutex<Option<tracker::Tracker>>,
@@ -103,6 +108,7 @@ fn start_inner(state: &AppState) -> Result<(), String> {
         if let Err(e) = res {
             eprintln!("failed to record tracking start: {e}");
         }
+        let _ = state.app.emit("tracking-changed", true);
     }
     Ok(())
 }
@@ -111,6 +117,26 @@ fn stop_inner(state: &AppState) {
     let running = state.tracker.lock().unwrap().take();
     if let Some(t) = running {
         t.stop();
+        let _ = state.app.emit("tracking-changed", false);
+    }
+}
+
+/// Emits and notifies each milestone crossed from `before` to `now`. A failed notification is logged, never fatal.
+fn report_milestones(
+    before: u64,
+    now: u64,
+    enabled: bool,
+    language: &str,
+    mut emit: impl FnMut(u64),
+    mut notify_banner: impl FnMut(&str) -> Result<(), String>,
+) {
+    for m in crossed_milestones(before, now) {
+        emit(m);
+        if enabled {
+            if let Err(e) = notify_banner(&milestone_message(language, m)) {
+                eprintln!("milestone notification failed: {e}");
+            }
+        }
     }
 }
 
@@ -172,13 +198,26 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
     }
 }
 
-/// Every 250ms: emit counts, fire milestones, poll permission (1s), refresh tray labels (2s).
+fn set_tray_pose(app: &AppHandle, pose: Pose) {
+    if let Some(tray) = app.tray_by_id("tray") {
+        if let Ok(icon) = Image::from_bytes(tray_pose::frame(pose)) {
+            let _ = tray.set_icon_templated(Some(icon));
+        }
+    }
+}
+
+/// Every 250ms: emit counts, fire milestones, move the tray character, poll permissions (1s),
+/// refresh tray labels (2s), poll notification status (2s).
 fn spawn_ticker(app: AppHandle) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
         let mut last_keys = today_summary(&state).map(|t| t.summary.total.keys).unwrap_or(0);
+        let mut last_key_at: Option<Instant> = None;
         let mut last_date = db::local_now().0;
         let mut last_granted: Option<bool> = None;
+        let mut last_notif: Option<Status> = None;
+        let mut last_pose: Option<Pose> = None;
+        let mut reduce_motion = false;
         let mut tick: u32 = 0;
         loop {
             std::thread::sleep(Duration::from_millis(250));
@@ -197,6 +236,17 @@ fn spawn_ticker(app: AppHandle) {
                     }
                 }
             }
+            if tick % 8 == 0 {
+                reduce_motion = tray_pose::reduce_motion();
+                match notify::status() {
+                    Ok(st) if last_notif != Some(st) => {
+                        last_notif = Some(st);
+                        let _ = app.emit("notification-changed", st.as_str());
+                    }
+                    Ok(_) => {}
+                    Err(e) => eprintln!("notification status unavailable: {e}"),
+                }
+            }
 
             let (date, _) = db::local_now();
             if date != last_date {
@@ -211,24 +261,33 @@ fn spawn_ticker(app: AppHandle) {
             }
             if let Ok(Today { summary: s, since: tracking_since, top_keys }) = today_summary(&state) {
                 let keys = s.total.keys;
-                let milestones: Vec<u64> = crossed_milestones(last_keys, keys).collect();
-                if !milestones.is_empty() {
-                    let settings = load_settings(&state.db.lock().unwrap());
-                    for m in milestones {
-                        let _ = app.emit("milestone", Milestone { keys: m });
-                        if let Ok(st) = &settings {
-                            if st.milestone_notifications {
-                                let _ = app
-                                    .notification()
-                                    .builder()
-                                    .title("Desktrace")
-                                    .body(milestone_message(&st.language, m))
-                                    .show();
-                            }
+                if keys > last_keys {
+                    last_key_at = Some(Instant::now());
+                    let (enabled, language) = match load_settings(&state.db.lock().unwrap()) {
+                        Ok(st) => (st.milestone_notifications, st.language),
+                        Err(e) => {
+                            eprintln!("settings unavailable for milestones: {e}");
+                            (false, "en".to_string())
                         }
-                    }
+                    };
+                    report_milestones(
+                        last_keys,
+                        keys,
+                        enabled,
+                        &language,
+                        |m| {
+                            let _ = app.emit("milestone", Milestone { keys: m });
+                        },
+                        |body| notify::send(&app, "Desktrace", body),
+                    );
                 }
                 last_keys = keys;
+
+                let pose = tray_pose::pose(running, reduce_motion, last_key_at.map(|t| t.elapsed()), tick);
+                if last_pose != Some(pose) {
+                    last_pose = Some(pose);
+                    set_tray_pose(&app, pose);
+                }
 
                 if running {
                     let _ = app.emit(
@@ -285,6 +344,33 @@ async fn get_dashboard(state: State<'_, AppState>) -> Result<Dashboard, String> 
 }
 
 #[tauri::command]
+fn notification_status() -> Result<&'static str, String> {
+    notify::status().map(Status::as_str)
+}
+
+/// Shows the system prompt if still undecided. Resolves after the user answers, off the async runtime.
+#[tauri::command]
+async fn request_notifications(app: AppHandle) -> Result<&'static str, String> {
+    let rx = notify::request();
+    let status = tauri::async_runtime::spawn_blocking(move || rx.recv())
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())??;
+    let _ = app.emit("notification-changed", status.as_str());
+    Ok(status.as_str())
+}
+
+#[tauri::command]
+fn open_notification_settings() -> Result<(), String> {
+    notify::open_settings()
+}
+
+#[tauri::command]
+async fn send_test_notification(app: AppHandle) -> Result<(), String> {
+    notify::send(&app, "Desktrace", "Notifications are working.")
+}
+
+#[tauri::command]
 fn permission_status() -> &'static str {
     if input::permission_granted() {
         "granted"
@@ -325,6 +411,7 @@ async fn set_settings(state: State<'_, AppState>, settings: Settings) -> Result<
     db::set_setting(&conn, "milestone_notifications", milestone).map_err(|e| e.to_string())
 }
 
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
@@ -340,6 +427,7 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             let conn = db::open(dir.join("desktrace.sqlite"))?;
             app.manage(AppState {
+                app: app.handle().clone(),
                 db: Arc::new(Mutex::new(conn)),
                 pending: Arc::new(Pending::default()),
                 tracker: Mutex::new(None),
@@ -364,7 +452,7 @@ pub fn run() {
                 .text("quit", "Quit")
                 .build()?;
             TrayIconBuilder::with_id("tray")
-                .icon(app.default_window_icon().unwrap().clone())
+                .icon_templated(Image::from_bytes(tray_pose::frame(Pose::Still))?)
                 .menu(&menu)
                 .on_menu_event(on_menu)
                 .build(app)?;
@@ -372,6 +460,17 @@ pub fn run() {
 
             if !input::permission_granted() {
                 input::request_permission();
+            }
+            // Notifications are asked for at first launch, like Input Monitoring. A failure is logged and never stops counting.
+            if let Err(e) = notify::install() {
+                eprintln!("notifications unavailable: {e}");
+            } else if notify::status() == Ok(Status::NotDetermined) {
+                let rx = notify::request();
+                std::thread::spawn(move || {
+                    if let Ok(Err(e)) = rx.recv() {
+                        eprintln!("notification request failed: {e}");
+                    }
+                });
             }
             spawn_ticker(app.handle().clone());
             Ok(())
@@ -384,8 +483,70 @@ pub fn run() {
             open_permission_settings,
             restart_app,
             get_settings,
-            set_settings
+            set_settings,
+            notification_status,
+            request_notifications,
+            open_notification_settings,
+            send_test_notification
         ])
         .run(tauri::generate_context!())
         .expect("error while running Desktrace");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stats::Delta;
+
+    #[test]
+    fn crossing_ten_thousand_reaches_the_banner_once_with_message() {
+        let mut emitted = Vec::new();
+        let mut banners = Vec::new();
+        report_milestones(
+            9_980,
+            10_130,
+            true,
+            "en",
+            |m| emitted.push(m),
+            |body| {
+                banners.push(body.to_string());
+                Ok(())
+            },
+        );
+        assert_eq!(emitted, vec![10_000]);
+        assert_eq!(banners, vec![milestone_message("en", 10_000)]);
+        assert!(banners[0].contains("10,000"));
+    }
+
+    #[test]
+    fn disabled_milestones_emit_but_do_not_notify() {
+        let mut emitted = 0;
+        report_milestones(9_980, 10_130, false, "en", |_| emitted += 1, |_| panic!("must not notify"));
+        assert_eq!(emitted, 1);
+    }
+
+    #[test]
+    fn failed_banner_is_reported_and_counting_continues() {
+        let mut emitted = Vec::new();
+        report_milestones(9_980, 10_130, true, "ko", |m| emitted.push(m), |_| Err("denied".into()));
+        assert_eq!(emitted, vec![10_000], "the emit still happens when the banner fails");
+    }
+
+    /// DB rows -> day summary -> crossing -> banner call: the same path the ticker takes.
+    #[test]
+    fn db_totals_cross_the_milestone_through_the_ticker_path() {
+        let conn = db::open(":memory:").unwrap();
+        let (date, hour) = db::local_now();
+        db::add(&conn, &date, hour, &Delta { keys: 9_980, ..Default::default() }).unwrap();
+        let total = |conn: &Connection| summarize(&db::day_rows(conn, &date).unwrap()).total.keys;
+        let last = total(&conn);
+        db::add(&conn, &date, hour, &Delta { keys: 150, ..Default::default() }).unwrap();
+        let now = total(&conn);
+        let mut banners = Vec::new();
+        report_milestones(last, now, true, "en", |_| {}, |b| {
+            banners.push(b.to_string());
+            Ok(())
+        });
+        assert_eq!(banners, vec![milestone_message("en", 10_000)]);
+    }
 }
