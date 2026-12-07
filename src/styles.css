@@ -161,6 +161,7 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 }
 .stats b.long { font-size: 15px; }
 .stats span { font-size: 12px; color: var(--sub); }
+.stats small { display: block; font-size: 11px; line-height: 1.35; color: var(--sub); margin-top: 4px; overflow-wrap: anywhere; }
 .note { font-size: 12px; color: var(--sub); margin-top: 8px; line-height: 1.5; }
 
 /* Since line and top-keys podium */
