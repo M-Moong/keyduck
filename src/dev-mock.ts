@@ -39,6 +39,20 @@ export function installMock(params: URLSearchParams) {
       zero ? 0 : Math.round(260 * Math.max(0, Math.sin((h - 5) / 3.2)) + (h * 37) % 90),
     ),
   };
+  // 9시: recorded before the update (no ranking). 14시: the upgrade hour (partial). Others: complete.
+  const hourKeys = () =>
+    dash.hourly.map((keys, h) => ({
+      keys,
+      top:
+        !keys || h < 10
+          ? []
+          : [
+              { key: "Backspace", count: Math.ceil(keys / 5) },
+              { key: "Space", count: Math.ceil(keys / 8) },
+              { key: "KeyE", count: Math.ceil(keys / 12) },
+            ],
+      unranked: h < 10 ? keys : h === 14 ? Math.ceil(keys / 3) : 0,
+    }));
   let permission = scenario === "denied" ? "denied" : "granted";
   // testfail = send_test_notification rejects, to show the error text.
   const settings = { language: params.get("lang") === "ko" ? "ko" : "en", milestone_notifications: true };
@@ -54,6 +68,7 @@ export function installMock(params: URLSearchParams) {
       tracking_since: dash.tracking_since,
       top_keys: dash.top_keys,
       hour: dash.hourly,
+      hour_keys: hourKeys(),
     });
 
   const setRunning = (on: boolean) => {
@@ -62,7 +77,7 @@ export function installMock(params: URLSearchParams) {
   };
 
   const commands: Record<string, (args: any) => unknown> = {
-    get_dashboard: () => ({ ...dash }),
+    get_dashboard: () => ({ ...dash, hour_keys: hourKeys() }),
     permission_status: () => permission,
     get_settings: () => settings,
     set_settings: (a: { settings: typeof settings }) => Object.assign(settings, a.settings),

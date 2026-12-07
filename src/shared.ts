@@ -96,6 +96,12 @@ export function compare(m: number): string {
   return t("cmpPct", { n: fmt((m / FIELD_M) * 100) });
 }
 
+// "14시 ~ 15시" / "2 PM to 3 PM".
+export function hourRange(h: number): string {
+  const en = (x: number) => `${x % 12 || 12} ${x % 24 < 12 ? "AM" : "PM"}`;
+  return state.lang === "ko" ? `${h}시 ~ ${h + 1}시` : `${en(h)} to ${en(h + 1)}`;
+}
+
 // Key name for a KeyboardEvent.code value, in the app language.
 export function keyLabel(code: string): string {
   const letter = /^Key([A-Z])$/.exec(code)?.[1];

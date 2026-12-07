@@ -1,9 +1,14 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Key, Lang } from "./i18n";
-import { $, countTo, fmt, fmtDist, fmtWheel, compare, keyLabel, MILESTONE, renderProgress, setText, state, t, translate, type Settings, type TopKey } from "./shared";
+import { $, countTo, fmt, fmtDist, fmtWheel, compare, hourRange, keyLabel, MILESTONE, renderProgress, setText, state, t, translate, type Settings, type TopKey } from "./shared";
 import { anim, celebrate, cheekPop, glance, hop, leafSway, motion, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
 
+interface HourKeys {
+  keys: number;
+  top: TopKey[];
+  unranked: number; // presses from before per-key hourly counts were stored
+}
 interface Dashboard {
   running: boolean;
   keys: number;
@@ -15,6 +20,7 @@ interface Dashboard {
   tracking_since?: string | null;
   top_keys?: TopKey[];
   hourly: number[];
+  hour_keys: HourKeys[];
 }
 interface CountsPayload {
   keys: number;
@@ -24,6 +30,7 @@ interface CountsPayload {
   tracking_since?: string | null;
   top_keys?: TopKey[];
   hour: number[];
+  hour_keys: HourKeys[];
 }
 type Permission = "granted" | "denied";
 type View = "onboarding" | "dashboard" | "settings";
@@ -74,7 +81,10 @@ let currentSay: Say | null = null;
 const saidAt: Partial<Record<Say, number>> = {};
 let nearCycle = -1;
 let recent: { t: number; n: number }[] = [];
-const bars: HTMLDivElement[] = [];
+let hourKeys: HourKeys[] = [];
+const cols: HTMLDivElement[] = [];
+let hovered: number | null = null;
+let focused: number | null = null;
 // Bumped by every tracking-changed event, so a dashboard read that started earlier cannot overwrite it.
 let trackingSeq = 0;
 
@@ -162,12 +172,71 @@ function renderTop() {
 function renderChart() {
   const max = Math.max(1, ...hourly);
   const now = new Date().getHours();
-  bars.forEach((bar, h) => {
-    const v = hourly[h] ?? 0;
-    bar.style.transform = `scaleY(${Math.max(v / max, 0.03)})`;
-    bar.title = `${h}:00 — ${fmt(v)}`;
-    bar.classList.toggle("now", h === now);
+  cols.forEach((col, h) => {
+    col.querySelector<HTMLElement>(".hourbar")!.style.transform = `scaleY(${Math.max((hourly[h] ?? 0) / max, 0.03)})`;
+    col.classList.toggle("now", h === now);
+    const label = `${hourRange(h)}, ${t("hourKeys", { n: fmt(hourKeys[h]?.keys ?? 0) })}`;
+    if (col.getAttribute("aria-label") !== label) col.setAttribute("aria-label", label);
   });
+  renderTip();
+}
+
+// One tooltip element that is only rewritten, so live updates never close or flicker it.
+function renderTip() {
+  const h = hovered ?? focused;
+  const tip = $("tip");
+  cols.forEach((col, i) => col.classList.toggle("open", i === h));
+  tip.hidden = h === null;
+  if (h === null) return;
+  const d = hourKeys[h] ?? { keys: 0, top: [], unranked: 0 };
+  const el = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
+  const parts: HTMLElement[] = [el("b", hourRange(h)), el("div", t("hourKeys", { n: fmt(d.keys) }))];
+  if (d.top.length) {
+    const list = document.createElement("ol");
+    list.append(...d.top.map((k) => el("li", `${keyLabel(k.key)} · ${t("pressCount", { n: fmt(k.count) })}`)));
+    parts.push(list);
+    if (d.unranked) parts.push(el("small", t("hourPartial", { n: fmt(d.unranked) })));
+  } else if (d.keys) parts.push(el("small", t("hourNoRank")));
+  const html = parts.map((p) => p.outerHTML).join("");
+  if (tip.innerHTML !== html) tip.replaceChildren(...parts);
+  const col = cols[h];
+  const chart = $("chart");
+  const box = tip.parentElement!;
+  const left = col.offsetLeft + col.offsetWidth / 2 - tip.offsetWidth / 2;
+  tip.style.left = `${Math.max(0, Math.min(left, box.clientWidth - tip.offsetWidth))}px`;
+  tip.style.bottom = `${box.clientHeight - chart.offsetTop + 4}px`;
+}
+
+function buildChart() {
+  for (let h = 0; h < 24; h++) {
+    const col = document.createElement("div");
+    col.className = "hour";
+    col.tabIndex = 0;
+    col.setAttribute("role", "img");
+    col.setAttribute("aria-describedby", "tip");
+    col.innerHTML = `<div class="plot"><div class="hourbar"></div></div><span class="hourlbl">${h}</span>`;
+    col.addEventListener("pointerenter", () => {
+      hovered = h;
+      renderTip();
+    });
+    col.addEventListener("pointerleave", () => {
+      hovered = null;
+      renderTip();
+    });
+    // A mouse click does not focus the column, so it cannot pin the tooltip; focus means keyboard.
+    // (:focus-visible does not match a Tab-focused div in WebKit.)
+    col.addEventListener("mousedown", (e) => e.preventDefault());
+    col.addEventListener("focus", () => {
+      focused = h;
+      renderTip();
+    });
+    col.addEventListener("blur", () => {
+      focused = null;
+      renderTip();
+    });
+    $("chart").append(col);
+    cols.push(col);
+  }
 }
 
 function renderStatus() {
@@ -259,6 +328,7 @@ async function loadDashboard() {
   try {
     const d = await invoke<Dashboard>("get_dashboard");
     hourly = d.hourly;
+    hourKeys = d.hour_keys;
     counts = {
       keys: d.keys,
       left: d.left_clicks,
@@ -298,6 +368,7 @@ function onCounts(p: CountsPayload) {
     top: p.top_keys ?? [],
   };
   hourly = p.hour;
+  hourKeys = p.hour_keys;
   const dKeys = counts.keys - prev.keys;
   const dClicks = clicksOf(counts) - clicksOf(prev);
   const dWheel = counts.wheel - prev.wheel;
@@ -440,12 +511,7 @@ async function init() {
     showError(String(e));
   }
 
-  for (let h = 0; h < 24; h++) {
-    const bar = document.createElement("div");
-    bar.className = "col";
-    $("chart").append(bar);
-    bars.push(bar);
-  }
+  buildChart();
   bindUi();
 
   try {

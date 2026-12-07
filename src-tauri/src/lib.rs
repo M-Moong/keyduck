@@ -16,8 +16,8 @@ use chrono::Local;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use stats::{
-    crossed_milestones, group_thousands, px_to_meters, summarize, top_keys,
-    DaySummary, DashboardTotals, KeyCount, Pending, KEY_CODES,
+    crossed_milestones, group_thousands, hour_keys, px_to_meters, summarize, top_keys,
+    DaySummary, DashboardTotals, HourKeys, KeyCount, Pending, KEY_CODES,
 };
 use tauri::image::Image;
 use tauri::menu::{MenuBuilder, MenuEvent, MenuItem};
@@ -50,6 +50,7 @@ pub struct Dashboard {
     #[serde(flatten)]
     totals: DashboardTotals,
     hourly: [u64; 24],
+    hour_keys: Vec<HourKeys>,
 }
 
 #[derive(Clone, Serialize)]
@@ -68,6 +69,7 @@ struct CountsPayload {
     tracking_since: Option<String>,
     top_keys: Vec<KeyCount>,
     hour: [u64; 24],
+    hour_keys: Vec<HourKeys>,
 }
 
 #[derive(Clone, Serialize)]
@@ -86,6 +88,7 @@ struct Today {
     /// When counting first started today; None until a start is recorded.
     since: Option<String>,
     top_keys: Vec<KeyCount>,
+    hour_keys: Vec<HourKeys>,
 }
 
 fn today_summary(state: &AppState) -> Result<Today, String> {
@@ -97,8 +100,13 @@ fn today_summary(state: &AppState) -> Result<Today, String> {
     rows.push((hour, pending));
     let since = db::tracking_since(&conn, &date).map_err(|e| e.to_string())?;
     let mut pairs = db::day_keys(&conn, &date).map_err(|e| e.to_string())?;
-    pairs.extend(KEY_CODES.iter().zip(pending.by_key.0).map(|(k, n)| (k.to_string(), n)));
-    Ok(Today { summary: summarize(&rows), since, top_keys: top_keys(pairs) })
+    let pending_keys = KEY_CODES.iter().zip(pending.by_key.0).map(|(k, n)| (k.to_string(), n));
+    pairs.extend(pending_keys.clone());
+    let mut hour_pairs = db::day_hour_keys(&conn, &date).map_err(|e| e.to_string())?;
+    hour_pairs.extend(pending_keys.map(|(k, n)| (hour, k, n)));
+    let unranked = db::day_unranked(&conn, &date).map_err(|e| e.to_string())?;
+    let hour_keys = hour_keys(&rows, &hour_pairs, &unranked);
+    Ok(Today { summary: summarize(&rows), since, top_keys: top_keys(pairs), hour_keys })
 }
 
 fn start_inner(state: &AppState) -> Result<(), String> {
@@ -252,7 +260,7 @@ fn spawn_ticker(app: AppHandle) {
                 }
                 last_date = date;
             }
-            if let Ok(Today { summary: s, since: tracking_since, top_keys }) = today_summary(&state) {
+            if let Ok(Today { summary: s, since: tracking_since, top_keys, hour_keys }) = today_summary(&state) {
                 let keys = s.total.keys;
                 if keys > last_keys {
                     last_key_at = Some(Instant::now());
@@ -292,6 +300,7 @@ fn spawn_ticker(app: AppHandle) {
                             tracking_since,
                             top_keys,
                             hour: s.hourly,
+                            hour_keys,
                         },
                     );
                 }
@@ -325,13 +334,14 @@ async fn stop_tracking(state: State<'_, AppState>) -> Result<(), String> {
 
 #[tauri::command]
 async fn get_dashboard(state: State<'_, AppState>) -> Result<Dashboard, String> {
-    let Today { summary, since, top_keys } = today_summary(&state)?;
+    let Today { summary, since, top_keys, hour_keys } = today_summary(&state)?;
     Ok(Dashboard {
         running: state.tracker.lock().unwrap().is_some(),
         tracking_since: since,
         top_keys,
         totals: (&summary.total).into(),
         hourly: summary.hourly,
+        hour_keys,
     })
 }
 

@@ -1,5 +1,5 @@
-//! Pure counting and aggregation. Stores totals only: per-key counters live in memory until saved,
-//! and only the day's top three key totals are ever read back out.
+//! Pure counting and aggregation. Stores totals only: per-key counters live in memory until saved
+//! as per-day and per-hour totals, and only top three rankings are ever read back out.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -207,6 +207,25 @@ pub fn top_keys(pairs: impl IntoIterator<Item = (String, u64)>) -> Vec<KeyCount>
     ranked
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Serialize)]
+pub struct HourKeys {
+    pub keys: u64,
+    pub top: Vec<KeyCount>,
+    /// Presses saved before per-key hourly counts existed; `top` does not cover them.
+    pub unranked: u64,
+}
+
+/// The 24 hours of one day. `rows` and `pairs` may repeat an hour (saved plus pending).
+pub fn hour_keys(rows: &[(u32, Delta)], pairs: &[(u32, String, u64)], unranked: &[(u32, u64)]) -> Vec<HourKeys> {
+    (0..24)
+        .map(|h| HourKeys {
+            keys: rows.iter().filter(|r| r.0 == h).map(|r| r.1.keys).sum(),
+            top: top_keys(pairs.iter().filter(|p| p.0 == h).map(|p| (p.1.clone(), p.2))),
+            unranked: unranked.iter().filter(|u| u.0 == h).map(|u| u.1).sum(),
+        })
+        .collect()
+}
+
 #[derive(Serialize)]
 pub struct DashboardTotals {
     pub keys: u64,
@@ -372,6 +391,18 @@ mod tests {
         assert_eq!(s.hourly[9], 5 + 1 + 2 + 3);
         assert_eq!(s.hourly[23], 6);
         assert_eq!(s.hourly[0], 0);
+    }
+
+    #[test]
+    fn hour_keys_merges_pending_and_ranks_each_hour_alone() {
+        let d = Delta { keys: 4, ..Default::default() };
+        let pairs = [(9, "KeyA".to_string(), 1), (9, "KeyA".to_string(), 2), (10, "Space".to_string(), 5)];
+        let hours = hour_keys(&[(9, d), (9, d), (23, d)], &pairs, &[(9, 3)]);
+        assert_eq!(hours.len(), 24);
+        assert_eq!((hours[9].keys, hours[9].unranked, hours[9].top[0].count), (8, 3, 3));
+        assert_eq!(hours[10].top[0].key, "Space");
+        assert_eq!((hours[23].keys, hours[23].top.len()), (4, 0));
+        assert_eq!(hours[0], HourKeys::default());
     }
 
     #[test]

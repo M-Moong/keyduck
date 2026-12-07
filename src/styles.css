@@ -40,7 +40,7 @@ h1 { font-size: clamp(22px, 2.4vw, 28px); font-weight: 800; margin: 0 0 10px; le
 h2 { font-size: 13px; font-weight: 700; color: var(--sub); margin: 0 0 10px; }
 p { margin: 0; }
 
-/* Shell: scene on the left, sheet on the right. Nothing scrolls at 800x520 and up. */
+/* Shell: scene on the left, sheet on the right. Nothing scrolls at 800x700 and up. */
 .app {
   height: 100vh;
   height: 100dvh;
@@ -199,11 +199,13 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 .c-click { background: var(--c-click); }
 .c-dist { background: var(--c-dist); }
 
-/* Lower row: top keys and the hourly chart share the remaining height. */
-.lower { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.3fr); gap: 22px; margin-top: 18px; }
-.top, .hourly { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-.toplist { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; }
-.toplist li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 6px; background: var(--card); border-radius: 12px; padding: 8px 9px; min-width: 0; }
+/* Lower part: top keys in one row, then the hourly chart across the full width with the remaining height. */
+.lower { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+.top, .hourly { min-width: 0; display: flex; flex-direction: column; }
+.hourly { position: relative; flex: 1; min-height: 0; }
+.toplist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.toplist li { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; column-gap: 6px; background: var(--card); border-radius: 12px; padding: 7px 9px; min-width: 0; }
+.toplist .count { grid-column: 2; }
 .toplist li:first-child { background: color-mix(in srgb, var(--c-keys) 14%, var(--card)); }
 .rank { font-size: 12px; font-weight: 800; color: var(--sub); }
 .toplist li:first-child .rank { color: var(--c-keys); }
@@ -212,21 +214,29 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 .toplist li.empty .cap { opacity: 0.45; color: var(--sub); }
 .note { font-size: 12px; color: var(--sub); line-height: 1.5; }
 
-.chart { flex: 1; min-height: 80px; display: flex; align-items: flex-end; gap: 3px; }
-.col {
+/* Each hour is one full-height column (bar and label), with no gap, so hovering never falls between two. */
+.chart { flex: 1; min-height: 140px; display: flex; }
+.hour { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; padding: 0 1px; border-radius: 6px; cursor: default; }
+.hour:hover, .hour.open { background: var(--card); }
+.hour:focus { outline: 2px solid var(--c-keys); outline-offset: -2px; }
+.plot { flex: 1; min-height: 0; display: flex; }
+.hourbar {
   flex: 1;
-  height: 100%;
   transform-origin: bottom;
   transform: scaleY(0.03);
   background: var(--chart);
   opacity: 0.35;
-  border-radius: 6px 6px 3px 3px;
+  border-radius: 5px 5px 2px 2px;
   transition: transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.3s;
 }
-.col.now { opacity: 1; background: var(--c-keys); }
-/* Same 24-column grid and gap as .chart, so each label sits under its own bar. */
-.axis { flex: none; display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); gap: 3px; font-size: 11px; color: var(--sub); margin-top: 6px; font-variant-numeric: tabular-nums; }
-.axis span { text-align: center; }
+.hourlbl { flex: none; text-align: center; font-size: 10px; line-height: 14px; margin-top: 5px; color: var(--sub); font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+.hour.now .hourbar { opacity: 1; background: var(--c-keys); }
+.hour.now .hourlbl { color: var(--c-keys); font-weight: 800; }
+/* Sits above the chart; `left` is clamped in script so the first and last hours are not cut off. */
+.tip { position: absolute; z-index: 2; width: 190px; background: var(--ink); color: var(--sheet); border-radius: 12px; padding: 10px 12px; font-size: 12px; line-height: 1.5; pointer-events: none; box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.35); font-variant-numeric: tabular-nums; }
+.tip b { display: block; font-size: 13px; }
+.tip ol { margin: 4px 0 0; padding-left: 18px; font-weight: 700; }
+.tip small { display: block; margin-top: 4px; font-size: 11px; opacity: 0.8; }
 
 /* Onboarding and settings */
 .lead { font-size: 15px; line-height: 1.55; }

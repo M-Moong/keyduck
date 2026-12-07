@@ -26,6 +26,13 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
             count INTEGER NOT NULL,
             PRIMARY KEY (date, key)
         );
+        CREATE TABLE IF NOT EXISTS key_hourly (
+            date TEXT NOT NULL,
+            hour INTEGER NOT NULL,
+            key TEXT NOT NULL,
+            count INTEGER NOT NULL,
+            PRIMARY KEY (date, hour, key)
+        );
         CREATE TABLE IF NOT EXISTS day_meta (
             date TEXT PRIMARY KEY,
             tracking_since TEXT NOT NULL
@@ -35,14 +42,22 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
             value TEXT NOT NULL
         );",
     )?;
+    let has_column = |name: &str| -> Result<bool> {
+        conn.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('hourly') WHERE name = ?1", [name], |r| r.get(0))
+    };
     // Databases from before wheel counting lack the column; ADD COLUMN keeps their rows, which read as 0 turns.
-    let has_wheel: i64 = conn.query_row(
-        "SELECT COUNT(*) FROM pragma_table_info('hourly') WHERE name = 'wheel_turns'",
-        [],
-        |r| r.get(0),
-    )?;
-    if has_wheel == 0 {
+    if !has_column("wheel_turns")? {
         conn.execute_batch("ALTER TABLE hourly ADD COLUMN wheel_turns REAL NOT NULL DEFAULT 0;")?;
+    }
+    // Presses saved before per-key hourly counts existed are marked, so their hours are never shown as fully ranked.
+    // One transaction: a crash cannot leave the column added but the old rows unmarked.
+    if !has_column("unranked_keys")? {
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE hourly ADD COLUMN unranked_keys INTEGER NOT NULL DEFAULT 0;
+             UPDATE hourly SET unranked_keys = keys;
+             COMMIT;",
+        )?;
     }
     Ok(conn)
 }
@@ -125,11 +140,30 @@ pub fn add(conn: &Connection, date: &str, hour: u32, d: &Delta) -> Result<()> {
              ON CONFLICT (date, key) DO UPDATE SET count = count + excluded.count",
             params![date, KEY_CODES[i], *n as i64],
         )?;
+        tx.execute(
+            "INSERT INTO key_hourly (date, hour, key, count) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (date, hour, key) DO UPDATE SET count = count + excluded.count",
+            params![date, hour, KEY_CODES[i], *n as i64],
+        )?;
     }
     tx.commit()
 }
 
-/// Per-key totals for a day. Only the stored name and count are kept, never order or time.
+/// (hour, key, count) for a day.
+pub fn day_hour_keys(conn: &Connection, date: &str) -> Result<Vec<(u32, String, u64)>> {
+    let mut stmt = conn.prepare("SELECT hour, key, count FROM key_hourly WHERE date = ?1")?;
+    let rows = stmt.query_map([date], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, i64>(2)? as u64)))?;
+    rows.collect()
+}
+
+/// (hour, presses saved before per-key hourly counts existed) for a day.
+pub fn day_unranked(conn: &Connection, date: &str) -> Result<Vec<(u32, u64)>> {
+    let mut stmt = conn.prepare("SELECT hour, unranked_keys FROM hourly WHERE date = ?1")?;
+    let rows = stmt.query_map([date], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64)))?;
+    rows.collect()
+}
+
+/// Per-key totals for a day. Only names and counts per day and hour are kept, never order or exact times.
 pub fn day_keys(conn: &Connection, date: &str) -> Result<Vec<(String, u64)>> {
     let mut stmt = conn.prepare("SELECT key, count FROM key_daily WHERE date = ?1")?;
     let rows = stmt.query_map([date], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64)))?;
@@ -204,6 +238,62 @@ mod tests {
         assert!(day_keys(&conn, "2026-12-07").unwrap().is_empty()); // earlier presses are not ranked
         drop(conn);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn upgrade_keeps_data_and_marks_old_hours_as_unranked() {
+        let old_path = std::env::temp_dir().join(format!("desktrace-hourold-{}.sqlite", std::process::id()));
+        let path = old_path.with_extension("copy");
+        let _ = std::fs::remove_file(&old_path);
+        {
+            // The schema shipped before per-key hourly counts, with data in it.
+            let old = Connection::open(&old_path).unwrap();
+            old.execute_batch(
+                "CREATE TABLE hourly (date TEXT NOT NULL, hour INTEGER NOT NULL, keys INTEGER NOT NULL,
+                    left_clicks INTEGER NOT NULL, right_clicks INTEGER NOT NULL, middle_clicks INTEGER NOT NULL,
+                    move_px REAL NOT NULL, wheel_turns REAL NOT NULL DEFAULT 0, PRIMARY KEY (date, hour));
+                 CREATE TABLE key_daily (date TEXT NOT NULL, key TEXT NOT NULL, count INTEGER NOT NULL, PRIMARY KEY (date, key));
+                 INSERT INTO hourly VALUES ('2026-12-07', 9, 5, 1, 0, 0, 2.0, 0.5);
+                 INSERT INTO hourly VALUES ('2026-12-07', 14, 7, 0, 0, 0, 0, 0);
+                 INSERT INTO key_daily VALUES ('2026-12-07', 'Space', 12);",
+            )
+            .unwrap();
+        }
+        std::fs::copy(&old_path, &path).unwrap();
+        let mut d = Delta { keys: 2, ..Default::default() };
+        d.by_key.0[key_index("Space").unwrap()] = 2;
+        {
+            let conn = open(&path).unwrap();
+            assert!(day_hour_keys(&conn, "2026-12-07").unwrap().is_empty());
+            add(&conn, "2026-12-07", 14, &d).unwrap(); // the upgrade hour
+            add(&conn, "2026-12-07", 15, &d).unwrap();
+        }
+        let conn = open(&path).unwrap(); // a second launch must not mark the new presses
+        assert_eq!(day_unranked(&conn, "2026-12-07").unwrap(), vec![(9, 5), (14, 7), (15, 0)]);
+        assert_eq!(day_keys(&conn, "2026-12-07").unwrap(), vec![("Space".to_string(), 16)]);
+        let first = &day_rows(&conn, "2026-12-07").unwrap()[0].1;
+        assert_eq!((first.keys, first.left, first.move_px, first.wheel_turns), (5, 1, 2.0, 0.5));
+        drop(conn);
+        let _ = std::fs::remove_file(&old_path);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn hour_and_midnight_boundaries_keep_rankings_apart() {
+        let conn = open(":memory:").unwrap();
+        let mut d = Delta { keys: 1, ..Default::default() };
+        d.by_key.0[key_index("KeyA").unwrap()] = 1;
+        for (date, hour) in [("2026-12-07", 9), ("2026-12-07", 10), ("2026-12-07", 23), ("2026-12-08", 0)] {
+            add(&conn, date, hour, &d).unwrap();
+        }
+        let hours = |date| {
+            let mut h: Vec<u32> = day_hour_keys(&conn, date).unwrap().iter().map(|r| r.0).collect();
+            h.sort();
+            h
+        };
+        assert_eq!(hours("2026-12-07"), vec![9, 10, 23]);
+        assert_eq!(hours("2026-12-08"), vec![0]);
+        assert!(day_hour_keys(&conn, "2026-12-07").unwrap().iter().all(|r| r.2 == 1));
     }
 
     #[test]
