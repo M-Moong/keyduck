@@ -1,7 +1,10 @@
 mod db;
 mod input;
+mod native;
 mod notify;
+mod placement;
 mod stats;
+mod toast;
 mod tracker;
 mod tray_pose;
 
@@ -10,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use chrono::Local;
-use notify::Status;
+use notify::{Channel, Status};
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use stats::{
@@ -128,16 +131,25 @@ fn report_milestones(
     enabled: bool,
     language: &str,
     mut emit: impl FnMut(u64),
-    mut notify_banner: impl FnMut(&str) -> Result<(), String>,
+    mut banner: impl FnMut(u64, &str) -> Result<Channel, String>,
 ) {
     for m in crossed_milestones(before, now) {
         emit(m);
         if enabled {
-            if let Err(e) = notify_banner(&milestone_message(language, m)) {
-                eprintln!("milestone notification failed: {e}");
+            if let Err(e) = banner(m, &milestone_message(language, m)) {
+                eprintln!("milestone banner failed: {e}");
             }
         }
     }
+}
+
+/// One banner for a milestone or a test: the system notification when granted, else the toast.
+fn deliver(app: &AppHandle, keys: u64, body: &str, test: bool) -> Result<Channel, String> {
+    notify::deliver_with(
+        notify::status_or_unsupported(),
+        || notify::send(app, "Desktrace", body),
+        || toast::show(app, keys, test),
+    )
 }
 
 /// Start/Pause from the user. The ticker restarts counting after a failed start while `wanted` is set.
@@ -278,7 +290,7 @@ fn spawn_ticker(app: AppHandle) {
                         |m| {
                             let _ = app.emit("milestone", Milestone { keys: m });
                         },
-                        |body| notify::send(&app, "Desktrace", body),
+                        |m, body| deliver(&app, m, body, false),
                     );
                 }
                 last_keys = keys;
@@ -344,8 +356,8 @@ async fn get_dashboard(state: State<'_, AppState>) -> Result<Dashboard, String> 
 }
 
 #[tauri::command]
-fn notification_status() -> Result<&'static str, String> {
-    notify::status().map(Status::as_str)
+fn notification_status() -> &'static str {
+    notify::status_or_unsupported().as_str()
 }
 
 /// Shows the system prompt if still undecided. Resolves after the user answers, off the async runtime.
@@ -366,8 +378,24 @@ fn open_notification_settings() -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn send_test_notification(app: AppHandle) -> Result<(), String> {
-    notify::send(&app, "Desktrace", "Notifications are working.")
+async fn send_test_notification(app: AppHandle) -> Result<&'static str, String> {
+    deliver(&app, 0, "Notifications are working.", true).map(Channel::as_str)
+}
+
+#[tauri::command]
+fn hide_toast(app: AppHandle) {
+    toast::hide(&app);
+}
+
+#[tauri::command]
+fn open_main(app: AppHandle, view: String) -> Result<(), String> {
+    let page = match view.as_str() {
+        "dashboard" => None,
+        "settings" => Some("settings"),
+        other => return Err(format!("unknown view: {other}")),
+    };
+    show_main(&app, page);
+    Ok(())
 }
 
 #[tauri::command]
@@ -461,6 +489,8 @@ pub fn run() {
             if !input::permission_granted() {
                 input::request_permission();
             }
+            toast::create(app.handle())?;
+            app.manage(toast::Generation::default());
             // Notifications are asked for at first launch, like Input Monitoring. A failure is logged and never stops counting.
             if let Err(e) = notify::install() {
                 eprintln!("notifications unavailable: {e}");
@@ -487,7 +517,9 @@ pub fn run() {
             notification_status,
             request_notifications,
             open_notification_settings,
-            send_test_notification
+            send_test_notification,
+            hide_toast,
+            open_main
         ])
         .run(tauri::generate_context!())
         .expect("error while running Desktrace");
@@ -508,9 +540,9 @@ mod tests {
             true,
             "en",
             |m| emitted.push(m),
-            |body| {
+            |_, body| {
                 banners.push(body.to_string());
-                Ok(())
+                Ok(Channel::Toast)
             },
         );
         assert_eq!(emitted, vec![10_000]);
@@ -521,14 +553,14 @@ mod tests {
     #[test]
     fn disabled_milestones_emit_but_do_not_notify() {
         let mut emitted = 0;
-        report_milestones(9_980, 10_130, false, "en", |_| emitted += 1, |_| panic!("must not notify"));
+        report_milestones(9_980, 10_130, false, "en", |_| emitted += 1, |_, _| panic!("must not notify"));
         assert_eq!(emitted, 1);
     }
 
     #[test]
     fn failed_banner_is_reported_and_counting_continues() {
         let mut emitted = Vec::new();
-        report_milestones(9_980, 10_130, true, "ko", |m| emitted.push(m), |_| Err("denied".into()));
+        report_milestones(9_980, 10_130, true, "ko", |m| emitted.push(m), |_, _| Err("denied".into()));
         assert_eq!(emitted, vec![10_000], "the emit still happens when the banner fails");
     }
 
@@ -543,9 +575,9 @@ mod tests {
         db::add(&conn, &date, hour, &Delta { keys: 150, ..Default::default() }).unwrap();
         let now = total(&conn);
         let mut banners = Vec::new();
-        report_milestones(last, now, true, "en", |_| {}, |b| {
+        report_milestones(last, now, true, "en", |_| {}, |_, b| {
             banners.push(b.to_string());
-            Ok(())
+            Ok(Channel::System)
         });
         assert_eq!(banners, vec![milestone_message("en", 10_000)]);
     }

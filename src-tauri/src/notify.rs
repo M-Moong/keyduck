@@ -16,6 +16,8 @@ pub enum Status {
     Granted,
     Denied,
     NotDetermined,
+    /// macOS refused to even ask (ad-hoc signed or unregistered app). Remembered for this session only.
+    Unsupported,
 }
 
 impl Status {
@@ -24,13 +26,47 @@ impl Status {
             Status::Granted => "granted",
             Status::Denied => "denied",
             Status::NotDetermined => "not_determined",
+            Status::Unsupported => "unsupported",
         }
     }
+}
+
+/// Which banner the user saw.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Channel {
+    System,
+    Toast,
+}
+
+impl Channel {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Channel::System => "system",
+            Channel::Toast => "toast",
+        }
+    }
+}
+
+/// One banner per event: the system notification when it is granted and delivers, else the in-app toast.
+pub fn deliver_with(
+    status: Status,
+    system: impl FnOnce() -> Result<(), String>,
+    toast: impl FnOnce() -> Result<(), String>,
+) -> Result<Channel, String> {
+    if status == Status::Granted {
+        match system() {
+            Ok(()) => return Ok(Channel::System),
+            Err(e) => eprintln!("system notification failed, showing the toast instead: {e}"),
+        }
+    }
+    toast()?;
+    Ok(Channel::Toast)
 }
 
 #[cfg(target_os = "macos")]
 mod imp {
     use std::ptr::NonNull;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{self, Receiver};
     use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -71,6 +107,9 @@ mod imp {
         }
     );
 
+    /// Set when macOS answered the authorization request with an error. Not persisted.
+    static REFUSED: AtomicBool = AtomicBool::new(false);
+
     /// UNUserNotificationCenter needs a bundle identifier; unbundled runs (cargo run) crash without one.
     fn bundled() -> Result<(), String> {
         match NSBundle::mainBundle().bundleIdentifier() {
@@ -99,7 +138,9 @@ mod imp {
     }
 
     pub fn status() -> Result<Status, String> {
-        bundled()?;
+        if bundled().is_err() || REFUSED.load(Ordering::SeqCst) {
+            return Ok(Status::Unsupported);
+        }
         let (tx, rx) = mpsc::channel();
         let block = RcBlock::new(move |settings: NonNull<UNNotificationSettings>| {
             let status = unsafe { settings.as_ref().authorizationStatus() };
@@ -115,8 +156,8 @@ mod imp {
     /// Blocks until the user answers, so call it off the main thread.
     pub fn request() -> Receiver<Result<Status, String>> {
         let (tx, rx) = mpsc::channel();
-        if let Err(e) = bundled() {
-            let _ = tx.send(Err(e));
+        if bundled().is_err() {
+            let _ = tx.send(Ok(Status::Unsupported));
             return rx;
         }
         let answer = tx.clone();
@@ -124,8 +165,11 @@ mod imp {
             let result = if error.is_null() {
                 Ok(if granted.as_bool() { Status::Granted } else { Status::Denied })
             } else {
+                // macOS refused to ask: "Notifications are not allowed for this application".
                 let text = unsafe { (*error).localizedDescription() }.to_string();
-                Err(text)
+                eprintln!("notification authorization refused by macOS: {text}");
+                REFUSED.store(true, Ordering::SeqCst);
+                Ok(Status::Unsupported)
             };
             let _ = answer.send(result);
         });
@@ -142,6 +186,7 @@ mod imp {
             Status::Granted => {}
             Status::Denied => return Err("notifications are off for Desktrace in System Settings".into()),
             Status::NotDetermined => return Err("notification permission has not been granted yet".into()),
+            Status::Unsupported => return Err("macOS does not allow notifications for this build".into()),
         }
         let content = UNMutableNotificationContent::new();
         content.setTitle(&NSString::from_str(title));
@@ -223,6 +268,11 @@ pub fn status() -> Result<Status, String> {
     imp::status()
 }
 
+/// `status()` as the UI sees it: an error reads as unsupported, so a failed check never blocks counting.
+pub fn status_or_unsupported() -> Status {
+    imp::status().unwrap_or(Status::Unsupported)
+}
+
 /// Starts the system prompt. The receiver yields the status after the user answers.
 pub fn request() -> Receiver<Result<Status, String>> {
     imp::request()
@@ -235,4 +285,50 @@ pub fn send(app: &AppHandle, title: &str, body: &str) -> Result<(), String> {
 
 pub fn open_settings() -> Result<(), String> {
     imp::open_settings()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn granted_and_delivered_uses_the_system_banner_only() {
+        let r = deliver_with(Status::Granted, || Ok(()), || panic!("toast must not show"));
+        assert_eq!(r, Ok(Channel::System));
+    }
+
+    #[test]
+    fn granted_but_failed_send_falls_back_to_the_toast() {
+        let mut toast = 0;
+        let r = deliver_with(Status::Granted, || Err("delivery failed".into()), || {
+            toast += 1;
+            Ok(())
+        });
+        assert_eq!(r, Ok(Channel::Toast));
+        assert_eq!(toast, 1);
+    }
+
+    #[test]
+    fn denied_unsupported_and_undecided_never_try_the_system_banner() {
+        for status in [Status::Denied, Status::NotDetermined, Status::Unsupported] {
+            let r = deliver_with(status, || panic!("system must not be tried"), || Ok(()));
+            assert_eq!(r, Ok(Channel::Toast), "{status:?}");
+        }
+    }
+
+    #[test]
+    fn a_failing_toast_is_returned_to_the_caller() {
+        let r = deliver_with(Status::Unsupported, || Ok(()), || Err("toast window is missing".into()));
+        assert_eq!(r, Err("toast window is missing".to_string()));
+    }
+
+    #[test]
+    fn status_strings_match_the_ui_contract() {
+        assert_eq!(Status::Granted.as_str(), "granted");
+        assert_eq!(Status::Denied.as_str(), "denied");
+        assert_eq!(Status::NotDetermined.as_str(), "not_determined");
+        assert_eq!(Status::Unsupported.as_str(), "unsupported");
+        assert_eq!(Channel::System.as_str(), "system");
+        assert_eq!(Channel::Toast.as_str(), "toast");
+    }
 }
