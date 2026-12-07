@@ -27,7 +27,7 @@ interface CountsPayload {
 }
 type Permission = "granted" | "denied";
 type View = "onboarding" | "notify" | "dashboard" | "settings";
-type NotifStatus = "granted" | "denied" | "not_determined";
+type NotifStatus = "granted" | "denied" | "not_determined" | "unsupported";
 type Say = "start" | "zero" | "fast" | "idle" | "near" | "goal" | "stopped" | "onb" | "settings";
 interface Counts {
   keys: number;
@@ -80,6 +80,13 @@ let recent: { t: number; n: number }[] = [];
 const bars: HTMLDivElement[] = [];
 // Bumped by every tracking-changed event, so a dashboard read that started earlier cannot overwrite it.
 let trackingSeq = 0;
+
+const notifStateKey: Record<NotifStatus, Key> = {
+  granted: "notifOn",
+  denied: "notifOff",
+  not_determined: "notifAsk",
+  unsupported: "notifUnsupported",
+};
 
 const clicksOf = (c: Counts) => c.left + c.right + c.middle;
 const syncSleep = () => setSleep(!running && view !== "onboarding");
@@ -185,9 +192,9 @@ function renderSettings() {
     b.setAttribute("aria-pressed", String(b.dataset.lang === settings.language));
   });
   ($("milestones") as HTMLInputElement).checked = settings.milestone_notifications;
-  setText("notif-state", t(notif === "granted" ? "notifOn" : notif === "denied" ? "notifOff" : "notifAsk"));
+  setText("notif-state", t(notifStateKey[notif]));
   const action = $("notif-action");
-  action.hidden = notif === "granted";
+  action.hidden = notif === "granted" || notif === "unsupported";
   action.textContent = t(notif === "denied" ? "openNotifSettings" : "notifyAllow");
 }
 
@@ -336,6 +343,7 @@ function setNotif(s: NotifStatus) {
   if (view !== "notify") return;
   if (s === "granted") finishNotifyStep();
   else if (s === "denied") $("notify-denied").hidden = false;
+  else if (s === "unsupported") $("notify-fallback").hidden = false;
 }
 
 function finishNotifyStep() {
@@ -422,6 +430,7 @@ function bindUi() {
   });
   $("notify-later").addEventListener("click", finishNotifyStep);
   $("notify-continue").addEventListener("click", finishNotifyStep);
+  $("notify-fallback-go").addEventListener("click", finishNotifyStep);
   $("notify-settings").addEventListener("click", () => invoke("open_notification_settings").catch((e) => showError(String(e))));
   $("notif-action").addEventListener("click", async () => {
     try {
@@ -434,8 +443,8 @@ function bindUi() {
   $("test-notif").addEventListener("click", async () => {
     setText("test-result", "");
     try {
-      await invoke("send_test_notification");
-      setText("test-result", t("testSent"));
+      const how = await invoke<"system" | "toast">("send_test_notification");
+      setText("test-result", t(how === "toast" ? "testSentToast" : "testSent"));
     } catch (e) {
       setText("test-result", String(e));
     }

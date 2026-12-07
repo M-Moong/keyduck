@@ -5,10 +5,10 @@ const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
 export default defineConfig(() => ({
-  // Two pages: the main window and the menu bar panel.
+  // Three pages: the main window, the menu bar panel and the milestone toast.
   build: {
     rollupOptions: {
-      input: { main: "index.html", panel: "panel.html" },
+      input: { main: "index.html", panel: "panel.html", toast: "toast.html" },
     },
   },
 

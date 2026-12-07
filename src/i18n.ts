@@ -68,6 +68,14 @@ const en = {
   openMain: "Open main window",
   openDashboard: "Dashboard",
   quit: "Quit",
+  toastTitle: "{n} keystrokes!",
+  toastLine: "Really well done!",
+  toastTest: "Test",
+  toastTestLine: "This is only a test.",
+  toastClose: "Close",
+  notifUnsupported: "Alerts appear as a Desktrace popup. The switch above controls them.",
+  notifyFallback: "This Mac can't show system notifications for this app, so Desktrace will show its own popup instead.",
+  testSentToast: "Shown as a Desktrace popup.",
 };
 
 export type Key = keyof typeof en;
@@ -140,6 +148,14 @@ const ko: Record<Key, string> = {
   openMain: "메인 창 열기",
   openDashboard: "대시보드",
   quit: "종료",
+  toastTitle: "키보드 {n} 타 돌파!",
+  toastLine: "정말 대단해요!",
+  toastTest: "테스트",
+  toastTestLine: "테스트 알림이에요.",
+  toastClose: "닫기",
+  notifUnsupported: "알림은 Desktrace 팝업으로 떠요. 위 스위치로 켜고 끌 수 있어요.",
+  notifyFallback: "이 앱은 macOS 시스템 알림을 쓸 수 없어서, 대신 Desktrace 팝업으로 알려드릴게요.",
+  testSentToast: "Desktrace 팝업으로 보여 드렸어요.",
 };
 
 export const DICT: Record<Lang, Record<Key, string>> = { en, ko };
