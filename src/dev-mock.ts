@@ -21,6 +21,19 @@ export function installMock(params: URLSearchParams) {
     right_clicks: zero ? 0 : 203,
     middle_clicks: zero ? 0 : 31,
     move_m: zero ? 0 : 1234.5,
+    wheel_turns: zero ? 0 : 12.5,
+    tracking_since: zero ? null : (() => {
+      const d = new Date();
+      d.setHours(9, 21, 0, 0);
+      return d.toISOString();
+    })(),
+    top_keys: zero
+      ? []
+      : [
+          { key: "Space", count: 812 },
+          { key: "KeyE", count: 640 },
+          { key: "Backspace", count: 233 },
+        ],
     hourly: Array.from({ length: 24 }, (_, h) =>
       zero ? 0 : Math.round(260 * Math.max(0, Math.sin((h - 5) / 3.2)) + (h * 37) % 90),
     ),
@@ -35,6 +48,9 @@ export function installMock(params: URLSearchParams) {
       keys: dash.keys,
       clicks: { left: dash.left_clicks, right: dash.right_clicks, middle: dash.middle_clicks },
       distance_m: dash.move_m,
+      wheel_turns: dash.wheel_turns,
+      tracking_since: dash.tracking_since,
+      top_keys: dash.top_keys,
       hour: dash.hourly,
     });
 
@@ -72,7 +88,19 @@ export function installMock(params: URLSearchParams) {
     },
   });
 
-  if (params.has("opened")) setTimeout(() => document.getElementById("open-perm")?.click(), 200);
+  // Screenshot helpers: show final static states instead of mid-animation frames.
+  if (params.has("still")) {
+    const style = document.createElement("style");
+    style.textContent = "*,*::before,*::after{transition:none!important;animation:none!important}";
+    document.head.append(style);
+    Element.prototype.animate = () => ({ cancel() {}, finished: Promise.resolve(), onfinish: null }) as unknown as Animation;
+  }
+  if (params.has("opened")) document.getElementById("restart-block")!.hidden = false;
+  if (params.has("doze")) {
+    const style = document.createElement("style");
+    style.textContent = ".pet .eye{transform:scaleY(0.3)!important}";
+    document.head.append(style);
+  }
   if (params.has("grant"))
     setTimeout(() => {
       permission = "granted";
