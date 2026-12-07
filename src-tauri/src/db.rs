@@ -5,7 +5,7 @@ use std::path::Path;
 use chrono::{DateTime, Local, NaiveDate, Timelike};
 use rusqlite::{params, Connection, OptionalExtension, Result};
 
-use crate::stats::Delta;
+use crate::stats::{Delta, KeyTally, KEY_CODES};
 
 pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
     let conn = Connection::open(path)?;
@@ -19,6 +19,12 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
             middle_clicks INTEGER NOT NULL,
             move_px REAL NOT NULL,
             PRIMARY KEY (date, hour)
+        );
+        CREATE TABLE IF NOT EXISTS key_daily (
+            date TEXT NOT NULL,
+            key TEXT NOT NULL,
+            count INTEGER NOT NULL,
+            PRIMARY KEY (date, key)
         );
         CREATE TABLE IF NOT EXISTS day_meta (
             date TEXT PRIMARY KEY,
@@ -91,7 +97,8 @@ pub fn local_now() -> (String, u32) {
 }
 
 pub fn add(conn: &Connection, date: &str, hour: u32, d: &Delta) -> Result<()> {
-    conn.execute(
+    let tx = conn.unchecked_transaction()?;
+    tx.execute(
         "INSERT INTO hourly (date, hour, keys, left_clicks, right_clicks, middle_clicks, move_px, wheel_turns)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT (date, hour) DO UPDATE SET
@@ -112,7 +119,21 @@ pub fn add(conn: &Connection, date: &str, hour: u32, d: &Delta) -> Result<()> {
             d.wheel_turns
         ],
     )?;
-    Ok(())
+    for (i, n) in d.by_key.0.iter().enumerate().filter(|(_, n)| **n > 0) {
+        tx.execute(
+            "INSERT INTO key_daily (date, key, count) VALUES (?1, ?2, ?3)
+             ON CONFLICT (date, key) DO UPDATE SET count = count + excluded.count",
+            params![date, KEY_CODES[i], *n as i64],
+        )?;
+    }
+    tx.commit()
+}
+
+/// Per-key totals for a day. Only the stored name and count are kept, never order or time.
+pub fn day_keys(conn: &Connection, date: &str) -> Result<Vec<(String, u64)>> {
+    let mut stmt = conn.prepare("SELECT key, count FROM key_daily WHERE date = ?1")?;
+    let rows = stmt.query_map([date], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64)))?;
+    rows.collect()
 }
 
 pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
@@ -124,6 +145,7 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
         Ok((
             r.get::<_, u32>(0)?,
             Delta {
+                by_key: KeyTally::default(),
                 keys: r.get::<_, i64>(1)? as u64,
                 left: r.get::<_, i64>(2)? as u64,
                 right: r.get::<_, i64>(3)? as u64,
@@ -139,6 +161,50 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::stats::key_index;
+
+    #[test]
+    fn key_totals_survive_restart_and_split_by_day() {
+        let path = std::env::temp_dir().join(format!("desktrace-keys-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let mut d = Delta { keys: 3, ..Default::default() };
+        d.by_key.0[key_index("Space").unwrap()] = 2;
+        d.by_key.0[key_index("KeyA").unwrap()] = 1;
+        {
+            let conn = open(&path).unwrap();
+            add(&conn, "2026-12-07", 9, &d).unwrap();
+            add(&conn, "2026-12-08", 0, &Delta { keys: 1, ..Default::default() }).unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let mut keys = day_keys(&conn, "2026-12-07").unwrap();
+        keys.sort();
+        assert_eq!(keys, vec![("KeyA".to_string(), 1), ("Space".to_string(), 2)]);
+        assert!(day_keys(&conn, "2026-12-09").unwrap().is_empty());
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn migration_keeps_old_rows_and_adds_key_table() {
+        let path = std::env::temp_dir().join(format!("desktrace-keymig-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            // Schema from before per-key counting: no key_daily table.
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(
+                "CREATE TABLE hourly (date TEXT NOT NULL, hour INTEGER NOT NULL, keys INTEGER NOT NULL,
+                    left_clicks INTEGER NOT NULL, right_clicks INTEGER NOT NULL, middle_clicks INTEGER NOT NULL,
+                    move_px REAL NOT NULL, wheel_turns REAL NOT NULL DEFAULT 0, PRIMARY KEY (date, hour));
+                 INSERT INTO hourly VALUES ('2026-12-07', 9, 5, 0, 0, 0, 0, 0);",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        assert_eq!(day_rows(&conn, "2026-12-07").unwrap()[0].1.keys, 5);
+        assert!(day_keys(&conn, "2026-12-07").unwrap().is_empty()); // earlier presses are not ranked
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn tracking_since_keeps_first_start_and_is_null_until_started() {

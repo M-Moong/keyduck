@@ -1,4 +1,5 @@
-//! Pure counting and aggregation. Stores counts only, never which key was pressed.
+//! Pure counting and aggregation. Stores totals only: per-key counters live in memory until saved,
+//! and only the day's top three key totals are ever read back out.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -11,9 +12,34 @@ pub enum Button {
     Middle,
 }
 
+/// W3C KeyboardEvent.code names of the keys that are ranked. Sorted, for binary search.
+pub const KEY_CODES: &[&str] = &[
+    "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp", "Backquote", "Backslash", "Backspace",
+    "BracketLeft", "BracketRight", "Comma", "Delete", "Digit0", "Digit1", "Digit2", "Digit3", "Digit4",
+    "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "End", "Enter", "Equal", "Escape", "Home", "KeyA",
+    "KeyB", "KeyC", "KeyD", "KeyE", "KeyF", "KeyG", "KeyH", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyM",
+    "KeyN", "KeyO", "KeyP", "KeyQ", "KeyR", "KeyS", "KeyT", "KeyU", "KeyV", "KeyW", "KeyX", "KeyY",
+    "KeyZ", "Minus", "PageDown", "PageUp", "Period", "Quote", "Semicolon", "Slash", "Space", "Tab",
+];
+pub const N_KEYS: usize = KEY_CODES.len();
+
+pub fn key_index(code: &str) -> Option<usize> {
+    KEY_CODES.binary_search(&code).ok()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct KeyTally(pub [u64; N_KEYS]);
+
+impl Default for KeyTally {
+    fn default() -> Self {
+        KeyTally([0; N_KEYS])
+    }
+}
+
 #[derive(Clone, Copy, Debug)]
 pub enum InputEvent {
-    Key,
+    /// Key press with its physical key name, or None for keys we do not rank (still counted in total).
+    Key(Option<&'static str>),
     Click(Button),
     MouseMove { dx: f64, dy: f64 },
     /// Wheel movement already converted to turns, always >= 0.
@@ -28,6 +54,7 @@ pub struct Delta {
     pub middle: u64,
     pub move_px: f64,
     pub wheel_turns: f64,
+    pub by_key: KeyTally,
 }
 
 impl Delta {
@@ -38,6 +65,9 @@ impl Delta {
         self.middle += other.middle;
         self.move_px += other.move_px;
         self.wheel_turns += other.wheel_turns;
+        for (a, b) in self.by_key.0.iter_mut().zip(other.by_key.0.iter()) {
+            *a += b;
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -47,7 +77,6 @@ impl Delta {
 
 /// Counts waiting to be saved. Lock-free so the input callback never waits on the database.
 /// Mouse distance is kept in micro-pixels so it can live in an integer atomic.
-#[derive(Default)]
 pub struct Pending {
     keys: AtomicU64,
     left: AtomicU64,
@@ -55,13 +84,33 @@ pub struct Pending {
     middle: AtomicU64,
     move_micro: AtomicU64,
     wheel_micro: AtomicU64,
+    by_key: [AtomicU64; N_KEYS],
+}
+
+impl Default for Pending {
+    fn default() -> Self {
+        Pending {
+            keys: AtomicU64::new(0),
+            left: AtomicU64::new(0),
+            right: AtomicU64::new(0),
+            middle: AtomicU64::new(0),
+            move_micro: AtomicU64::new(0),
+            wheel_micro: AtomicU64::new(0),
+            by_key: std::array::from_fn(|_| AtomicU64::new(0)),
+        }
+    }
 }
 
 impl Pending {
     pub fn apply(&self, ev: InputEvent) {
         let r = Ordering::Relaxed;
         match ev {
-            InputEvent::Key => self.keys.fetch_add(1, r),
+            InputEvent::Key(code) => {
+                if let Some(i) = code.and_then(key_index) {
+                    self.by_key[i].fetch_add(1, r);
+                }
+                self.keys.fetch_add(1, r)
+            }
             InputEvent::Click(Button::Left) => self.left.fetch_add(1, r),
             InputEvent::Click(Button::Right) => self.right.fetch_add(1, r),
             InputEvent::Click(Button::Middle) => self.middle.fetch_add(1, r),
@@ -80,6 +129,7 @@ impl Pending {
             middle: self.middle.swap(0, r),
             move_px: self.move_micro.swap(0, r) as f64 / 1e6,
             wheel_turns: self.wheel_micro.swap(0, r) as f64 / 1e6,
+            by_key: KeyTally(std::array::from_fn(|i| self.by_key[i].swap(0, r))),
         }
     }
 
@@ -91,6 +141,9 @@ impl Pending {
         self.middle.fetch_add(d.middle, r);
         self.move_micro.fetch_add((d.move_px * 1e6) as u64, r);
         self.wheel_micro.fetch_add((d.wheel_turns * 1e6) as u64, r);
+        for (a, n) in self.by_key.iter().zip(d.by_key.0.iter()) {
+            a.fetch_add(*n, r);
+        }
     }
 
     pub fn peek(&self) -> Delta {
@@ -102,6 +155,7 @@ impl Pending {
             middle: self.middle.load(r),
             move_px: self.move_micro.load(r) as f64 / 1e6,
             wheel_turns: self.wheel_micro.load(r) as f64 / 1e6,
+            by_key: KeyTally(std::array::from_fn(|i| self.by_key[i].load(r))),
         }
     }
 }
@@ -128,6 +182,29 @@ pub fn summarize(rows: &[(u32, Delta)]) -> DaySummary {
 /// shortcut: assumes 96 px per inch for OS mouse deltas; real DPI varies by mouse and display scaling, upgrade by reading per-display DPI.
 pub fn px_to_meters(px: f64) -> f64 {
     px / 96.0 * 0.0254
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct KeyCount {
+    pub key: String,
+    pub count: u64,
+}
+
+/// Top three keys by count, highest first; ties sorted by key name so the order is stable.
+/// Pairs with the same key are summed, so today's saved and pending counts can be passed together.
+pub fn top_keys(pairs: impl IntoIterator<Item = (String, u64)>) -> Vec<KeyCount> {
+    let mut totals = std::collections::BTreeMap::<String, u64>::new();
+    for (key, count) in pairs {
+        *totals.entry(key).or_default() += count;
+    }
+    let mut ranked: Vec<KeyCount> = totals
+        .into_iter()
+        .filter(|(_, count)| *count > 0)
+        .map(|(key, count)| KeyCount { key, count })
+        .collect();
+    ranked.sort_by(|a, b| b.count.cmp(&a.count));
+    ranked.truncate(3);
+    ranked
 }
 
 #[derive(Serialize)]
@@ -219,10 +296,41 @@ mod tests {
     }
 
     #[test]
+    fn key_codes_are_sorted_and_unique() {
+        assert!(KEY_CODES.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn top_keys_ranks_ties_by_name_and_drops_zero() {
+        let top = top_keys(vec![
+            ("KeyB".to_string(), 5),
+            ("Space".to_string(), 9),
+            ("KeyA".to_string(), 5),
+            ("Enter".to_string(), 0),
+            ("KeyC".to_string(), 2),
+            ("KeyD".to_string(), 1),
+        ]);
+        let names: Vec<_> = top.iter().map(|k| (k.key.as_str(), k.count)).collect();
+        assert_eq!(names, vec![("Space", 9), ("KeyA", 5), ("KeyB", 5)]);
+        assert_eq!(top_keys(vec![("KeyA".to_string(), 1), ("KeyA".to_string(), 2)])[0].count, 3);
+    }
+
+    #[test]
+    fn pending_ranks_physical_keys_and_counts_unranked_keys_in_total() {
+        let p = Pending::default();
+        p.apply(InputEvent::Key(Some("KeyA")));
+        p.apply(InputEvent::Key(None));
+        let d = p.take();
+        assert_eq!(d.keys, 2);
+        assert_eq!(d.by_key.0[key_index("KeyA").unwrap()], 1);
+        assert_eq!(d.by_key.0.iter().sum::<u64>(), 1);
+    }
+
+    #[test]
     fn apply_counts_each_kind_separately() {
         let p = Pending::default();
-        p.apply(InputEvent::Key);
-        p.apply(InputEvent::Key);
+        p.apply(InputEvent::Key(None));
+        p.apply(InputEvent::Key(None));
         p.apply(InputEvent::Click(Button::Left));
         p.apply(InputEvent::Click(Button::Right));
         p.apply(InputEvent::Click(Button::Middle));
@@ -262,9 +370,9 @@ mod tests {
     #[test]
     fn put_back_restores_counts_after_failed_save() {
         let p = Pending::default();
-        p.apply(InputEvent::Key);
+        p.apply(InputEvent::Key(None));
         let d = p.take();
-        p.apply(InputEvent::Key);
+        p.apply(InputEvent::Key(None));
         p.put_back(&d);
         assert_eq!(p.peek().keys, 2);
     }

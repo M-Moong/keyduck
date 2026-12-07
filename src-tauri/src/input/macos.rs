@@ -1,6 +1,7 @@
 //! macOS backend: listen-only CGEventTap. rdev is not used here because its keyboard
 //! path calls TIS (keyboard layout) APIs off the main queue, which aborts on recent macOS.
-//! shortcut: a listen-only tap sees key identity too, but we read only the auto-repeat flag and never the keycode.
+//! Keys are read by macOS virtual keycode, which names a physical position (ANSI layout), so Korean and
+//! English input count the same key once. Only a per-key counter is kept; keycodes are never stored or logged.
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc;
@@ -124,6 +125,44 @@ impl Listener {
     }
 }
 
+/// macOS virtual keycode (kVK_* in HIToolbox/Events.h) to W3C KeyboardEvent.code.
+fn mac_key_name(code: u16) -> Option<&'static str> {
+    Some(match code {
+        0x00 => "KeyA", 0x01 => "KeyS", 0x02 => "KeyD", 0x03 => "KeyF", 0x04 => "KeyH", 0x05 => "KeyG",
+        0x06 => "KeyZ", 0x07 => "KeyX", 0x08 => "KeyC", 0x09 => "KeyV", 0x0B => "KeyB", 0x0C => "KeyQ",
+        0x0D => "KeyW", 0x0E => "KeyE", 0x0F => "KeyR", 0x10 => "KeyY", 0x11 => "KeyT",
+        0x12 => "Digit1", 0x13 => "Digit2", 0x14 => "Digit3", 0x15 => "Digit4", 0x16 => "Digit6",
+        0x17 => "Digit5", 0x18 => "Equal", 0x19 => "Digit9", 0x1A => "Digit7", 0x1B => "Minus",
+        0x1C => "Digit8", 0x1D => "Digit0", 0x1E => "BracketRight", 0x1F => "KeyO", 0x20 => "KeyU",
+        0x21 => "BracketLeft", 0x22 => "KeyI", 0x23 => "KeyP", 0x24 => "Enter", 0x25 => "KeyL",
+        0x26 => "KeyJ", 0x27 => "Quote", 0x28 => "KeyK", 0x29 => "Semicolon", 0x2A => "Backslash",
+        0x2B => "Comma", 0x2C => "Slash", 0x2D => "KeyN", 0x2E => "KeyM", 0x2F => "Period",
+        0x30 => "Tab", 0x31 => "Space", 0x32 => "Backquote", 0x33 => "Backspace", 0x35 => "Escape",
+        0x73 => "Home", 0x74 => "PageUp", 0x75 => "Delete", 0x77 => "End", 0x79 => "PageDown",
+        0x7B => "ArrowLeft", 0x7C => "ArrowRight", 0x7D => "ArrowDown", 0x7E => "ArrowUp",
+        _ => return None,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stats::key_index;
+
+    #[test]
+    fn mapped_keys_are_ranked_names() {
+        assert_eq!(mac_key_name(0x00), Some("KeyA"));
+        assert_eq!(mac_key_name(0x31), Some("Space"));
+        assert_eq!(mac_key_name(0x33), Some("Backspace"));
+        assert_eq!(mac_key_name(0x7F), None); // not mapped: counted in total only
+        for code in 0..=0x7Fu16 {
+            if let Some(name) = mac_key_name(code) {
+                assert!(key_index(name).is_some(), "{name} is not in KEY_CODES");
+            }
+        }
+    }
+}
+
 fn to_input_event(etype: CGEventType, event: &CGEvent) -> Option<InputEvent> {
     match etype {
         CGEventType::KeyDown => {
@@ -131,7 +170,8 @@ fn to_input_event(etype: CGEventType, event: &CGEvent) -> Option<InputEvent> {
             if event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT) != 0 {
                 None
             } else {
-                Some(InputEvent::Key)
+                let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
+                Some(InputEvent::Key(mac_key_name(code as u16)))
             }
         }
         CGEventType::LeftMouseDown => Some(InputEvent::Click(Button::Left)),
