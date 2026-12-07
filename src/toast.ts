@@ -1,12 +1,14 @@
 // Milestone toast: a small card the backend shows over other apps. It never takes focus.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { anim, mountPet } from "./pet";
+import { lookOf } from "./character/look";
+import { Still } from "./character/still";
 import { $, MILESTONE, setText, stepLabel, t, translate, type Settings } from "./shared";
 
 const SHOW_MS = 4000; // exit starts here; the backend hides the window at 5 s
 const EXIT_MS = 260; // matches the exit animation in toast.css
 let timer = 0;
+let still: Still;
 
 function exit(then?: () => void) {
   clearTimeout(timer);
@@ -20,8 +22,9 @@ async function show(p: { keys: number; test: boolean }) {
   try {
     const s = await invoke<Settings>("get_settings");
     translate(s.language);
+    still.set(await lookOf(s));
   } catch {
-    // keep the current language
+    // keep the current language and character
   }
   // A test below the first step shows 10,000 / 1만, never "0".
   const step = Math.max(MILESTONE, Math.floor(p.keys / MILESTONE) * MILESTONE);
@@ -33,13 +36,13 @@ async function show(p: { keys: number; test: boolean }) {
   card.classList.remove("in", "out");
   void card.offsetWidth; // restart the entrance
   card.classList.add("in");
-  anim($("bd"), [{ transform: "translateY(0)" }, { transform: "translateY(-12px)" }, { transform: "translateY(0)" }], 480);
+  still.hop();
   clearTimeout(timer);
   timer = window.setTimeout(() => exit(), SHOW_MS);
 }
 
 async function init() {
-  mountPet($("stage"));
+  still = new Still($("stage"));
   $("card").addEventListener("click", () => {
     void invoke("open_main", { view: "dashboard" });
   });

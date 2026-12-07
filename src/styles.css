@@ -14,23 +14,14 @@
   --c-click: #e0a526;
   --c-dist: #2c8a5f;
   --chart: #2c8a5f;
-  --fur: #ff7a4d;
-  --leaf: #2c8a5f;
-  --face: #ffd9b8;
-  --eye: #17392b;
-  --cheek: #ffac8c;
-  --kb: #17392b;
-  --kbkey: #e9fff4;
-  --paw: #f0622f;
-  --zz: #2c8a5f;
   --chip-bg: #ffffff;
   --shadow: 0 10px 24px -14px rgba(23, 57, 43, 0.35);
   font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --mint: #14392e; --sheet: #0f211b; --card: #183229; --line: #264a3e; --track: #1e3a31; --ink: #e6f6ec; --sub: #9dc3b1; --bubble-bg: #e6f6ec; --bubble-ink: #14392e; --c-keys: #ff8a5f; --c-click: #ffc65c; --c-dist: #6fd0b8; --chart: #3fbf86; --fur: #ff8a5f; --leaf: #3fbf86; --cheek: #ff9e7e; --kb: #0a1a14; --kbkey: #2b5a4b; --paw: #ff7a4d; --zz: #6fd0b8; --chip-bg: #183229; --shadow: none; }
+  :root:not([data-theme="light"]) { --mint: #14392e; --sheet: #0f211b; --card: #183229; --line: #264a3e; --track: #1e3a31; --ink: #e6f6ec; --sub: #9dc3b1; --bubble-bg: #e6f6ec; --bubble-ink: #14392e; --c-keys: #ff8a5f; --c-click: #ffc65c; --c-dist: #6fd0b8; --chart: #3fbf86; --chip-bg: #183229; --shadow: none; }
 }
-:root[data-theme="dark"] { --mint: #14392e; --sheet: #0f211b; --card: #183229; --line: #264a3e; --track: #1e3a31; --ink: #e6f6ec; --sub: #9dc3b1; --bubble-bg: #e6f6ec; --bubble-ink: #14392e; --c-keys: #ff8a5f; --c-click: #ffc65c; --c-dist: #6fd0b8; --chart: #3fbf86; --fur: #ff8a5f; --leaf: #3fbf86; --cheek: #ff9e7e; --kb: #0a1a14; --kbkey: #2b5a4b; --paw: #ff7a4d; --zz: #6fd0b8; --chip-bg: #183229; --shadow: none; }
+:root[data-theme="dark"] { --mint: #14392e; --sheet: #0f211b; --card: #183229; --line: #264a3e; --track: #1e3a31; --ink: #e6f6ec; --sub: #9dc3b1; --bubble-bg: #e6f6ec; --bubble-ink: #14392e; --c-keys: #ff8a5f; --c-click: #ffc65c; --c-dist: #6fd0b8; --chart: #3fbf86; --chip-bg: #183229; --shadow: none; }
 
 [hidden] { display: none !important; }
 * { box-sizing: border-box; }
@@ -48,7 +39,7 @@ p { margin: 0; }
   grid-template-columns: minmax(270px, 36%) minmax(0, 1fr);
 }
 .scene { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 16px 18px 18px; overflow: hidden; }
-.topbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px; }
+.topbar { position: relative; z-index: 1; flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 36px; }
 .brand { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
 .bar-right { display: flex; align-items: center; gap: 8px; }
 .pill { font-size: 12px; font-weight: 700; color: var(--sub); padding: 0 4px; }
@@ -65,14 +56,14 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 .btn.primary { background: var(--c-keys); color: #fff; }
 .btn.ghost { border: 1.5px solid var(--line); background: var(--sheet); }
 .btn.wide { width: 100%; }
-.controls { flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; height: 36px; }
+.controls { position: relative; z-index: 1; flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; height: 36px; }
 :root[data-view="onboarding"] #status, :root[data-view="onboarding"] #toggle, :root[data-view="onboarding"] #open-settings,
 :root[data-view="settings"] #toggle, :root[data-view="settings"] #open-settings { display: none; }
 :root[data-view="onboarding"] .controls, :root[data-view="settings"] .controls { visibility: hidden; }
 :root:not([data-view="settings"]) #back { display: none; }
 
 /* Speech bubble: text centred vertically in the box. */
-.say { flex: none; display: flex; justify-content: center; margin-top: 10px; }
+.say { position: relative; z-index: 1; flex: none; display: flex; justify-content: center; margin-top: 10px; }
 .say span {
   position: relative;
   display: inline-flex;
@@ -103,30 +94,17 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 
 /* Character */
 .stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
-.pet { width: min(94%, 400px); aspect-ratio: 4 / 3; height: auto; overflow: visible; }
-.pet .body { transform-origin: 150px 190px; }
-.pet .fur { fill: var(--fur); }
-.pet .leaf { fill: var(--leaf); transform-origin: 150px 60px; }
-.pet .face { fill: var(--face); }
-.pet .eye { fill: var(--eye); transform-box: fill-box; transform-origin: center; transition: transform 0.4s ease, opacity 0.3s; }
-.pet .shut { stroke: var(--eye); opacity: 0; transition: opacity 0.3s; }
-.pet .mouth { stroke: var(--eye); }
-.pet .cheek { fill: var(--cheek); transform-box: fill-box; transform-origin: center; }
-.pet .kb { fill: var(--kb); }
-.pet .kbkeys rect { fill: var(--kbkey); }
-.pet .paw { fill: var(--paw); transition: transform 0.09s; }
-.pet .zz { stroke: var(--zz); opacity: 0; }
-.pet.doze .eye { transform: scaleY(0.3); }
-.pet.sleep .eye { opacity: 0; }
-.pet.sleep .shut { opacity: 1; }
-.pet.sleep .zz { opacity: 1; animation: zfloat 2.4s ease-in-out 2; }
-@keyframes zfloat {
-  0% { opacity: 0; transform: translate(0, 6px); }
-  50% { opacity: 1; }
-  100% { opacity: 1; transform: translate(-4px, -6px); }
-}
-.confetti { position: absolute; left: 50%; top: 40%; width: 0; height: 0; pointer-events: none; }
-.confetti i { position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 3px; }
+.stage.paused canvas, .stage.paused > .still { filter: saturate(0.75); }
+/* The canvas is larger than the stage, so confetti and dust are not cut off at its edge. */
+.stage canvas:not(.still canvas) { position: absolute; inset: -76px -18px -22px; width: calc(100% + 36px); height: calc(100% + 98px); opacity: 0; transition: opacity 0.25s; touch-action: none; }
+.stage.live canvas:not(.still canvas) { opacity: 1; }
+.stage > .still { width: min(88%, 340px); transition: opacity 0.25s; }
+.stage.live > .still { opacity: 0; }
+.still { position: relative; aspect-ratio: 1; transform-origin: 50% 90%; isolation: isolate; }
+.still > img { display: block; width: 100%; height: 100%; }
+/* Where the keycap's front is in the rendered pictures; multiplied, so their light falls on the photo. */
+.still-face { position: absolute; left: 28.6%; top: 36.2%; width: 42.7%; height: 40%; border-radius: 24%; overflow: hidden; mix-blend-mode: multiply; }
+.still-face canvas { position: absolute; }
 .error { flex: none; color: var(--c-keys); font-size: 13px; line-height: 1.4; text-align: center; margin-top: 8px; white-space: pre-wrap; }
 
 /* Sheet */
@@ -257,6 +235,18 @@ number-flow { --number-flow-mask-height: 0.15em; margin-block: calc(-2 * round(n
 .seg { display: inline-flex; background: var(--track); border-radius: 11px; padding: 3px; }
 .seg button { padding: 6px 12px; border-radius: 8px; color: var(--sub); font-size: 13px; font-weight: 700; }
 .seg button[aria-pressed="true"] { background: var(--sheet); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
+.pick { display: block; }
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.tile { display: grid; justify-items: center; gap: 2px; padding: 6px 6px 8px; border: 2px solid transparent; border-radius: 14px; background: var(--track); color: var(--sub); font-size: 13px; font-weight: 700; }
+.tile img { width: 76px; height: 76px; }
+.tile[aria-checked="true"] { border-color: var(--c-keys); background: var(--sheet); color: var(--ink); }
+.tile:focus-visible { outline: 2px solid var(--c-keys); outline-offset: 2px; }
+.pic-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.pic-buttons { flex: none; display: flex; gap: 6px; }
+.pic-buttons .chip { background: var(--track); box-shadow: none; }
+.fit { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 12px; font-size: 12px; color: var(--sub); }
+.fit input { display: block; width: 100%; margin: 4px 0 0; accent-color: var(--c-keys); }
+.warn { color: var(--c-keys); }
 .switch { position: relative; width: 48px; height: 28px; flex: none; }
 .switch input { position: absolute; opacity: 0; width: 0; height: 0; }
 .switch span { position: absolute; inset: 0; background: var(--track); border-radius: 14px; transition: background 0.25s; }

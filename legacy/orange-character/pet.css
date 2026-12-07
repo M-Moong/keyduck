@@ -1,0 +1,27 @@
+/* Styles of the former orange character, taken from src/styles.css. Its colours:
+   light: --fur #ff7a4d, --leaf #2c8a5f, --face #ffd9b8, --eye #17392b, --cheek #ffac8c, --kb #17392b, --kbkey #e9fff4, --paw #f0622f, --zz #2c8a5f
+   dark:  --fur #ff8a5f, --leaf #3fbf86, --cheek #ff9e7e, --kb #0a1a14, --kbkey #2b5a4b, --paw #ff7a4d, --zz #6fd0b8 */
+.pet { width: min(94%, 400px); aspect-ratio: 4 / 3; height: auto; overflow: visible; }
+.pet .body { transform-origin: 150px 190px; }
+.pet .fur { fill: var(--fur); }
+.pet .leaf { fill: var(--leaf); transform-origin: 150px 60px; }
+.pet .face { fill: var(--face); }
+.pet .eye { fill: var(--eye); transform-box: fill-box; transform-origin: center; transition: transform 0.4s ease, opacity 0.3s; }
+.pet .shut { stroke: var(--eye); opacity: 0; transition: opacity 0.3s; }
+.pet .mouth { stroke: var(--eye); }
+.pet .cheek { fill: var(--cheek); transform-box: fill-box; transform-origin: center; }
+.pet .kb { fill: var(--kb); }
+.pet .kbkeys rect { fill: var(--kbkey); }
+.pet .paw { fill: var(--paw); transition: transform 0.09s; }
+.pet .zz { stroke: var(--zz); opacity: 0; }
+.pet.doze .eye { transform: scaleY(0.3); }
+.pet.sleep .eye { opacity: 0; }
+.pet.sleep .shut { opacity: 1; }
+.pet.sleep .zz { opacity: 1; animation: zfloat 2.4s ease-in-out 2; }
+@keyframes zfloat {
+  0% { opacity: 0; transform: translate(0, 6px); }
+  50% { opacity: 1; }
+  100% { opacity: 1; transform: translate(-4px, -6px); }
+}
+.confetti { position: absolute; left: 50%; top: 40%; width: 0; height: 0; pointer-events: none; }
+.confetti i { position: absolute; width: 9px; height: 9px; margin: -4.5px; border-radius: 3px; }

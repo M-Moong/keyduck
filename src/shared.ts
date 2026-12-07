@@ -1,5 +1,6 @@
 // Code both windows share: language, formatting and DOM translation.
 import NumberFlow, { canAnimate } from "number-flow";
+import type { CharId } from "./character/chars";
 import { DICT, KEY_NAMES, KO_LETTERS, type Key, type Lang } from "./i18n";
 
 export interface TopKey {
@@ -9,7 +10,11 @@ export interface TopKey {
 export interface Settings {
   language: Lang;
   milestone_notifications: boolean;
+  character: CharId;
+  /** The user's own face picture and how it is placed; null shows the normal face. */
+  picture: { id: number; zoom: number; x: number; y: number } | null;
 }
+export const DEFAULTS: Settings = { language: "en", milestone_notifications: true, character: "duck", picture: null };
 
 export const MILESTONE = 10_000;
 export const FIELD_M = 105; // football pitch length
@@ -21,6 +26,12 @@ export const $ = (id: string) => document.getElementById(id)!;
 export const setText = (id: string, s: string) => {
   $(id).textContent = s;
 };
+
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// WAAPI on transform/opacity only, each one-shot.
+export function anim(el: Element, frames: Keyframe[], duration: number) {
+  if (!reduceMotion) el.animate(frames, { duration, easing: "ease-out" });
+}
 
 // Rolling digits (number-flow). Every update rolls at once; one still running carries on from where it is.
 const ROLL: EffectTiming = { duration: 180, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };

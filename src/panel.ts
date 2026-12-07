@@ -1,9 +1,9 @@
 // Menu bar summary panel: one small card. Clicking it opens the dashboard.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Lang } from "./i18n";
-import { $, count, distance, renderProgress, roll, setText, t, translate, wheelTurns, within, type Settings } from "./shared";
-import { celebrate, cheekPop, motion, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
+import { $, count, DEFAULTS, distance, renderProgress, roll, setText, t, translate, wheelTurns, within, type Settings } from "./shared";
+import { lookOf } from "./character/look";
+import { Still } from "./character/still";
 
 interface Dashboard {
   running: boolean;
@@ -26,7 +26,8 @@ const root = document.documentElement;
 
 let running = false;
 let perm: Permission = "granted";
-let settings: Settings = { language: "en", milestone_notifications: true };
+let settings = DEFAULTS;
+let still: Still;
 let keys = 0;
 let clicks = 0;
 let wheel = 0;
@@ -36,11 +37,6 @@ let trackingSeq = 0;
 
 function render(animate = false) {
   root.dataset.state = running ? "running" : "stopped";
-  setSleep(!running);
-  if (!running) {
-    setDoze(false);
-    stopBlink();
-  }
   roll("keys", keys, count(keys), animate);
   renderProgress(keys);
   roll("clicks", clicks, within("panelClicks", "{n}", count(clicks)), animate);
@@ -53,9 +49,13 @@ function render(animate = false) {
   $("stats").hidden = !!notice;
 }
 
-function applyLang(l: Lang) {
-  translate(l);
+function applySettings(s: Settings) {
+  settings = s;
+  translate(s.language);
   render();
+  void lookOf(s).then((look) => {
+    if (s === settings) still.set(look);
+  });
 }
 
 function applyDashboard(d: Dashboard) {
@@ -77,10 +77,7 @@ async function refresh() {
     applyDashboard(d);
     if (seq === trackingSeq) running = d.running;
     perm = p;
-    settings = s;
-    translate(s.language);
-    render();
-    if (running) startBlink();
+    applySettings(s);
   } catch {
     // keep what is on screen; the next event or open refreshes it
   }
@@ -96,8 +93,8 @@ function onCounts(p: CountsPayload) {
   render(true);
   // Reactions only while visible and counting; a hidden panel stays still.
   if (!running || document.hidden) return;
-  if (dKeys > 0) motion("tap", 250, tapPaw);
-  if (dClicks > 0) motion("click", 300, cheekPop);
+  if (dKeys > 0) still.squash();
+  else if (dClicks > 0) still.squash(0.5);
 }
 
 async function hidePanel() {
@@ -118,7 +115,7 @@ async function openMain(view: "dashboard" | "settings") {
 
 async function init() {
   if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
-  mountPet($("stage"));
+  still = new Still($("stage"));
 
   try {
     await Promise.all([
@@ -127,17 +124,13 @@ async function init() {
         trackingSeq++;
         running = e.payload;
         render();
-        if (running) startBlink();
       }),
-      listen<{ keys: number }>("milestone", () => celebrate()),
+      listen<{ keys: number }>("milestone", () => still.hop()),
       listen<Permission>("permission-changed", (e) => {
         perm = e.payload;
         render();
       }),
-      listen<Settings>("settings-changed", (e) => {
-        settings = e.payload;
-        applyLang(settings.language);
-      }),
+      listen<Settings>("settings-changed", (e) => applySettings(e.payload)),
       // Each time the panel opens: pull fresh numbers, since it may have been hidden for a while.
       listen("panel-shown", () => void refresh()),
     ]);
@@ -145,11 +138,7 @@ async function init() {
     // the panel still works from its first read
   }
 
-  document.addEventListener("visibilitychange", () => {
-    root.toggleAttribute("data-paused", document.hidden);
-    if (document.hidden) stopBlink();
-    else if (running) startBlink();
-  });
+  document.addEventListener("visibilitychange", () => root.toggleAttribute("data-paused", document.hidden));
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") void hidePanel();
     // Enter with nothing focused does what a click on the card does.

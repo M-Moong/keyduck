@@ -3,7 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Desktrace</title>
+    <title>Keyduck</title>
     <link rel="stylesheet" href="/src/styles.css" />
     <link rel="stylesheet" href="/src/panel.css" />
     <script type="module" src="/src/panel.ts" defer></script>
@@ -12,9 +12,7 @@
     <div class="panel">
       <!-- Covers the whole card; the content above it lets clicks through. -->
       <button id="go-dashboard" class="p-open" type="button" tabindex="0" data-i18n-label="openMain"></button>
-      <div id="stage" class="p-pet">
-        <div id="confetti" class="confetti" aria-hidden="true"></div>
-      </div>
+      <div id="stage" class="p-pet"></div>
       <div class="p-body">
         <p class="p-count"><b id="keys">0</b><span data-i18n="keys"></span></p>
         <div class="progress" aria-hidden="true"><div id="progress-fill" class="fill"></div></div>

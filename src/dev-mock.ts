@@ -3,6 +3,7 @@
 // Query params: mock=active|zero|stopped|denied, theme=light|dark, lang=ko|en,
 // opened (click "Open System Settings"), grant (permission granted after 1.5s),
 // milestone (fire a milestone), typing (simulate fast typing), page=settings,
+// char=duck|dog|cat, pic (an own picture is set),
 // race (paused at launch; tracking-changed(true) arrives while the first get_dashboard is still in flight).
 type Handler = (event: { event: string; id: number; payload: unknown }) => void;
 
@@ -56,7 +57,13 @@ export function installMock(params: URLSearchParams) {
   if (params.has("big")) Object.assign(dash, { keys: 123456, left_clicks: 123456, right_clicks: 0, middle_clicks: 0, move_m: 123456.7, wheel_turns: 12345 });
   let permission = scenario === "denied" ? "denied" : "granted";
   // testfail = send_test_notification rejects, to show the error text.
-  const settings = { language: params.get("lang") === "ko" ? "ko" : "en", milestone_notifications: true };
+  const settings = {
+    language: params.get("lang") === "ko" ? "ko" : "en",
+    milestone_notifications: true,
+    character: params.get("char") ?? "duck",
+    picture: params.has("pic") ? { id: 1, zoom: 1, x: 0, y: 0 } : null,
+  };
+  let picture = params.has("pic") ? samplePicture() : new Uint8Array();
 
   const emit = (event: string, payload: unknown) =>
     (listeners.get(event) ?? []).forEach((id) => handlers.get(id)?.({ event, id, payload }));
@@ -82,6 +89,12 @@ export function installMock(params: URLSearchParams) {
     permission_status: () => permission,
     get_settings: () => settings,
     set_settings: (a: { settings: typeof settings }) => Object.assign(settings, a.settings),
+    set_picture: (png: Uint8Array) => {
+      picture = png;
+      return Object.assign(settings, { picture: { id: Date.now(), zoom: 1, x: 0, y: 0 } });
+    },
+    remove_picture: () => Object.assign(settings, { picture: null }),
+    get_picture: () => picture.buffer,
     start_tracking: () => setRunning(true),
     stop_tracking: () => setRunning(false),
     open_permission_settings: () => undefined,
@@ -129,11 +142,6 @@ export function installMock(params: URLSearchParams) {
     Element.prototype.animate = () => ({ cancel() {}, finished: Promise.resolve(), onfinish: null }) as unknown as Animation;
   }
   if (params.has("opened")) document.getElementById("restart-block")!.hidden = false;
-  if (params.has("doze")) {
-    const style = document.createElement("style");
-    style.textContent = ".pet .eye{transform:scaleY(0.3)!important}";
-    document.head.append(style);
-  }
   if (params.has("grant"))
     setTimeout(() => {
       permission = "granted";
@@ -150,4 +158,30 @@ export function installMock(params: URLSearchParams) {
     dash.hourly[new Date().getHours()] += 3;
     emitCounts();
   }, 250);
+}
+
+// A fried egg with a face.
+function samplePicture(): Uint8Array {
+  const c = document.createElement("canvas");
+  c.width = 600;
+  c.height = 450;
+  const x = c.getContext("2d")!;
+  const dot = (a: number, b: number, r: number, fill: string) => {
+    x.fillStyle = fill;
+    x.beginPath();
+    x.arc(a, b, r, 0, 7);
+    x.fill();
+  };
+  x.fillStyle = "#4aa3df";
+  x.fillRect(0, 0, 600, 450);
+  for (const [a, b, r] of [[300, 235, 170], [190, 170, 85], [410, 170, 90], [410, 320, 85], [200, 325, 80]]) dot(a, b, r, "#fffdf6");
+  dot(300, 235, 115, "#ffc12e");
+  dot(258, 230, 14, "#3a2415");
+  dot(342, 230, 14, "#3a2415");
+  x.lineWidth = 9;
+  x.strokeStyle = "#3a2415";
+  x.beginPath();
+  x.arc(300, 255, 28, 0.3, 2.84);
+  x.stroke();
+  return Uint8Array.from(atob(c.toDataURL("image/png").split(",")[1]), (ch) => ch.charCodeAt(0));
 }

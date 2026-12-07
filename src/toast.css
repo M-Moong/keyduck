@@ -29,8 +29,7 @@ html, body.toast-body { background: transparent; margin: 0; height: 100%; overfl
   to { opacity: 0; transform: translateY(6px) scale(0.98); }
 }
 .t-pet { position: relative; flex: none; width: 60px; height: 52px; }
-.t-pet .pet { width: 100%; aspect-ratio: 4 / 3; height: auto; }
-.t-pet .confetti { top: 50%; left: 50%; }
+.t-pet .still { width: 60px; margin-top: -4px; }
 .t-text { min-width: 0; flex: 1; display: grid; gap: 2px; }
 .t-title { font-size: 15px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t-tag { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: var(--c-click); color: var(--bubble-ink); font-size: 10px; font-weight: 800; vertical-align: middle; }

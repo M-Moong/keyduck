@@ -1,8 +1,12 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Key, Lang } from "./i18n";
-import { $, count, distance, fmt, roll, wheelTurns, compare, hourRange, keyLabel, MILESTONE, renderProgress, setText, state, t, translate, type Settings, type Shown, type TopKey } from "./shared";
-import { anim, celebrate, cheekPop, glance, hop, leafSway, motion, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
+import { $, anim, count, DEFAULTS, distance, fmt, roll, wheelTurns, compare, hourRange, keyLabel, MILESTONE, renderProgress, setText, state, t, translate, type Settings, type Shown, type TopKey } from "./shared";
+import type { CharId } from "./character/chars";
+import { lookOf } from "./character/look";
+import { Stage } from "./character/stage";
+import { STILLS } from "./character/still";
+import { PictureError, savePicture } from "./picture";
 
 interface HourKeys {
   keys: number;
@@ -61,11 +65,13 @@ const SAY: Record<Say, Key> = {
 const root = document.documentElement;
 const VIEWS: View[] = ["onboarding", "dashboard", "settings"];
 const IDLE_MS = 6000;
-const FAST_KPS = 4; // keys per second that makes the character hop harder
+const FAST_KPS = 4; // keys per second that earn a compliment
 const SAY_GAP = 120_000; // minimum gap between any two bubble lines
 const SAY_REPEAT = 600_000; // same line again only after this long
 
-let settings: Settings = { language: "en", milestone_notifications: true };
+let settings = DEFAULTS;
+let stage: Stage;
+let picNote: Key = "pictureHint";
 let view: View = "dashboard";
 let running = false;
 let shownRunning: boolean | null = null;
@@ -89,7 +95,9 @@ let focused: number | null = null;
 let trackingSeq = 0;
 
 const clicksOf = (c: Counts) => c.left + c.right + c.middle;
-const syncSleep = () => setSleep(!running && view !== "onboarding");
+
+// Waiting for the permission is not a pause.
+const syncStage = () => stage.setRunning(running || view === "onboarding");
 
 function showError(msg: string) {
   const el = $("error");
@@ -101,7 +109,7 @@ function showView(v: View) {
   view = v;
   root.dataset.view = v;
   for (const name of VIEWS) $(name).hidden = name !== v;
-  syncSleep();
+  syncStage();
 }
 
 // Speech bubble: rare lines. Global gap plus a per-line repeat window; `force` for state changes.
@@ -241,12 +249,8 @@ function renderStatus() {
   root.dataset.state = running ? "running" : "stopped";
   if (shownRunning !== null && shownRunning !== running) say(running ? "start" : "stopped", true);
   shownRunning = running;
-  syncSleep();
-  if (!running) {
-    setDoze(false);
-    clearTimeout(idleTimer);
-    stopBlink();
-  }
+  syncStage();
+  if (!running) clearTimeout(idleTimer);
 }
 
 function renderSettings() {
@@ -254,6 +258,64 @@ function renderSettings() {
     b.setAttribute("aria-pressed", String(b.dataset.lang === settings.language));
   });
   ($("milestones") as HTMLInputElement).checked = settings.milestone_notifications;
+  document.querySelectorAll<HTMLButtonElement>(".tile").forEach((b) => {
+    const on = b.dataset.char === settings.character;
+    b.setAttribute("aria-checked", String(on));
+    b.tabIndex = on ? 0 : -1;
+    b.querySelector("span")!.textContent = t(b.dataset.char as CharId);
+  });
+  const pic = settings.picture;
+  setText("pic-choose", t(pic ? "picReplace" : "picChoose"));
+  setText("pic-note", t(picNote));
+  $("pic-note").classList.toggle("warn", picNote !== "pictureHint");
+  $("pic-remove").hidden = $("fit").hidden = !pic;
+  if (pic) for (const k of FIT) slider(k).value = String(pic[k]);
+}
+
+const FIT = ["zoom", "x", "y"] as const;
+const slider = (k: (typeof FIT)[number]) => $(`pic-${k}`) as HTMLInputElement;
+
+// Shows the character that the settings ask for. A change made while a picture loads wins.
+async function applyLook() {
+  const wanted = settings;
+  const look = await lookOf(wanted);
+  if (wanted === settings) stage.setLook(look);
+}
+
+function buildTiles() {
+  const ids = Object.keys(STILLS) as CharId[];
+  const choose = (id: CharId) => {
+    if (id !== settings.character) void saveSettings({ ...settings, character: id });
+  };
+  ids.forEach((id, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tile";
+    b.dataset.char = id;
+    b.setAttribute("role", "radio");
+    b.innerHTML = `<img src="${STILLS[id]}" alt="" draggable="false"><span></span>`;
+    b.addEventListener("click", () => choose(id));
+    b.addEventListener("keydown", (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const next = ids[(i + step + ids.length) % ids.length];
+      choose(next);
+      document.querySelector<HTMLElement>(`[data-char="${next}"]`)!.focus();
+    });
+    $("tiles").append(b);
+  });
+}
+
+async function setPicture(change: () => Promise<Settings>) {
+  try {
+    settings = await change();
+    picNote = "pictureHint";
+    void applyLook();
+  } catch (e) {
+    picNote = e instanceof PictureError ? e.key : "picFailed";
+  }
+  renderSettings();
 }
 
 function renderAll() {
@@ -273,11 +335,13 @@ async function saveSettings(next: Settings) {
   const prev = settings;
   settings = next;
   applyLang(next.language);
+  void applyLook();
   try {
     await invoke("set_settings", { settings: next });
   } catch (e) {
     settings = prev;
     applyLang(prev.language);
+    void applyLook();
     showError(String(e));
   }
 }
@@ -291,25 +355,18 @@ function toast(msg: string) {
 
 function markActive() {
   if (!running) return;
-  setDoze(false);
   clearTimeout(idleTimer);
   idleTimer = window.setTimeout(() => {
-    if (!running) return;
-    setDoze(true);
-    stopBlink();
-    say("idle");
+    if (running) say("idle");
   }, IDLE_MS);
-  startBlink();
 }
 
-// Typing rate drives the taps and the hop. Each key event taps one paw.
 function noteKeys(n: number) {
   const now = performance.now();
   recent = recent.filter((s) => now - s.t < 2000);
   recent.push({ t: now, n });
   const kps = recent.reduce((a, s) => a + s.n, 0) / 2;
-  motion("tap", 250, tapPaw);
-  if (kps >= 3) motion("hop", 250, () => hop(kps >= FAST_KPS ? 8 : 4));
+  stage.keys(n);
   if (kps >= FAST_KPS) say("fast");
 }
 
@@ -374,14 +431,12 @@ function onCounts(p: CountsPayload) {
   // Counts never change `running`; while paused they only update numbers, no reactions.
   if (!running) return;
   if (dKeys > 0) noteKeys(dKeys);
-  if (dClicks > 0) motion("click", 300, cheekPop);
-  if (dWheel > 0) motion("wheel", 500, leafSway);
-  if (dDist > 0) motion("glance", 700, glance);
+  if (dClicks > 0 || dWheel > 0 || dDist > 0) stage.stir(dClicks > 0 ? 1.2 : 0);
   if (dKeys > 0 || dClicks > 0 || dWheel > 0 || dDist > 0) markActive();
 }
 
 function playMilestone(keys: number) {
-  celebrate();
+  stage.celebrate();
   say("goal", true);
   if (settings.milestone_notifications) toast(t("milestoneToast", { n: fmt(keys) }));
 }
@@ -470,9 +525,24 @@ function bindUi() {
       milestone_notifications: (e.target as HTMLInputElement).checked,
     });
   });
+  $("pic-choose").addEventListener("click", () => $("pic-file").click());
+  $("pic-file").addEventListener("change", (e) => {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (file) void setPicture(() => savePicture(file)).finally(() => (input.value = ""));
+  });
+  $("pic-remove").addEventListener("click", () => void setPicture(() => invoke<Settings>("remove_picture")));
+  // The stage follows the sliders at once; the place is saved when one is let go.
+  for (const k of FIT) {
+    slider(k).addEventListener("input", () => {
+      if (!settings.picture) return;
+      settings = { ...settings, picture: { ...settings.picture, [k]: Number(slider(k).value) } };
+      void applyLook();
+    });
+    slider(k).addEventListener("change", () => void saveSettings(settings));
+  }
   document.addEventListener("visibilitychange", () => {
     root.toggleAttribute("data-paused", document.hidden);
-    if (document.hidden) stopBlink();
     flushMilestone();
   });
   window.addEventListener("focus", flushMilestone);
@@ -480,7 +550,8 @@ function bindUi() {
 
 async function init() {
   if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
-  mountPet($("stage"));
+  stage = new Stage($("stage"));
+  buildTiles();
 
   // All listeners are registered and awaited before the first dashboard read, so no event is missed.
   try {
@@ -518,6 +589,7 @@ async function init() {
     // keep English defaults when the backend has no settings yet
   }
   applyLang(settings.language);
+  void applyLook();
 
   let perm: Permission = "granted";
   try {
