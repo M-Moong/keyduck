@@ -25,6 +25,15 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
             value TEXT NOT NULL
         );",
     )?;
+    // Databases from before wheel counting lack the column; ADD COLUMN keeps their rows, which read as 0 turns.
+    let has_wheel: i64 = conn.query_row(
+        "SELECT COUNT(*) FROM pragma_table_info('hourly') WHERE name = 'wheel_turns'",
+        [],
+        |r| r.get(0),
+    )?;
+    if has_wheel == 0 {
+        conn.execute_batch("ALTER TABLE hourly ADD COLUMN wheel_turns REAL NOT NULL DEFAULT 0;")?;
+    }
     Ok(conn)
 }
 
@@ -54,14 +63,15 @@ pub fn local_now() -> (String, u32) {
 
 pub fn add(conn: &Connection, date: &str, hour: u32, d: &Delta) -> Result<()> {
     conn.execute(
-        "INSERT INTO hourly (date, hour, keys, left_clicks, right_clicks, middle_clicks, move_px)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+        "INSERT INTO hourly (date, hour, keys, left_clicks, right_clicks, middle_clicks, move_px, wheel_turns)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT (date, hour) DO UPDATE SET
             keys = keys + excluded.keys,
             left_clicks = left_clicks + excluded.left_clicks,
             right_clicks = right_clicks + excluded.right_clicks,
             middle_clicks = middle_clicks + excluded.middle_clicks,
-            move_px = move_px + excluded.move_px",
+            move_px = move_px + excluded.move_px,
+            wheel_turns = wheel_turns + excluded.wheel_turns",
         params![
             date,
             hour,
@@ -69,7 +79,8 @@ pub fn add(conn: &Connection, date: &str, hour: u32, d: &Delta) -> Result<()> {
             d.left as i64,
             d.right as i64,
             d.middle as i64,
-            d.move_px
+            d.move_px,
+            d.wheel_turns
         ],
     )?;
     Ok(())
@@ -77,7 +88,7 @@ pub fn add(conn: &Connection, date: &str, hour: u32, d: &Delta) -> Result<()> {
 
 pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
     let mut stmt = conn.prepare(
-        "SELECT hour, keys, left_clicks, right_clicks, middle_clicks, move_px
+        "SELECT hour, keys, left_clicks, right_clicks, middle_clicks, move_px, wheel_turns
          FROM hourly WHERE date = ?1 ORDER BY hour",
     )?;
     let rows = stmt.query_map([date], |r| {
@@ -89,6 +100,7 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
                 right: r.get::<_, i64>(3)? as u64,
                 middle: r.get::<_, i64>(4)? as u64,
                 move_px: r.get(5)?,
+                wheel_turns: r.get(6)?,
             },
         ))
     })?;
@@ -98,6 +110,33 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn migration_adds_wheel_column_and_keeps_old_rows() {
+        let path = std::env::temp_dir().join(format!("desktrace-migration-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            // The schema the app shipped before wheel counting, with one real row.
+            let old = Connection::open(&path).unwrap();
+            old.execute_batch(
+                "CREATE TABLE hourly (date TEXT NOT NULL, hour INTEGER NOT NULL, keys INTEGER NOT NULL,
+                    left_clicks INTEGER NOT NULL, right_clicks INTEGER NOT NULL, middle_clicks INTEGER NOT NULL,
+                    move_px REAL NOT NULL, PRIMARY KEY (date, hour));
+                 INSERT INTO hourly VALUES ('2026-12-07', 9, 5, 3, 0, 0, 4705.0);",
+            )
+            .unwrap();
+        }
+        let conn = open(&path).unwrap();
+        let rows = day_rows(&conn, "2026-12-07").unwrap();
+        assert_eq!((rows[0].1.keys, rows[0].1.left, rows[0].1.move_px), (5, 3, 4705.0));
+        assert_eq!(rows[0].1.wheel_turns, 0.0);
+        add(&conn, "2026-12-07", 9, &Delta { wheel_turns: 1.5, ..Default::default() }).unwrap();
+        assert_eq!(day_rows(&conn, "2026-12-07").unwrap()[0].1.wheel_turns, 1.5);
+        drop(conn);
+        // Opening again must not fail or re-add the column.
+        assert!(open(&path).is_ok());
+        let _ = std::fs::remove_file(&path);
+    }
 
     #[test]
     fn add_accumulates_same_hour_and_keeps_days_separate() {

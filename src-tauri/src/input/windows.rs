@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, Once};
 
 use rdev::{Button as RButton, Event, EventType};
 
-use crate::stats::{Button, InputEvent, Pending};
+use crate::stats::{notches_to_turns, Button, InputEvent, Pending};
 
 type Sink = Arc<Pending>;
 
@@ -37,6 +37,7 @@ pub fn start(sink: Sink) -> Result<Listener, String> {
                     EventType::ButtonPress(RButton::Left) => Some(InputEvent::Click(Button::Left)),
                     EventType::ButtonPress(RButton::Right) => Some(InputEvent::Click(Button::Right)),
                     EventType::ButtonPress(RButton::Middle) => Some(InputEvent::Click(Button::Middle)),
+                    EventType::Wheel { delta_y, .. } => Some(InputEvent::Wheel { turns: notches_to_turns(delta_y as f64 / 120.0) }),
                     EventType::MouseMove { x, y } => {
                         let (dx, dy) = last.map_or((0.0, 0.0), |(px, py)| (x - px, y - py));
                         last = Some((x, y));

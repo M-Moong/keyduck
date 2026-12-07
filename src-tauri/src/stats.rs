@@ -16,6 +16,8 @@ pub enum InputEvent {
     Key,
     Click(Button),
     MouseMove { dx: f64, dy: f64 },
+    /// Wheel movement already converted to turns, always >= 0.
+    Wheel { turns: f64 },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -25,6 +27,7 @@ pub struct Delta {
     pub right: u64,
     pub middle: u64,
     pub move_px: f64,
+    pub wheel_turns: f64,
 }
 
 impl Delta {
@@ -34,6 +37,7 @@ impl Delta {
         self.right += other.right;
         self.middle += other.middle;
         self.move_px += other.move_px;
+        self.wheel_turns += other.wheel_turns;
     }
 
     pub fn is_empty(&self) -> bool {
@@ -50,6 +54,7 @@ pub struct Pending {
     right: AtomicU64,
     middle: AtomicU64,
     move_micro: AtomicU64,
+    wheel_micro: AtomicU64,
 }
 
 impl Pending {
@@ -61,6 +66,7 @@ impl Pending {
             InputEvent::Click(Button::Right) => self.right.fetch_add(1, r),
             InputEvent::Click(Button::Middle) => self.middle.fetch_add(1, r),
             InputEvent::MouseMove { dx, dy } => self.move_micro.fetch_add((dx.hypot(dy) * 1e6) as u64, r),
+            InputEvent::Wheel { turns } => self.wheel_micro.fetch_add((turns * 1e6) as u64, r),
         };
     }
 
@@ -73,6 +79,7 @@ impl Pending {
             right: self.right.swap(0, r),
             middle: self.middle.swap(0, r),
             move_px: self.move_micro.swap(0, r) as f64 / 1e6,
+            wheel_turns: self.wheel_micro.swap(0, r) as f64 / 1e6,
         }
     }
 
@@ -83,6 +90,7 @@ impl Pending {
         self.right.fetch_add(d.right, r);
         self.middle.fetch_add(d.middle, r);
         self.move_micro.fetch_add((d.move_px * 1e6) as u64, r);
+        self.wheel_micro.fetch_add((d.wheel_turns * 1e6) as u64, r);
     }
 
     pub fn peek(&self) -> Delta {
@@ -93,6 +101,7 @@ impl Pending {
             right: self.right.load(r),
             middle: self.middle.load(r),
             move_px: self.move_micro.load(r) as f64 / 1e6,
+            wheel_turns: self.wheel_micro.load(r) as f64 / 1e6,
         }
     }
 }
@@ -128,6 +137,7 @@ pub struct DashboardTotals {
     pub right_clicks: u64,
     pub middle_clicks: u64,
     pub move_m: f64,
+    pub wheel_turns: f64,
 }
 
 impl From<&Delta> for DashboardTotals {
@@ -138,8 +148,29 @@ impl From<&Delta> for DashboardTotals {
             right_clicks: d.right,
             middle_clicks: d.middle,
             move_m: px_to_meters(d.move_px),
+            wheel_turns: d.wheel_turns,
         }
     }
+}
+
+pub const NOTCHES_PER_TURN: f64 = 24.0;
+
+/// shortcut: 24 notches per turn (Windows convention); a notch is one WHEEL_DELTA of 120 on Windows or one line on macOS, real mice differ.
+pub fn notches_to_turns(notches: f64) -> f64 {
+    notches.abs() / NOTCHES_PER_TURN
+}
+
+/// shortcut: trackpads have no notches, so 40 points of scroll counts as one notch; real trackpads and scroll speed differ.
+pub fn points_to_turns(points: f64) -> f64 {
+    points.abs() / 40.0 / NOTCHES_PER_TURN
+}
+
+/// Vertical scroll to turns. Returns None for momentum events (fingers already lifted).
+pub fn scroll_turns(continuous: bool, momentum: i64, line_delta: f64, point_delta: f64) -> Option<f64> {
+    if momentum != 0 {
+        return None;
+    }
+    Some(if continuous { points_to_turns(point_delta) } else { notches_to_turns(line_delta) })
 }
 
 pub const MILESTONE_STEP: u64 = 10_000;
@@ -207,6 +238,25 @@ mod tests {
         p.apply(InputEvent::MouseMove { dx: 3.0, dy: 4.0 });
         p.apply(InputEvent::MouseMove { dx: -3.0, dy: -4.0 });
         assert!((p.take().move_px - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn wheel_counts_both_directions_as_absolute_turns() {
+        let p = Pending::default();
+        p.apply(InputEvent::Wheel { turns: notches_to_turns(-24.0) });
+        p.apply(InputEvent::Wheel { turns: notches_to_turns(24.0) });
+        p.apply(InputEvent::Wheel { turns: notches_to_turns(-12.0) });
+        assert!((p.take().wheel_turns - 2.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn scroll_turns_excludes_momentum_and_splits_devices() {
+        assert_eq!(scroll_turns(false, 0, 24.0, 0.0), Some(1.0));
+        assert_eq!(scroll_turns(false, 0, -24.0, 0.0), Some(1.0));
+        assert_eq!(scroll_turns(true, 0, 0.0, 960.0), Some(1.0)); // 960 pt = 24 notches at 40 pt
+        assert_eq!(scroll_turns(true, 0, 0.0, -960.0), Some(1.0));
+        assert_eq!(scroll_turns(true, 3, 0.0, 960.0), None); // momentum after the fingers lift
+        assert_eq!(scroll_turns(false, 2, 24.0, 0.0), None);
     }
 
     #[test]

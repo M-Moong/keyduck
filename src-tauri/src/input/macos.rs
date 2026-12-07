@@ -16,7 +16,7 @@ use core_graphics::event::{
     CallbackResult, EventField,
 };
 
-use crate::stats::{Button, InputEvent, Pending};
+use crate::stats::{scroll_turns, Button, InputEvent, Pending};
 
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
@@ -24,6 +24,9 @@ extern "C" {
     fn CGRequestListenEventAccess() -> bool;
     fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
 }
+
+/// kCGScrollWheelEventMomentumPhase (CGEventTypes.h); not exposed by the core-graphics crate.
+const SCROLL_MOMENTUM_PHASE: u32 = 123;
 
 pub const PERMISSION_MSG: &str = "Input Monitoring permission is required. Open System Settings > Privacy & Security > Input Monitoring, allow Desktrace, then restart the app.";
 
@@ -59,6 +62,7 @@ pub fn start(sink: Arc<Pending>) -> Result<Listener, String> {
             CGEventType::LeftMouseDragged,
             CGEventType::RightMouseDragged,
             CGEventType::OtherMouseDragged,
+            CGEventType::ScrollWheel,
         ];
         let port = Arc::new(AtomicUsize::new(0));
         let cb_port = port.clone();
@@ -138,6 +142,14 @@ fn to_input_event(etype: CGEventType, event: &CGEvent) -> Option<InputEvent> {
                 2 => Some(InputEvent::Click(Button::Middle)),
                 _ => None,
             }
+        }
+        CGEventType::ScrollWheel => {
+            // Vertical axis only. Line delta for wheels, point delta for trackpads (continuous).
+            let continuous = event.get_integer_value_field(EventField::SCROLL_WHEEL_EVENT_IS_CONTINUOUS) != 0;
+            let momentum = event.get_integer_value_field(SCROLL_MOMENTUM_PHASE);
+            let line = event.get_double_value_field(EventField::SCROLL_WHEEL_EVENT_FIXED_POINT_DELTA_AXIS_1);
+            let point = event.get_integer_value_field(EventField::SCROLL_WHEEL_EVENT_POINT_DELTA_AXIS_1) as f64;
+            scroll_turns(continuous, momentum, line, point).map(|turns| InputEvent::Wheel { turns })
         }
         CGEventType::MouseMoved
         | CGEventType::LeftMouseDragged

@@ -30,6 +30,7 @@ pub struct TrayItems {
     keys: MenuItem<tauri::Wry>,
     clicks: MenuItem<tauri::Wry>,
     dist: MenuItem<tauri::Wry>,
+    wheel: MenuItem<tauri::Wry>,
     toggle: MenuItem<tauri::Wry>,
 }
 
@@ -53,6 +54,7 @@ struct CountsPayload {
     keys: u64,
     clicks: Clicks,
     distance_m: f64,
+    wheel_turns: f64,
     hour: [u64; 24],
 }
 
@@ -202,6 +204,7 @@ fn spawn_ticker(app: AppHandle) {
                             keys,
                             clicks: Clicks { left: s.total.left, right: s.total.right, middle: s.total.middle },
                             distance_m: px_to_meters(s.total.move_px),
+                            wheel_turns: s.total.wheel_turns,
                             hour: s.hourly,
                         },
                     );
@@ -213,6 +216,7 @@ fn spawn_ticker(app: AppHandle) {
                         let clicks = s.total.left + s.total.right + s.total.middle;
                         let _ = items.clicks.set_text(format!("Clicks: {}", group_thousands(clicks)));
                         let _ = items.dist.set_text(format!("Mouse: {:.1} m", px_to_meters(s.total.move_px)));
+                        let _ = items.wheel.set_text(format!("Wheel: {:.1} turns", s.total.wheel_turns));
                         let _ = items.toggle.set_text(if running { "Stop" } else { "Start" });
                     }
                 }
@@ -308,11 +312,13 @@ pub fn run() {
             let keys = MenuItem::with_id(app, "keys", "Keys: 0", false, None::<&str>)?;
             let clicks = MenuItem::with_id(app, "clicks", "Clicks: 0", false, None::<&str>)?;
             let dist = MenuItem::with_id(app, "dist", "Mouse: 0.0 m", false, None::<&str>)?;
+            let wheel = MenuItem::with_id(app, "wheel", "Wheel: 0.0 turns", false, None::<&str>)?;
             let toggle = MenuItem::with_id(app, "toggle", "Start", true, None::<&str>)?;
             let menu = MenuBuilder::new(app)
                 .item(&keys)
                 .item(&clicks)
                 .item(&dist)
+                .item(&wheel)
                 .separator()
                 .item(&toggle)
                 .text("dashboard", "Open Dashboard")
@@ -325,7 +331,7 @@ pub fn run() {
                 .menu(&menu)
                 .on_menu_event(on_menu)
                 .build(app)?;
-            app.manage(TrayItems { keys, clicks, dist, toggle });
+            app.manage(TrayItems { keys, clicks, dist, wheel, toggle });
 
             if !input::permission_granted() {
                 input::request_permission();
