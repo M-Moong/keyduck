@@ -2,6 +2,7 @@ mod db;
 mod input;
 mod native;
 mod notify;
+mod panel;
 mod placement;
 mod stats;
 mod toast;
@@ -22,7 +23,7 @@ use stats::{
 };
 use tauri::image::Image;
 use tauri::menu::{MenuBuilder, MenuEvent, MenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tray_pose::Pose;
 
@@ -76,7 +77,7 @@ struct Milestone {
     keys: u64,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 pub struct Settings {
     language: String,
     milestone_notifications: bool,
@@ -181,6 +182,7 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
 }
 
 fn show_main(app: &AppHandle, navigate: Option<&str>) {
+    panel::hide(app);
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
         let _ = w.unminimize();
@@ -429,14 +431,28 @@ async fn get_settings(state: State<'_, AppState>) -> Result<Settings, String> {
 }
 
 #[tauri::command]
-async fn set_settings(state: State<'_, AppState>, settings: Settings) -> Result<(), String> {
+async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Settings) -> Result<(), String> {
     if settings.language != "ko" && settings.language != "en" {
         return Err(format!("unsupported language: {}", settings.language));
     }
-    let conn = state.db.lock().unwrap();
-    db::set_setting(&conn, "language", &settings.language).map_err(|e| e.to_string())?;
-    let milestone = if settings.milestone_notifications { "1" } else { "0" };
-    db::set_setting(&conn, "milestone_notifications", milestone).map_err(|e| e.to_string())
+    {
+        let conn = state.db.lock().unwrap();
+        db::set_setting(&conn, "language", &settings.language).map_err(|e| e.to_string())?;
+        let milestone = if settings.milestone_notifications { "1" } else { "0" };
+        db::set_setting(&conn, "milestone_notifications", milestone).map_err(|e| e.to_string())?;
+    }
+    let _ = app.emit("settings-changed", &settings);
+    Ok(())
+}
+
+#[tauri::command]
+fn hide_panel(app: AppHandle) {
+    panel::hide(&app);
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
 }
 
 
@@ -444,6 +460,11 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_notification::init())
         .on_window_event(|window, event| {
+            if window.label() == panel::LABEL {
+                if let tauri::WindowEvent::Focused(false) = event {
+                    panel::on_focus_lost(window.app_handle());
+                }
+            }
             // Close hides to the tray instead of quitting.
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 api.prevent_close();
@@ -482,7 +503,14 @@ pub fn run() {
             TrayIconBuilder::with_id("tray")
                 .icon_templated(Image::from_bytes(tray_pose::frame(Pose::Still))?)
                 .menu(&menu)
+                .show_menu_on_left_click(false)
                 .on_menu_event(on_menu)
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event {
+                        let icon = panel::icon_rect(tray, rect.position, rect.size);
+                        panel::on_tray_click(tray.app_handle(), icon);
+                    }
+                })
                 .build(app)?;
             app.manage(TrayItems { keys, clicks, dist, wheel, toggle });
 
@@ -491,6 +519,8 @@ pub fn run() {
             }
             toast::create(app.handle())?;
             app.manage(toast::Generation::default());
+            panel::create(app.handle())?;
+            app.manage(panel::PanelState::default());
             // Notifications are asked for at first launch, like Input Monitoring. A failure is logged and never stops counting.
             if let Err(e) = notify::install() {
                 eprintln!("notifications unavailable: {e}");
@@ -519,7 +549,9 @@ pub fn run() {
             open_notification_settings,
             send_test_notification,
             hide_toast,
-            open_main
+            open_main,
+            hide_panel,
+            quit_app
         ])
         .run(tauri::generate_context!())
         .expect("error while running Desktrace");

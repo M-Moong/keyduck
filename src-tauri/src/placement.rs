@@ -17,29 +17,11 @@ impl Area {
     fn bottom(&self) -> i32 {
         self.y + self.h
     }
-    fn contains(&self, px: i32, py: i32) -> bool {
-        px >= self.x && px < self.right() && py >= self.y && py < self.bottom()
-    }
-    /// Squared distance from a point to the rectangle (0 inside).
-    fn distance2(&self, px: i32, py: i32) -> i64 {
-        let dx = (self.x - px).max(0).max(px - (self.right() - 1)) as i64;
-        let dy = (self.y - py).max(0).max(py - (self.bottom() - 1)) as i64;
-        dx * dx + dy * dy
-    }
 }
 
 /// Gaps and margins in logical points.
 const GAP_PT: f64 = 6.0;
 const MARGIN_PT: f64 = 12.0;
-
-/// The display for a point: the one that contains it, else the nearest one.
-pub fn display_at(displays: &[Area], px: i32, py: i32) -> Option<usize> {
-    displays
-        .iter()
-        .enumerate()
-        .min_by_key(|(_, d)| (!d.contains(px, py), d.distance2(px, py)))
-        .map(|(i, _)| i)
-}
 
 /// Top-left corner for a panel of `size_pt` (logical points) centred under or above the tray icon.
 /// Below the icon when the icon is in the top half of the work area (macOS menu bar), above it otherwise (Windows taskbar at the bottom).
@@ -83,13 +65,11 @@ mod tests {
 
     const PANEL: (f64, f64) = (320.0, 420.0);
 
-    /// Built-in 1512x982 pt display at 2x, menu bar 37 px tall (work area starts below it).
-    fn builtin() -> Area {
-        Area { x: 0, y: 0, w: 3024, h: 1964 }
-    }
+    /// Built-in 1512x982 pt display at 2x, menu bar 37 pt tall: the work area starts below it.
     fn builtin_work() -> Area {
         Area { x: 0, y: 74, w: 3024, h: 1890 }
     }
+
     fn icon_on_builtin(x: i32) -> Area {
         Area { x, y: 0, w: 44, h: 74 }
     }
@@ -113,26 +93,22 @@ mod tests {
     #[test]
     fn panel_on_a_display_with_negative_coordinates_stays_on_that_display() {
         // External display left of the built-in one: x from -3008*2 ... ; work area measured in physical px.
-        let external = Area { x: -6016, y: -300, w: 6016, h: 3380 };
         let work = Area { x: -6016, y: -300 + 40, w: 6016, h: 3340 };
         let icon = Area { x: -4100, y: -300, w: 44, h: 40 };
         let (x, y) = panel_origin(icon, PANEL, 2.0, work);
         assert!(x >= work.x && x + 640 <= work.right(), "x {x} outside {work:?}");
         assert!(y >= work.y && y + 840 <= work.bottom());
-        assert_eq!(display_at(&[builtin(), external], -4100, -280), Some(1));
     }
 
     #[test]
     fn mixed_scale_factors_use_the_clicked_displays_scale() {
         // 1x external display: the same 320x420 pt panel is 320x420 px, not 640x840.
-        let external = Area { x: 3024, y: 0, w: 3008, h: 1692 };
         let work = Area { x: 3024, y: 25, w: 3008, h: 1667 };
         let icon = Area { x: 5000, y: 0, w: 22, h: 25 };
         let (x, _) = panel_origin(icon, PANEL, 1.0, work);
         assert_eq!(x, 5011 - 160);
         let (x2, _) = panel_origin(icon, PANEL, 2.0, work);
         assert_eq!(x2, 5011 - 320);
-        assert_eq!(display_at(&[builtin(), external], 5000, 10), Some(1));
     }
 
     #[test]
@@ -150,15 +126,5 @@ mod tests {
         let (x, y) = top_right_origin((340.0, 96.0), 2.0, work);
         assert_eq!(x, 3024 - 680 - 24);
         assert_eq!(y, 74 + 24);
-    }
-
-    #[test]
-    fn display_at_prefers_the_display_that_contains_the_point() {
-        let a = Area { x: 0, y: 0, w: 100, h: 100 };
-        let b = Area { x: 100, y: 0, w: 100, h: 100 };
-        assert_eq!(display_at(&[a, b], 150, 50), Some(1));
-        assert_eq!(display_at(&[a, b], 99, 99), Some(0));
-        assert_eq!(display_at(&[a, b], 500, 50), Some(1), "falls back to the nearest display");
-        assert_eq!(display_at(&[], 0, 0), None);
     }
 }
