@@ -1,0 +1,950 @@
+// Character rig: jelly body (bend, squash, twist) plus limbs aimed at targets. Skinning is done in the vertex shader.
+import {
+  Group,
+  Mesh,
+  Matrix4,
+  Matrix3,
+  Vector3,
+  Vector4,
+  Quaternion,
+  Euler,
+  Color,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  MeshBasicMaterial,
+  MeshDepthMaterial,
+  RGBADepthPacking,
+  SphereGeometry,
+  TubeGeometry,
+  CatmullRomCurve3,
+  CanvasTexture,
+  SRGBColorSpace,
+  DoubleSide,
+  type BufferGeometry,
+  type IUniform,
+  type Material,
+  type Object3D,
+} from "three";
+import { bodySdf, CHARS, H, plainSdf, type CharId, type CharSpec } from "./chars";
+import { geometry } from "./scene";
+import { clamp, grad, lerp, march, smooth, type P3, type Sdf, type Shape } from "./sdf";
+
+// One frame of a motion. Positions are on the stage; angles in radians.
+// x..roll: the body, fx..fz: flips about its middle, sq/bx/bz/tw: squash, bend and twist.
+// h: hands (hb: 1 = relative to the body), f: feet (fb likewise), k: the keyboard.
+export type Pose = typeof REST;
+
+export const REST = {
+  x: 0,
+  y: 0,
+  z: 0,
+  yaw: 0,
+  pitch: 0,
+  roll: 0,
+  fx: 0,
+  fy: 0,
+  fz: 0,
+  sq: 0,
+  bx: 0,
+  bz: 0,
+  tw: 0,
+  hLx: -1.22,
+  hLy: 0.34,
+  hLz: 0.16,
+  hbL: 1,
+  hRx: 1.22,
+  hRy: 0.34,
+  hRz: 0.16,
+  hbR: 1,
+  fLx: -0.42,
+  fLy: 0,
+  fLz: 0.05,
+  fLp: 0,
+  fLw: -0.22,
+  fRx: 0.42,
+  fRy: 0,
+  fRz: 0.05,
+  fRp: 0,
+  fRw: 0.22,
+  fb: 0,
+  earL: 0,
+  earR: 0,
+  earF: 0,
+  wag: 0,
+  tailUp: 0,
+  open: 1,
+  happy: 0,
+  squint: 0,
+  lid: 0,
+  lx: 0,
+  ly: 0,
+  brow: 0,
+  browA: 0,
+  mouth: 0,
+  tongue: 0,
+  kx: 0,
+  ky: 0,
+  kz: 1.42,
+  kp: 0,
+  kw: 0,
+  kr: 0,
+};
+export const LEG = 0.36;
+
+const GLSL = /* glsl */ `
+uniform mat4 uB[17]; uniform vec4 uJ0; uniform vec4 uJ1;
+attribute vec3 aLimb;
+vec3 jelly(vec3 p) {
+  float t = clamp(p.y / ${H.toFixed(3)}, -0.1, 1.25), a = uJ0.w * smoothstep(0.0, 1.1, t), c = cos(a), s = sin(a);
+  p.xz = mat2(c, -s, s, c) * p.xz;
+  float k = 1.0 + (pow(uJ0.x, -0.62) - 1.0) * (0.45 + 0.75 * sin(3.14159 * clamp(t * 0.8 + 0.12, 0.0, 1.0)));
+  k += uJ1.z * sin(3.14159 * clamp(t * 1.15, 0.0, 1.0)) + uJ1.w * sin(t * 7.0 - 1.0) * 0.5;
+  p.xz *= k; p.y *= uJ0.x; p.xz += uJ1.xy * sin(3.14159 * clamp(t, 0.0, 1.0));
+  float th = length(uJ0.yz);
+  if (th > 0.0005) { vec2 d = uJ0.yz / th; float u = dot(p.xz, d), R = ${H.toFixed(3)} * uJ0.x / th, f = p.y / R; vec2 r = p.xz - d * u; p.xz = r + d * (R - (R - u) * cos(f)); p.y = (R - u) * sin(f); }
+  return p;
+}`;
+const REST_JELLY = { s: 1, bx: 0, bz: 0, tw: 0, mx: 0, mz: 0, belly: 0, rip: 0 };
+function jellyCPU(j: typeof REST_JELLY, x: number, y: number, z: number, out: Vector3) {
+  const t = clamp(y / H, -0.1, 1.25),
+    a = j.tw * smooth(0, 1.1, t),
+    c = Math.cos(a),
+    s = Math.sin(a);
+  [x, z] = [c * x + s * z, -s * x + c * z];
+  let k = 1 + (j.s ** -0.62 - 1) * (0.45 + 0.75 * Math.sin(Math.PI * clamp(t * 0.8 + 0.12)));
+  k += j.belly * Math.sin(Math.PI * clamp(t * 1.15)) + j.rip * Math.sin(t * 7 - 1) * 0.5;
+  x *= k;
+  z *= k;
+  y *= j.s;
+  const m = Math.sin(Math.PI * clamp(t));
+  x += j.mx * m;
+  z += j.mz * m;
+  const th = Math.hypot(j.bx, j.bz);
+  if (th > 0.0005) {
+    const dx = j.bx / th,
+      dz = j.bz / th,
+      u = x * dx + z * dz,
+      R = (H * j.s) / th,
+      f = y / R,
+      n = R - (R - u) * Math.cos(f);
+    x += dx * (n - u);
+    z += dz * (n - u);
+    y = (R - u) * Math.sin(f);
+  }
+  return out.set(x, y, z);
+}
+
+interface Program {
+  uniforms: Record<string, IUniform>;
+  vertexShader: string;
+}
+function inject(shader: Program, u: Record<string, IUniform>, colours: boolean, bump = colours) {
+  Object.assign(shader.uniforms, u);
+  shader.vertexShader = shader.vertexShader
+    .replace(
+      "#include <common>",
+      `#include <common>\n${GLSL}\n${colours ? "attribute vec4 aMask; attribute float aTop; varying vec4 vMask; varying float vTop;" : ""}\n${bump ? "attribute float aBump; uniform float uFlat;" : ""}`,
+    )
+    .replace(
+      "#include <begin_vertex>",
+      /* glsl */ `
+      vec3 pos = position; ${bump ? "pos.z -= aBump * uFlat;" : ""}
+      int bi = int(aLimb.x + 0.5);
+      mat4 m1 = uB[bi], m2 = uB[bi + 1];
+      vec4 pL = mix(m1 * vec4(position, 1.0), m2 * vec4(position, 1.0), aLimb.z);
+      vec3 transformed = mix((uB[0] * vec4(jelly(pos), 1.0)).xyz, pL.xyz, aLimb.y);
+      ${colours ? "vMask = aMask; vTop = aTop;" : ""}`,
+    );
+  if (shader.vertexShader.includes("#include <beginnormal_vertex>"))
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <beginnormal_vertex>",
+      /* glsl */ `
+      vec3 t1 = normalize(abs(normal.y) < 0.9 ? cross(normal, vec3(0., 1., 0.)) : cross(normal, vec3(1., 0., 0.))), t2 = cross(normal, t1);
+      vec3 jp = jelly(position);
+      vec3 nB = mat3(uB[0]) * normalize(cross(jelly(position + t1 * 0.01) - jp, jelly(position + t2 * 0.01) - jp));
+      int bn = int(aLimb.x + 0.5);
+      vec3 nL = normalize(mix(mat3(uB[bn]) * normal, mat3(uB[bn + 1]) * normal, aLimb.z));
+      vec3 objectNormal = normalize(mix(nB, nL, aLimb.y));`,
+    );
+}
+
+const ink = (c: string) => new MeshPhysicalMaterial({ color: c, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 });
+const tube = (pts: P3[], r: number) =>
+  new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3().fromArray(p))), 24, r, 10, false);
+function capped(pts: P3[], r: number, mat: Material) {
+  const g = new Group();
+  g.add(new Mesh(tube(pts, r), mat));
+  for (const p of [pts[0], pts[pts.length - 1]]) {
+    const s = new Mesh(new SphereGeometry(r, 12, 8), mat);
+    s.position.fromArray(p);
+    g.add(s);
+  }
+  return g;
+}
+const arc = (w: number, h: number): P3[] =>
+  Array.from({ length: 9 }, (_, i) => {
+    const t = i / 4 - 1;
+    return [t * w, h * (1 - t * t) - h / 2, 0];
+  });
+
+const v = () => new Vector3(),
+  m4 = () => new Matrix4();
+const A = v(),
+  Bv = v(),
+  C = v(),
+  q1 = new Quaternion(),
+  e1 = new Euler(0, 0, 0, "YXZ"),
+  M = m4(),
+  N = m4();
+const stretch = (a: Vector3, k: number, o: Matrix4) => {
+  const l = Math.min(1.35, 1 / Math.sqrt(k)),
+    d = k - l;
+  return o.set(
+    l + d * a.x * a.x,
+    d * a.x * a.y,
+    d * a.x * a.z,
+    0,
+    d * a.x * a.y,
+    l + d * a.y * a.y,
+    d * a.y * a.z,
+    0,
+    d * a.x * a.z,
+    d * a.y * a.z,
+    l + d * a.z * a.z,
+    0,
+    0,
+    0,
+    0,
+    1,
+  );
+};
+
+class Spring {
+  v = 0;
+  constructor(public x = 0) {}
+  // f: frequency in Hz, z: damping.
+  step(to: number, f: number, z: number, dt: number) {
+    const w = f * 6.2832;
+    this.v += (w * w * (to - this.x) - 2 * z * w * this.v) * dt;
+    this.x += this.v * dt;
+    return this.x;
+  }
+}
+
+interface Limb {
+  i: number; // first of its two bones
+  r: Vector3;
+  m: Vector3;
+  t: Vector3;
+  d1: Vector3;
+  d2: Vector3;
+  d: Vector3;
+  P: Vector3 | null;
+  Q: Vector3 | null;
+  vP: Vector3;
+  vQ: Vector3;
+}
+interface Eye {
+  s: number;
+  g: Group;
+  open: Group;
+  lid: Mesh;
+  shut: Group;
+  happy: Group;
+  sq: Group;
+  brow: Group;
+  spots: Mesh[];
+}
+interface Bone {
+  i: number;
+  d: Vector3;
+  o: Vector3;
+}
+const shadows = (g: Object3D, cast: boolean, receive = cast) =>
+  g.traverse((o) => {
+    o.castShadow = cast;
+    o.receiveShadow = receive;
+  });
+
+export class Character {
+  readonly root = new Group();
+  readonly bones = Array.from({ length: 17 }, m4);
+  readonly limbs: Record<string, Limb>;
+  readonly sp = {
+    s: new Spring(1),
+    bx: new Spring(),
+    bz: new Spring(),
+    tw: new Spring(),
+    mx: new Spring(),
+    mz: new Spring(),
+    belly: new Spring(),
+    rip: new Spring(),
+    mouth: new Spring(),
+    tong: new Spring(),
+  };
+  readonly j = { ...REST_JELLY };
+  nextBlink = 1.5;
+  private c: CharSpec;
+  private u = {
+    uB: { value: this.bones },
+    uJ0: { value: new Vector4(1, 0, 0, 0) },
+    uJ1: { value: new Vector4() },
+    uFlat: { value: 0 },
+  };
+  private f: Sdf;
+  private plain: Sdf;
+  private body = m4();
+  private prev: { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; vw: number } | null = null;
+  private time = 0;
+  private blinkT = 9;
+  private faceGroup = new Group();
+  private eyes: Eye[] = [];
+  private tongue!: Group;
+  private hole!: Group;
+  private up?: Group;
+  private low?: Group;
+  private nose?: Group;
+  private smile?: Group;
+  private whisk: { g: Group; x: number; y: number }[] = [];
+  private stem!: Group;
+  private fit = { value: new Vector4(0, 0, 1, 1) };
+  private pic?: Mesh<BufferGeometry, MeshPhysicalMaterial>;
+
+  constructor(
+    readonly id: CharId,
+    private shapes: Record<string, Shape>,
+  ) {
+    const c = (this.c = CHARS[id]);
+    this.f = bodySdf(c);
+    this.plain = plainSdf(c);
+    const col = c.colors;
+    const mat = new MeshPhysicalMaterial({
+      color: "#fff",
+      roughness: 0.46,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.35,
+      sheen: 0.35,
+      sheenRoughness: 0.6,
+      sheenColor: new Color(col.base).lerp(new Color("#fff"), 0.5),
+    });
+    mat.onBeforeCompile = (s) => {
+      inject(s, this.u, true);
+      for (const k of ["base", "a", "b", "blush"] as const) s.uniforms["c_" + k] = { value: new Color(col[k]) };
+      s.fragmentShader = s.fragmentShader
+        .replace(
+          "#include <common>",
+          "#include <common>\nvarying vec4 vMask; varying float vTop; uniform vec3 c_base, c_a, c_b, c_blush;",
+        )
+        .replace(
+          "#include <color_fragment>",
+          /* glsl */ `
+          float wa = fwidth(vMask.x) + 0.006, wb = fwidth(vMask.y) + 0.006;
+          vec3 cc = mix(c_a, c_base, smoothstep(-wa, wa, vMask.x)); cc = mix(c_b, cc, smoothstep(-wb, wb, vMask.y));
+          float wt = fwidth(vTop) + 0.012; cc = mix(mix(cc, vec3(1.0, 0.99, 0.95), 0.5), cc, smoothstep(-wt, wt, vTop));
+          cc = mix(cc, c_blush, vMask.z * 0.8);
+          // Cavities get a warmer, more saturated tone instead of grey.
+          diffuseColor.rgb = cc * mix(pow(cc, vec3(0.9)) * 0.5, vec3(1.0), vMask.w);`,
+        )
+        .replace(
+          "#include <emissivemap_fragment>",
+          /* glsl */ `#include <emissivemap_fragment>
+          float rim = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 2.5);
+          totalEmissiveRadiance += cc * (0.05 + 0.16 * rim) * vMask.w;`,
+        );
+    };
+    const mesh = new Mesh(geometry(shapes.body), mat);
+    mesh.frustumCulled = false;
+    mesh.castShadow = mesh.receiveShadow = true;
+    const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
+    depth.onBeforeCompile = (s) => inject(s, this.u, false, true);
+    mesh.customDepthMaterial = depth;
+    this.root.add(mesh);
+    this.limbs = Object.fromEntries(
+      c.limbs.map((l, i) => {
+        const [r, m, t] = [l.root, l.mid, l.tip].map((p) => new Vector3().fromArray(p));
+        return [
+          l.name,
+          {
+            i: i * 2 + 1,
+            r,
+            m,
+            t,
+            d1: m.clone().sub(r),
+            d2: t.clone().sub(m),
+            d: t.clone().sub(r),
+            P: null,
+            Q: null,
+            vP: v(),
+            vQ: v(),
+          },
+        ];
+      }),
+    );
+    this.root.add(this.faceGroup);
+    this.makeFace();
+    this.makeLegend();
+    this.stem = this.part(this.root);
+    this.stem.add(
+      new Mesh(
+        geometry(shapes.stem),
+        new MeshStandardMaterial({ color: new Color(c.colors.base).multiplyScalar(0.75), roughness: 0.6 }),
+      ),
+    );
+    this.apply({ ...REST }, 1 / 60);
+  }
+
+  private anchor(x: number, y: number, f: Sdf) {
+    const p = march(f, [x, y, 1.6], [0, 0, -1]),
+      g = grad(f, p);
+    return { p, n: new Vector3(g[0], g[1], g[2]) };
+  }
+
+  private part(parent = this.faceGroup) {
+    const g = new Group();
+    g.matrixAutoUpdate = false;
+    parent.add(g);
+    return g;
+  }
+
+  private makeFace() {
+    const { c } = this,
+      col = c.colors,
+      dark = ink(col.ink),
+      white = new MeshBasicMaterial({ color: "#fff" });
+    this.eyes = [-1, 1].map((s) => {
+      const g = this.part(),
+        open = new Group(),
+        ball = new Mesh(new SphereGeometry(1, 32, 24), dark);
+      open.scale.set(...c.eye.r);
+      open.add(ball);
+      const spot = (x: number, y: number, r: number) => {
+        const m = new Mesh(new SphereGeometry(r, 12, 10), white);
+        m.position.set(x, y, 0.86);
+        m.scale.set((1 / c.eye.r[0]) * 0.13, (1 / c.eye.r[1]) * 0.13, 0.4);
+        open.add(m);
+        return m;
+      };
+      const spots = [spot(0.3, 0.4, 0.31), spot(-0.28, -0.4, 0.15)];
+      const patchy = this.id === "dog" && s > 0;
+      const lid = new Mesh(
+        new SphereGeometry(1.05, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+        new MeshPhysicalMaterial({ color: patchy ? col.a : col.base, roughness: 0.5, clearcoat: 0.3, side: DoubleSide }),
+      );
+      open.add(lid);
+      const shut = capped(arc(c.eye.r[0] * 1.05, -0.09), 0.03, dark),
+        happy = capped(arc(c.eye.r[0] * 1.1, 0.15), 0.034, dark);
+      const w = c.eye.r[0] * 0.9,
+        sq = new Group();
+      sq.add(
+        capped(
+          [
+            [s * w, 0.11, 0],
+            [0, 0.055, 0],
+            [-s * w, 0, 0],
+          ],
+          0.032,
+          dark,
+        ),
+        capped(
+          [
+            [s * w, -0.11, 0],
+            [0, -0.055, 0],
+            [-s * w, 0, 0],
+          ],
+          0.032,
+          dark,
+        ),
+      );
+      const brow = this.part();
+      brow.add(capped(arc(0.12, 0.035), 0.033, dark));
+      g.add(open, shut, happy, sq);
+      return { s, g, open, lid, shut, happy, sq, brow, spots };
+    });
+    const tongueMat = new MeshPhysicalMaterial({ color: "#ff6f86", roughness: 0.35, clearcoat: 0.6 });
+    this.tongue = this.part();
+    this.tongue.add(new Mesh(geometry(this.shapes.tongue), tongueMat));
+    const red = new MeshPhysicalMaterial({ color: "#7a1f2b", roughness: 0.6 });
+    if (this.id === "duck") {
+      const orange = new MeshPhysicalMaterial({ color: col.b, roughness: 0.36, clearcoat: 0.55, clearcoatRoughness: 0.25 });
+      this.up = this.part();
+      this.up.add(new Mesh(geometry(this.shapes.billUp), orange));
+      for (const s of [-1, 1]) {
+        const n = new Mesh(new SphereGeometry(1, 14, 10), new MeshStandardMaterial({ color: "#b84c00", roughness: 0.7 }));
+        n.position.set(s * 0.065, 0.185, 0.13);
+        n.scale.set(0.017, 0.012, 0.032);
+        n.rotation.x = 0.42;
+        this.up.add(n);
+      }
+      this.low = this.part();
+      this.low.add(new Mesh(geometry(this.shapes.billLow), orange));
+      this.hole = this.part();
+      const h = new Mesh(new SphereGeometry(1, 24, 16), red);
+      h.scale.set(0.2, 1, 0.26);
+      this.hole.add(h);
+    } else {
+      const dog = this.id === "dog";
+      this.nose = this.part();
+      const n = new Mesh(
+        geometry(this.shapes.nose),
+        dog ? dark : new MeshPhysicalMaterial({ color: "#ff7f9f", roughness: 0.3, clearcoat: 0.7 }),
+      );
+      this.nose.add(n);
+      const w = dog ? 0.13 : 0.1,
+        d = dog ? -0.085 : -0.075;
+      this.smile = this.part();
+      for (const s of [-1, 1]) {
+        const a = capped(arc(w, d), 0.021, dark);
+        a.position.x = s * w;
+        this.smile.add(a);
+      }
+      this.hole = this.part();
+      const h = new Mesh(new SphereGeometry(1, 24, 16), red);
+      h.scale.set(dog ? 0.15 : 0.115, 1, 0.06);
+      this.hole.add(h);
+      if (!dog) {
+        const wm = new MeshStandardMaterial({ color: "#fff", roughness: 0.5 });
+        for (const s of [-1, 1])
+          for (const k of [0, 1]) {
+            const g = this.part();
+            g.add(
+              capped(
+                [
+                  [0, 0, 0],
+                  [s * 0.16, 0.015 - k * 0.02, 0.05],
+                  [s * 0.32, 0.03 - k * 0.07, 0.04],
+                ],
+                0.0125,
+                wm,
+              ),
+            );
+            this.whisk.push({ g, x: s * 0.6, y: 0.74 - k * 0.11 });
+          }
+      }
+    }
+    shadows(this.faceGroup, false);
+    for (const g of [this.up, this.low, this.nose]) if (g) shadows(g, true);
+  }
+
+  private skinPatch<M extends Material>(shape: Shape, material: M, fit?: IUniform) {
+    material.onBeforeCompile = (s) => {
+      inject(s, this.u, false);
+      if (fit) {
+        s.uniforms.uFit = fit;
+        s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uFit;").replace(
+          "#include <map_fragment>",
+          /* glsl */ `
+      vec2 q = vMapUv - 0.5, uvp = q / uFit.zw + 0.5 + uFit.xy;
+      vec2 b = abs(q) - 0.5 + 0.24; float sd = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.24, w = fwidth(sd);
+      if (sd > 0.0) discard;
+      vec2 inside = step(vec2(0.0), uvp) * step(uvp, vec2(1.0));
+      vec4 px = texture2D(map, clamp(uvp, 0.0, 1.0)); px.rgb = mix(vec3(1.0), px.rgb, px.a * inside.x * inside.y);
+      diffuseColor.rgb = mix(px.rgb, vec3(1.0), smoothstep(-0.03 - w, -0.03, sd)); diffuseColor.a *= 1.0 - smoothstep(-w * 1.5, 0.0, sd);`,
+        );
+      }
+    };
+    material.customProgramCacheKey = () => "patch" + !!fit;
+    const m = new Mesh(geometry(shape), material);
+    m.frustumCulled = false;
+    m.receiveShadow = true;
+    this.root.add(m);
+    return m;
+  }
+
+  private makeLegend() {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 256;
+    const x = cv.getContext("2d")!;
+    x.fillStyle = "#fff";
+    x.font = '800 170px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillText(this.c.legend, 128, 138);
+    const t = new CanvasTexture(cv);
+    t.anisotropy = 8;
+    this.skinPatch(
+      this.shapes.legend,
+      new MeshStandardMaterial({
+        color: this.id === "dog" ? "#b5672f" : this.id === "cat" ? "#5d5399" : "#a85a00",
+        alphaMap: t,
+        map: t,
+        transparent: true,
+        roughness: 0.6,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+    );
+  }
+
+  /** Puts a picture on the front of the keycap instead of the face; null brings the face back. */
+  setPicture(source: HTMLCanvasElement | null) {
+    if (source) {
+      this.pic ??= this.skinPatch(
+        this.shapes.picture,
+        new MeshPhysicalMaterial({
+          roughness: 0.4,
+          clearcoat: 0.5,
+          clearcoatRoughness: 0.3,
+          transparent: true,
+          polygonOffset: true,
+          polygonOffsetFactor: -2,
+        }),
+        this.fit,
+      );
+      const mat = this.pic.material;
+      mat.map?.dispose();
+      mat.map = new CanvasTexture(source);
+      mat.map.colorSpace = SRGBColorSpace;
+      mat.map.anisotropy = 8;
+      mat.needsUpdate = true;
+    }
+    if (this.pic) this.pic.visible = !!source;
+    this.faceGroup.visible = !source;
+    this.u.uFlat.value = source ? 1 : 0;
+  }
+
+  /** x and y move the picture by a share of its own size; w and h are its size in face sizes. */
+  setFit(w: number, h: number, zoom: number, x: number, y: number) {
+    this.fit.value.set(-x / zoom, -y / zoom, w, h);
+  }
+
+  // Matrix of the deformed body at a point given in body space.
+  private frame(p: Vector3, out: Matrix4, normal?: Vector3) {
+    const j = this.j,
+      e = 0.02;
+    jellyCPU(j, p.x, p.y, p.z, A);
+    const o = C.copy(A);
+    const cols: number[] = [];
+    for (let i = 0; i < 3; i++) {
+      jellyCPU(j, p.x + (i === 0 ? e : 0), p.y + (i === 1 ? e : 0), p.z + (i === 2 ? e : 0), A);
+      cols.push((A.x - o.x) / e, (A.y - o.y) / e, (A.z - o.z) / e);
+    }
+    out.set(cols[0], cols[3], cols[6], o.x, cols[1], cols[4], cols[7], o.y, cols[2], cols[5], cols[8], o.z, 0, 0, 0, 1);
+    out.premultiply(this.body);
+    if (normal) {
+      const n = normal,
+        x = Bv.set(0, 1, 0).cross(n).normalize(),
+        y = A.copy(n).cross(x);
+      M.makeBasis(x.clone(), y.clone(), n);
+      out.multiply(M);
+    }
+    return out;
+  }
+
+  bodyPoint(x: number, y: number, z: number) {
+    return new Vector3(x, y, z).applyMatrix4(this.body);
+  }
+
+  // Aims a bone from its attachment towards `to`, stretching it between kMin and kMax.
+  private limbFrom(F: Matrix4, to: Vector3, b: Bone, kMin: number, kMax: number) {
+    const pos = new Vector3().setFromMatrixPosition(F),
+      R = new Quaternion().setFromRotationMatrix(N.extractRotation(F));
+    const d0 = b.d,
+      dir = to.clone().sub(pos),
+      len = dir.length() || 1e-3;
+    dir.divideScalar(len);
+    const a = d0.clone().normalize(),
+      from = a.clone().applyQuaternion(R),
+      k = clamp(len / d0.length(), kMin, kMax);
+    R.premultiply(q1.setFromUnitVectors(from, dir));
+    const X = this.bones[b.i].makeRotationFromQuaternion(R).setPosition(pos);
+    X.multiply(stretch(a, k, M));
+    X.multiply(M.makeTranslation(-b.o.x, -b.o.y, -b.o.z));
+    return R;
+  }
+
+  // Ears, tail and tuft: two points on springs. reach: how far one may stray from its rest place, in limb lengths.
+  private floppy(
+    name: string,
+    offset: Quaternion,
+    tipOffset: Quaternion,
+    freq: number,
+    damp: number,
+    dt: number,
+    lag = 0.8,
+    reach = 2,
+  ) {
+    const l = this.limbs[name];
+    if (!l) return;
+    const F = this.frame(l.r, m4()),
+      pos = new Vector3().setFromMatrixPosition(F),
+      R = new Quaternion().setFromRotationMatrix(N.extractRotation(F)).multiply(offset);
+    const tm = l.d1.clone().applyQuaternion(R).add(pos),
+      tt = l.d2.clone().applyQuaternion(R.clone().multiply(tipOffset));
+    const P = (l.P ??= tm.clone());
+    const Q = (l.Q ??= tm.clone().add(tt));
+    const spr = (P: Vector3, V: Vector3, to: Vector3, f: number) => {
+      const w = f * 6.2832;
+      V.x += (w * w * (to.x - P.x) - 2 * damp * w * V.x) * dt;
+      V.y += (w * w * (to.y - P.y) - 2 * damp * w * V.y) * dt;
+      V.z += (w * w * (to.z - P.z) - 2 * damp * w * V.z) * dt;
+      P.addScaledVector(V, dt);
+    };
+    const leash = (P: Vector3, to: Vector3, L: number) => {
+      const d = P.clone().sub(to);
+      if (d.length() > L * reach) P.copy(to).add(d.setLength(L * reach));
+    };
+    spr(P, l.vP, tm, freq);
+    leash(P, tm, l.d1.length());
+    const L1 = l.d1.length(),
+      dP = P.clone().sub(pos);
+    {
+      const n = dP.length(),
+        k = clamp(n, L1 * 0.8, L1 * 1.2);
+      P.copy(pos).addScaledVector(dP, k / (n || 1));
+    }
+    const R1 = this.limbFrom(F, P, { i: l.i, d: l.d1, o: l.r }, 0.8, 1.2);
+    const mid = l.m.clone().applyMatrix4(this.bones[l.i]);
+    spr(Q, l.vQ, tt.add(mid), freq * lag);
+    leash(Q, tt, l.d2.length());
+    const L2 = l.d2.length(),
+      dQ = Q.clone().sub(mid);
+    {
+      const n = dQ.length(),
+        k = clamp(n, L2 * 0.8, L2 * 1.25);
+      Q.copy(mid).addScaledVector(dQ, k / (n || 1));
+    }
+    const F2 = m4().makeRotationFromQuaternion(R1).setPosition(mid);
+    this.limbFrom(F2, Q, { i: l.i + 1, d: l.d2, o: l.m }, 0.8, 1.25);
+  }
+
+  kick(k: keyof Character["sp"], amount: number) {
+    this.sp[k].v += amount;
+  }
+
+  /** Where something carried on the head lies. */
+  headTop() {
+    return new Vector3().setFromMatrixPosition(this.frame(new Vector3(0, H, 0), m4()));
+  }
+
+  /** Forgets how the body moved, so that a newly placed character is not flung about. */
+  settle() {
+    this.prev = null;
+  }
+
+  apply(p: Pose, dt: number) {
+    this.time += dt;
+    // Rigid body matrix: tilt about the base, flips about the middle.
+    const B = this.body,
+      cy = H * 0.5;
+    B.makeRotationFromEuler(e1.set(p.pitch, p.yaw, p.roll));
+    if (p.fx || p.fy || p.fz) {
+      M.makeRotationFromEuler(e1.set(p.fx, p.fy, p.fz));
+      N.makeTranslation(0, cy, 0)
+        .multiply(M)
+        .multiply(M.clone().makeTranslation(0, -cy, 0));
+      B.multiply(N);
+    }
+    B.setPosition(A.setFromMatrixPosition(B).add(Bv.set(p.x, p.y + LEG, p.z)));
+    // Soft body: springs follow the pose and react to how the body is thrown around.
+    const centre = this.bodyPoint(0, 0.9, 0),
+      prev = this.prev,
+      S = this.sp,
+      j = this.j,
+      b = this.c.bounce;
+    let ax = 0,
+      ay = 0,
+      az = 0,
+      aw = 0;
+    if (prev && dt > 0) {
+      const vx = (centre.x - prev.x) / dt,
+        vy = (centre.y - prev.y) / dt,
+        vz = (centre.z - prev.z) / dt,
+        vw = (p.yaw - prev.yaw) / dt;
+      ax = clamp((vx - prev.vx) / dt, -160, 160);
+      ay = clamp((vy - prev.vy) / dt, -160, 160);
+      az = clamp((vz - prev.vz) / dt, -160, 160);
+      aw = clamp((vw - prev.vw) / dt, -200, 200);
+      this.prev = { x: centre.x, y: centre.y, z: centre.z, yaw: p.yaw, vx, vy, vz, vw };
+    } else this.prev = { x: centre.x, y: centre.y, z: centre.z, yaw: p.yaw, vx: 0, vy: 0, vz: 0, vw: 0 };
+    const local = new Vector3(ax, ay, az).applyMatrix3(new Matrix3().setFromMatrix4(B).transpose());
+    const n = Math.max(1, Math.ceil(dt * 240)),
+      h = dt / n;
+    for (let i = 0; i < n; i++) {
+      S.s.v -= local.y * 0.085 * b * h;
+      S.bx.v -= local.x * 0.11 * b * h;
+      S.bz.v -= local.z * 0.1 * b * h;
+      S.tw.v -= aw * 0.14 * b * h;
+      S.s.step(1 + p.sq, 4.6, 0.2, h);
+      S.bx.step(p.bx, 3.6, 0.2, h);
+      S.bz.step(p.bz, 3.6, 0.22, h);
+      S.tw.step(p.tw, 4, 0.22, h);
+      S.mx.v += local.x * 0.02 * h;
+      S.mz.v += local.z * 0.02 * h;
+      S.mx.step(0, 6, 0.14, h);
+      S.mz.step(0, 6, 0.14, h);
+      S.belly.step(0, 6.5, 0.13, h);
+      S.rip.step(0, 9, 0.12, h);
+    }
+    j.s = S.s.x = clamp(S.s.x, 0.5, 1.5);
+    j.bx = clamp(S.bx.x, -0.95, 0.95);
+    j.bz = clamp(S.bz.x, -0.95, 1.15);
+    j.tw = clamp(S.tw.x, -1.2, 1.2);
+    j.mx = clamp(S.mx.x, -0.16, 0.16);
+    j.mz = clamp(S.mz.x, -0.16, 0.16);
+    j.belly = clamp(S.belly.x, -0.14, 0.18);
+    j.rip = clamp(S.rip.x, -0.1, 0.1);
+    this.u.uJ0.value.set(j.s, j.bx, j.bz, j.tw);
+    this.u.uJ1.value.set(j.mx, j.mz, j.belly, j.rip);
+    this.bones[0].copy(B);
+
+    // Arms and legs reach for targets given on the stage or on the body.
+    for (const s of ["L", "R"] as const) {
+      const a = this.limbs["arm" + s],
+        t = v().set(p[`h${s}x`], p[`h${s}y`], p[`h${s}z`]),
+        tb = t.clone().applyMatrix4(B);
+      t.lerp(tb, p[`hb${s}`]);
+      const F = this.frame(a.r, m4());
+      const R = this.limbFrom(F, t, { i: a.i, d: a.d, o: a.r }, 0.5, 2.7);
+      const mid = a.m.clone().applyMatrix4(this.bones[a.i]),
+        tip = a.t.clone().applyMatrix4(this.bones[a.i]);
+      // The outer half trails behind a fast hand.
+      if (!a.Q) a.Q = tip.clone();
+      const follow = 1 - Math.exp(-dt * 34);
+      a.Q.lerp(tip, follow);
+      const trail = a.Q.clone().sub(tip).clampLength(0, 0.2);
+      this.limbFrom(
+        m4().makeRotationFromQuaternion(R).setPosition(mid),
+        tip.add(trail),
+        { i: a.i + 1, d: a.d2, o: a.m },
+        0.6,
+        1.6,
+      );
+
+      const l = this.limbs["leg" + s],
+        f = v().set(p[`f${s}x`], p[`f${s}y`], p[`f${s}z`]),
+        fb = f.clone();
+      fb.y -= LEG;
+      fb.applyMatrix4(B);
+      f.lerp(fb, p.fb);
+      q1.setFromEuler(e1.set(p[`f${s}p`], p[`f${s}w`], 0));
+      const QB = new Quaternion().setFromRotationMatrix(N.extractRotation(B)).multiply(q1),
+        Q = q1.clone().slerp(QB, p.fb);
+      if (f.y < 0.005 && p.fb < 0.5) f.y = 0.005;
+      const X = this.bones[l.i + 1].makeRotationFromQuaternion(Q).setPosition(f);
+      X.multiply(M.makeTranslation(-l.t.x, -l.t.y, -l.t.z));
+      const ankle = l.m.clone().applyMatrix4(X);
+      this.limbFrom(this.frame(l.r, m4()), ankle, { i: l.i, d: l.d1, o: l.r }, 0.45, 3.2);
+    }
+    const Q = (x: number, y: number, z: number) => new Quaternion().setFromEuler(new Euler(x, y, z));
+    const fd = Math.min(dt, 1 / 30),
+      sub = Math.max(1, Math.ceil(fd * 120));
+    for (let i = 0; i < sub; i++) {
+      const d = fd / sub;
+      if (this.id === "dog")
+        for (const s of [-1, 1]) {
+          const e = s < 0 ? p.earL : p.earR,
+            q = Q(0, s * -0.12 + p.earF * s * -0.4, s * (-0.72 + e * 1.1));
+          this.floppy(s < 0 ? "earL" : "earR", q, Q(0, 0, s * (-0.55 + e * 0.5)), 2.9, 0.2, d);
+        }
+      if (this.id === "cat")
+        for (const s of [-1, 1]) {
+          const e = s < 0 ? p.earL : p.earR,
+            q = Q(p.earF * 0.6, 0, s * (Math.min(e, 0) * 1.0 + Math.max(e, 0) * 0.15));
+          this.floppy(s < 0 ? "earL" : "earR", q, Q(0, 0, 0), 9, 0.3, d, 0.95, 0.6);
+        }
+      // The tuft lies down when both ears would, for example under a keyboard carried on the head.
+      const down = Math.min(p.earL, p.earR, 0);
+      this.floppy(
+        "tuft",
+        Q(p.earF * -0.5 + down * 1.5, 0, p.earL * 0.3 - p.earR * 0.3),
+        Q(down * 0.5, 0, 0),
+        5,
+        0.2,
+        d,
+        0.95,
+        0.5,
+      );
+      const cat = this.id === "cat",
+        w = this.time;
+      const tail = Q(cat ? p.tailUp * -0.4 : p.tailUp * 0.5, p.wag * 0.5, p.wag * (cat ? 0.5 : 0.9));
+      const tip = cat ? Q(Math.sin(w * 1.3) * 0.22, 0, Math.sin(w * 1.7) * 0.4 + p.wag * 0.5) : Q(0, 0, p.wag * 0.6);
+      this.floppy("tail", tail, tip, cat ? 2.2 : 4.5, cat ? 0.3 : 0.18, d);
+    }
+    this.face(p, dt);
+    this.stem.matrix.copy(this.frame(A.set(0, 0.12, 0).clone(), m4()));
+  }
+
+  private face(p: Pose, dt: number) {
+    // Blinking happens here so that every motion has it.
+    this.blinkT += dt;
+    if (this.time > this.nextBlink) {
+      this.blinkT = 0;
+      this.nextBlink = this.time + (Math.random() < 0.2 ? 0.28 : 1.8 + Math.random() * 3.2);
+    }
+    const bl = this.blinkT < 0.16 ? Math.abs(this.blinkT / 0.08 - 1) : 1,
+      open = p.open * bl,
+      e = this.c.eye,
+      dx = p.lx * 0.13,
+      dy = p.ly * 0.1;
+    this.sp.mouth.step(p.mouth, 7, 0.45, Math.min(dt, 1 / 60));
+    const mo = clamp(this.sp.mouth.x, 0, 1.25);
+    const onMuzzle = [this.nose, this.hole, this.smile, this.tongue];
+    const put = (g: Group, x: number, y: number, fn: (m: Matrix4) => void) => {
+      const a = this.anchor(x, y, onMuzzle.includes(g) ? this.f : this.plain);
+      fn(g.matrix.copy(this.frame(new Vector3().fromArray(a.p), m4(), a.n)));
+    };
+    const loc = (m: Matrix4, x: number, y: number, z: number, rx = 0, rz = 0, sx = 1, sy = sx, sz = sx) => {
+      m.multiply(M.compose(A.set(x, y, z), q1.setFromEuler(new Euler(rx, 0, rz)), Bv.set(sx, sy, sz)));
+    };
+    for (const E of this.eyes) {
+      put(E.g, E.s * e.x + dx, e.y + dy, (m) => loc(m, 0, 0, 0.012));
+      const hap = p.happy > 0.5,
+        sq = p.squint > 0.5,
+        shut = open < 0.12;
+      E.happy.visible = hap && !sq;
+      E.sq.visible = sq;
+      E.shut.visible = shut && !hap && !sq;
+      E.open.visible = !hap && !sq && !shut;
+      E.open.scale.set(e.r[0] * lerp(1.1, 1, clamp(open)), e.r[1] * Math.max(0.12, Math.min(open, 1.3)), e.r[2]);
+      const lid = clamp(e.lid * (p.open > 1.05 ? 0 : 1) + p.lid * (e.lid ? 0.55 : 1));
+      E.lid.visible = lid > 0.02;
+      E.lid.rotation.x = lerp(-Math.PI / 2, Math.PI / 2, lerp(0.22, 0.95, lid));
+      E.spots[0].position.y = lid > 0.2 ? -0.12 : 0.4;
+      E.brow.visible = p.brow > 0.05;
+      put(E.brow, E.s * (e.x - 0.01) + dx, e.y + dy + e.r[1] + 0.1 + p.browA * 0.02, (m) =>
+        loc(m, 0, 0, 0.015, 0, E.s * p.browA * 0.55, clamp(p.brow)),
+      );
+    }
+    if (this.up && this.low) {
+      const y = 0.69 + dy * 0.8,
+        X = dx * 1.1;
+      put(this.up, X, y, (m) => loc(m, 0, 0.02, 0, -mo * 0.3));
+      put(this.low, X, y, (m) => loc(m, 0, -0.04 - mo * 0.03, -0.01, mo * 0.72));
+      this.hole.visible = mo > 0.06;
+      put(this.hole, X, y, (m) => loc(m, 0, -0.03, 0.02, mo * 0.2, 0, 1, 0.02 + mo * 0.12, 0.8));
+      this.tongue.visible = p.tongue > 0.04;
+      put(this.tongue, X, y, (m) => {
+        loc(m, 0, -0.06 - mo * 0.06, 0.24, 0, 0, 0.9);
+        loc(m, 0, 0, 0, this.tongueSwing(dt), 0, 0.95, p.tongue, 1);
+      });
+    } else if (this.nose && this.smile) {
+      const dog = this.id === "dog",
+        y = dog ? 0.74 : 0.765,
+        X = dx * 1.2,
+        Y = y + dy;
+      put(this.nose, X, Y, (m) => loc(m, 0, 0, dog ? 0.03 : 0.012));
+      const my = dog ? 0.585 : 0.675;
+      put(this.smile, X, my + dy, (m) => loc(m, 0, 0, 0.008));
+      this.hole.visible = mo > 0.05;
+      const hy = my + dy - 0.05 - mo * 0.075;
+      put(this.hole, X, hy, (m) => loc(m, 0, 0, 0.0, 0, 0, 0.8 + mo * 0.35, 0.01 + mo * (dog ? 0.15 : 0.12), 1));
+      this.tongue.visible = p.tongue > 0.04;
+      put(this.tongue, X, hy - mo * 0.03, (m) => {
+        loc(m, 0, 0.02, 0.05, 0, 0, dog ? 1.0 : 0.8);
+        loc(m, 0, 0, 0, this.tongueSwing(dt) - 0.55, 0, 1, p.tongue * 1.15, 1);
+      });
+      this.whisk.forEach((w, i) =>
+        put(w.g, w.x + dx * 0.5, w.y + dy * 0.5, (m) =>
+          loc(m, 0, 0, 0, 0, Math.sin(this.time * 3 + i) * 0.03 + this.sp.s.v * 0.05),
+        ),
+      );
+    }
+  }
+
+  private tongueSwing(dt: number) {
+    const s = this.sp.tong;
+    s.v += this.sp.s.v * 2 * Math.min(dt, 1 / 60);
+    s.step(-0.1, 3, 0.2, Math.min(dt, 1 / 60));
+    return clamp(s.x, -0.8, 0.5);
+  }
+}

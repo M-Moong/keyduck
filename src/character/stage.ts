@@ -1,0 +1,236 @@
+// The dashboard's character: shows the still picture at once, then the 3D stage when its meshes are ready.
+// Draws only while the window can be seen. Without WebGL, or after losing it, the still picture stays.
+import { FACE, type CharId } from "./chars";
+import { cover, type Look } from "./look";
+import type { Character } from "./rig";
+import type { Shape } from "./sdf";
+import type { Show } from "./show";
+import { Still } from "./still";
+
+const KEY_SPAN = 0.1; // the backend reports keys every 100 ms
+const MAX_KEYS = 8; // per report; more only happens after a stall
+const RETRY_MS = [500, 5_000, 60_000]; // after a lost WebGL context
+
+type Shapes = Record<string, Shape>;
+const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+export class Stage {
+  private still: Still;
+  private look: Look = { character: "duck", face: null };
+  private running = true;
+  private worker: Worker | null = null;
+  private shapes = new Map<string, Promise<Shapes>>();
+  private show: Show | null = null;
+  private canvas: HTMLCanvasElement | null = null;
+  private chars = new Map<CharId, Character>();
+  private losses = 0;
+  private raf = 0;
+  private timer = 0;
+  private last = 0;
+
+  constructor(private host: HTMLElement) {
+    this.still = new Still(host);
+    this.still.set(this.look);
+    calm.addEventListener("change", () => {
+      this.show?.setCalm(calm.matches);
+      this.wake();
+    });
+    // Also fires when the window is covered completely (macOS) or minimised.
+    document.addEventListener("visibilitychange", () => (document.hidden ? this.sleep() : this.wake()));
+    new ResizeObserver(() => this.resize()).observe(host);
+  }
+
+  /** The first call also starts loading the 3D stage, so only the character that is needed is built. */
+  setLook(look: Look) {
+    const first = !this.worker;
+    this.look = look;
+    this.still.set(look);
+    if (first) void this.load();
+    else void this.dress();
+  }
+
+  setRunning(on: boolean) {
+    this.running = on;
+    this.host.classList.toggle("paused", !on);
+    this.show?.setRunning(on);
+    this.wake();
+  }
+
+  keys(n: number) {
+    if (document.hidden) return;
+    if (this.show) this.show.keys(Math.min(n, MAX_KEYS), KEY_SPAN);
+    else this.still.squash();
+    this.wake();
+  }
+
+  stir(k: number) {
+    this.show?.stir(k);
+    if (k) this.wake();
+  }
+
+  celebrate() {
+    if (this.show) this.show.celebrate();
+    else this.still.hop();
+    this.wake();
+  }
+
+  // Meshes are built once per character, in the worker.
+  private meshes(id: CharId | "props"): Promise<Shapes> {
+    let p = this.shapes.get(id);
+    if (!p) {
+      const w = (this.worker ??= new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }));
+      p = new Promise((resolve, reject) => {
+        w.addEventListener("message", function done(e: MessageEvent<{ id: string; shapes: Shapes }>) {
+          if (e.data.id !== id) return;
+          w.removeEventListener("message", done);
+          resolve(e.data.shapes);
+        });
+        w.addEventListener("error", reject, { once: true });
+        w.postMessage(id);
+      });
+      this.shapes.set(id, p);
+    }
+    return p;
+  }
+
+  private async load() {
+    try {
+      const props = this.meshes("props");
+      const body = this.meshes(this.look.character);
+      const { Show } = await import("./show");
+      await Promise.all([props, body]);
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute("aria-hidden", "true");
+      this.host.append(canvas);
+      this.canvas = canvas;
+      const show = new Show(canvas, await props, calm.matches);
+      canvas.addEventListener("webglcontextlost", () => this.lost(show), { once: true });
+      this.bindPointer(canvas);
+      show.setRunning(this.running);
+      await this.dress(show);
+    } catch (e) {
+      console.warn("3D stage unavailable, showing the still picture", e);
+      this.drop();
+    }
+  }
+
+  // Puts the wanted character on the stage. The one on it stays until the new one can be drawn without a pause.
+  private async dress(show = this.show) {
+    if (!show) return;
+    const id = this.look.character;
+    let ch = this.chars.get(id);
+    if (!ch) {
+      const shapes = await this.meshes(id);
+      const { Character } = await import("./rig");
+      ch = this.chars.get(id) ?? new Character(id, shapes);
+      this.chars.set(id, ch);
+      await show.st.r.compileAsync(ch.root, show.st.cam, show.st.scene);
+    }
+    if (this.look.character !== id || !this.canvas || show.st.r.domElement !== this.canvas) return;
+    const { face } = this.look;
+    ch.setPicture(face?.image ?? null);
+    if (face) ch.setFit(...cover(face.image, face.zoom, FACE.w / FACE.h), face.zoom, face.x, face.y);
+    if (show.ch !== ch) show.character(ch);
+    if (this.show !== show) {
+      await show.st.r.compileAsync(show.st.scene, show.st.cam);
+      if (show.st.r.domElement !== this.canvas) return;
+      show.setRunning(this.running); // may have changed while loading
+      this.show = show;
+      this.resize();
+      show.step(1 / 60);
+      show.draw();
+      this.host.classList.add("live");
+    }
+    this.wake();
+  }
+
+  private lost(show: Show) {
+    if (show.st.r.domElement !== this.canvas) return;
+    this.drop();
+    const wait = RETRY_MS[Math.min(this.losses++, RETRY_MS.length - 1)];
+    window.setTimeout(() => void this.load(), wait);
+  }
+
+  private drop() {
+    this.sleep();
+    this.host.classList.remove("live");
+    this.show?.st.r.dispose();
+    this.canvas?.remove();
+    this.show = this.canvas = null;
+    this.chars.clear();
+  }
+
+  // A tap pokes the character, a drag turns the stage for as long as it is held.
+  private bindPointer(canvas: HTMLCanvasElement) {
+    let from: number | null = null;
+    let moved = false;
+    canvas.addEventListener("pointerdown", (e) => {
+      from = e.clientX;
+      moved = false;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (from === null || !this.show) return;
+      moved ||= Math.abs(e.clientX - from) > 5;
+      if (moved) this.show.orbitTo = (from - e.clientX) * 0.008;
+      this.wake();
+    });
+    const end = () => {
+      if (from !== null && !moved) this.stir(2.4);
+      from = null;
+      if (this.show) this.show.orbitTo = 0;
+      this.wake();
+    };
+    canvas.addEventListener("pointerup", end);
+    canvas.addEventListener("pointercancel", end);
+  }
+
+  private resize() {
+    if (!this.show || !this.canvas) return;
+    const c = this.canvas.getBoundingClientRect();
+    const h = this.host.getBoundingClientRect();
+    if (!c.width || !h.height) return;
+    const box = { x: h.x - c.x, y: h.y - c.y, width: h.width, height: h.height };
+    this.show.resize({ width: c.width, height: c.height, box }, Math.min(devicePixelRatio, 2));
+    this.show.draw(); // a resized canvas is blank until it is drawn
+    this.wake();
+  }
+
+  private tick = (now: number) => {
+    this.raf = 0;
+    const show = this.show;
+    if (!show) return;
+    const dt = Math.min((now - this.last) / 1000, 0.1);
+    this.last = now;
+    for (let left = dt; left > 1e-5; left -= 1 / 30) show.step(Math.min(left, 1 / 30));
+    show.draw();
+    this.next(show.want());
+  };
+
+  private next(fps: number) {
+    if (document.hidden || this.raf || this.timer) return;
+    if (fps >= 60) this.raf = requestAnimationFrame(this.tick);
+    else
+      this.timer = window.setTimeout(() => {
+        this.timer = 0;
+        this.raf = requestAnimationFrame(this.tick);
+      }, 1000 / fps - 4);
+  }
+
+  private sleep() {
+    cancelAnimationFrame(this.raf);
+    clearTimeout(this.timer);
+    this.raf = this.timer = 0;
+  }
+
+  private wake() {
+    if (!this.show || document.hidden) return;
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = 0;
+    }
+    // After a pause the clock starts anew instead of jumping.
+    if (!this.raf) this.last = Math.max(this.last, performance.now() - 50);
+    this.next(60);
+  }
+}
