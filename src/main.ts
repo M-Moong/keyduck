@@ -79,6 +79,7 @@ let loaded = false;
 let counts: Counts = { keys: 0, left: 0, right: 0, middle: 0, distance_m: 0, wheel: 0, since: null, top: [] };
 let hourly: number[] = Array(24).fill(0);
 let toastTimer = 0;
+let trackingFailed = false;
 let idleTimer = 0;
 let blinkTimer = 0;
 let lastSay = 0;
@@ -398,6 +399,10 @@ async function loadDashboard() {
 }
 
 function onCounts(p: CountsPayload) {
+  if (trackingFailed) {
+    trackingFailed = false;
+    showError("");
+  }
   const prev = counts;
   counts = {
     keys: p.keys,
@@ -506,6 +511,10 @@ async function init() {
     say("goal", true);
     if (settings.milestone_notifications) toast(t("milestoneToast", { n: fmt(e.payload.keys) }));
   });
+  void listen<string>("tracking-error", () => {
+    trackingFailed = true;
+    showError(t("trackingError"));
+  });
   void listen<Permission>("permission-changed", (e) => applyPermission(e.payload));
   void listen<string>("navigate", (e) => {
     if (e.payload === "settings") {
@@ -516,7 +525,7 @@ async function init() {
 
   for (let h = 0; h < 24; h++) {
     const bar = document.createElement("div");
-    bar.className = "bar";
+    bar.className = "col";
     $("chart").append(bar);
     bars.push(bar);
   }

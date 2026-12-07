@@ -35,15 +35,15 @@
 [hidden] { display: none !important; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { background: var(--mint); color: var(--ink); -webkit-font-smoothing: antialiased; overflow: hidden; }
+body { background: var(--mint); color: var(--ink); -webkit-font-smoothing: antialiased; overflow: hidden; word-break: keep-all; }
 h1 { font-size: 22px; font-weight: 800; margin: 0 0 8px; letter-spacing: -0.02em; }
 h2 { font-size: 13px; font-weight: 700; color: var(--sub); margin: 26px 0 10px; }
 p { margin: 0; }
 
 /* Shell: scene on top, scrolling sheet below. */
 .app { height: 100vh; height: 100dvh; max-width: 440px; margin: 0 auto; display: flex; flex-direction: column; }
-.scene { flex: none; padding: 14px 18px 0; position: relative; }
-.topbar { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 38px; }
+.scene { flex: none; padding: 14px 18px 0; position: relative; overflow: hidden; }
+.topbar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 38px; }
 .brand { font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
 .bar-right { display: flex; align-items: center; gap: 8px; }
 .pill { font-size: 12px; font-weight: 700; color: var(--sub); padding: 0 4px; }
@@ -123,7 +123,9 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
   border-radius: 24px 24px 0 0;
   padding: 22px 22px 40px;
   -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
 }
+.sheet::-webkit-scrollbar { display: none; }
 .view { min-height: 100%; }
 .label { font-size: 13px; font-weight: 700; color: var(--sub); }
 .big {
@@ -196,7 +198,7 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 
 /* Hourly chart */
 .chart { display: flex; align-items: flex-end; gap: 4px; height: 128px; }
-.bar {
+.col {
   flex: 1;
   height: 100%;
   transform-origin: bottom;
@@ -206,7 +208,7 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
   border-radius: 8px 8px 4px 4px;
   transition: transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1), opacity 0.3s;
 }
-.bar.now { opacity: 1; background: var(--c-keys); }
+.col.now { opacity: 1; background: var(--c-keys); }
 .axis { display: flex; justify-content: space-between; font-size: 11px; color: var(--sub); margin-top: 8px; padding: 0 2px; font-variant-numeric: tabular-nums; }
 
 .chips { list-style: none; margin: 22px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
