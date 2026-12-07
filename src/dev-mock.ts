@@ -2,7 +2,8 @@
 // main.ts loads this under `import.meta.env.DEV` only, so it never reaches the production bundle.
 // Query params: mock=active|zero|stopped|denied, theme=light|dark, lang=ko|en,
 // opened (click "Open System Settings"), grant (permission granted after 1.5s),
-// milestone (fire a milestone), typing (simulate fast typing), page=settings.
+// milestone (fire a milestone), typing (simulate fast typing), page=settings,
+// race (paused at launch; tracking-changed(true) arrives while the first get_dashboard is still in flight).
 type Handler = (event: { event: string; id: number; payload: unknown }) => void;
 
 export function installMock(params: URLSearchParams) {
@@ -54,13 +55,18 @@ export function installMock(params: URLSearchParams) {
       hour: dash.hourly,
     });
 
+  const setRunning = (on: boolean) => {
+    dash.running = on;
+    emit("tracking-changed", on);
+  };
+
   const commands: Record<string, (args: any) => unknown> = {
-    get_dashboard: () => dash,
+    get_dashboard: () => ({ ...dash }),
     permission_status: () => permission,
     get_settings: () => settings,
     set_settings: (a: { settings: typeof settings }) => Object.assign(settings, a.settings),
-    start_tracking: () => (dash.running = true),
-    stop_tracking: () => (dash.running = false),
+    start_tracking: () => setRunning(true),
+    stop_tracking: () => setRunning(false),
     open_permission_settings: () => undefined,
     restart_app: () => undefined,
   };
@@ -83,7 +89,13 @@ export function installMock(params: URLSearchParams) {
         }
         if (cmd === "plugin:event|unlisten") return Promise.resolve();
         const fn = commands[cmd];
-        return fn ? Promise.resolve(fn(args)) : Promise.reject(`mock: unknown command ${cmd}`);
+        if (!fn) return Promise.reject(`mock: unknown command ${cmd}`);
+        // Race: the read answers 150ms late with the snapshot it took at call time (running false).
+        if (cmd === "get_dashboard" && params.has("race")) {
+          const snap = fn(args);
+          return new Promise((resolve) => setTimeout(() => resolve(snap), 150));
+        }
+        return Promise.resolve(fn(args));
       },
     },
   });
@@ -106,6 +118,10 @@ export function installMock(params: URLSearchParams) {
       permission = "granted";
       emit("permission-changed", "granted");
     }, 1500);
+  if (params.has("race")) {
+    dash.running = false;
+    setTimeout(() => setRunning(true), 60);
+  }
   if (params.has("milestone")) setTimeout(() => emit("milestone", { keys: 10000 }), 300);
   if (params.get("page") === "settings") setTimeout(() => emit("navigate", "settings"), 200);
   if (params.has("typing")) setInterval(() => {

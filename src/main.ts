@@ -259,20 +259,21 @@ function renderNumbers() {
   renderTop();
 }
 
-// Three fixed slots; a key change pops its slot once, counts update in place.
+// Three fixed rows; a key change pops its row once, counts update in place.
 function renderTop() {
-  document.querySelectorAll<HTMLElement>(".podium .slot").forEach((slot, i) => {
+  document.querySelectorAll<HTMLElement>("#toplist li").forEach((row, i) => {
     const entry = counts.top[i];
-    const cap = slot.querySelector<HTMLElement>(".cap")!;
+    const cap = row.querySelector<HTMLElement>(".cap")!;
     const key = entry?.key ?? "";
     if (cap.dataset.key !== key) {
       cap.dataset.key = key;
       cap.textContent = entry ? keyLabel(entry.key) : "–";
       if (entry) anim(cap, [{ opacity: 0.2, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], 260);
     }
-    slot.querySelector<HTMLElement>(".count")!.textContent = entry ? t("pressCount", { n: fmt(entry.count) }) : "";
-    slot.classList.toggle("empty", !entry);
+    row.querySelector<HTMLElement>(".count")!.textContent = entry ? t("pressCount", { n: fmt(entry.count) }) : "";
+    row.classList.toggle("empty", !entry);
   });
+  $("toplist").hidden = counts.top.length === 0;
   $("top-empty").hidden = counts.top.length > 0;
 }
 
@@ -372,7 +373,16 @@ function noteKeys(n: number) {
   if (kps >= FAST_KPS) say("fast");
 }
 
+// Bumped by every tracking-changed event, so a dashboard read that started earlier cannot overwrite it.
+let trackingSeq = 0;
+function setRunning(next: boolean) {
+  trackingSeq++;
+  running = next;
+  renderStatus();
+}
+
 async function loadDashboard() {
+  const seq = trackingSeq;
   try {
     const d = await invoke<Dashboard>("get_dashboard");
     hourly = d.hourly;
@@ -386,7 +396,7 @@ async function loadDashboard() {
       since: d.tracking_since ?? null,
       top: d.top_keys ?? [],
     };
-    running = d.running;
+    if (seq === trackingSeq) running = d.running;
     renderAll();
     markActive();
     if (!loaded) {
@@ -419,12 +429,14 @@ function onCounts(p: CountsPayload) {
   const dClicks = clicksOf(counts) - clicksOf(prev);
   const dWheel = counts.wheel - prev.wheel;
   const dDist = counts.distance_m - prev.distance_m;
+  renderNumbers();
+  renderChart();
+  // Counts never change `running`; while paused they only update numbers, no reactions.
+  if (!running) return;
   if (dKeys > 0) noteKeys(dKeys);
   if (dClicks > 0) motion("click", 300, cheekPop);
   if (dWheel > 0) motion("wheel", 500, leafSway);
   if (dDist > 0) motion("glance", 700, glance);
-  renderNumbers();
-  renderChart();
   if (dKeys > 0 || dClicks > 0 || dWheel > 0 || dDist > 0) markActive();
 }
 
@@ -504,24 +516,31 @@ function bindUi() {
 async function init() {
   if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
 
-  // Listen before the first invoke so no event is missed.
-  void listen<CountsPayload>("counts-updated", (e) => onCounts(e.payload));
-  void listen<{ keys: number }>("milestone", (e) => {
-    celebrate();
-    say("goal", true);
-    if (settings.milestone_notifications) toast(t("milestoneToast", { n: fmt(e.payload.keys) }));
-  });
-  void listen<string>("tracking-error", () => {
-    trackingFailed = true;
-    showError(t("trackingError"));
-  });
-  void listen<Permission>("permission-changed", (e) => applyPermission(e.payload));
-  void listen<string>("navigate", (e) => {
-    if (e.payload === "settings") {
-      showView("settings");
-      say("settings", true);
-    }
-  });
+  // All listeners are registered and awaited before the first dashboard read, so no event is missed.
+  try {
+    await Promise.all([
+      listen<CountsPayload>("counts-updated", (e) => onCounts(e.payload)),
+      listen<{ keys: number }>("milestone", (e) => {
+        celebrate();
+        say("goal", true);
+        if (settings.milestone_notifications) toast(t("milestoneToast", { n: fmt(e.payload.keys) }));
+      }),
+      listen<string>("tracking-error", () => {
+        trackingFailed = true;
+        showError(t("trackingError"));
+      }),
+      listen<boolean>("tracking-changed", (e) => setRunning(e.payload)),
+      listen<Permission>("permission-changed", (e) => applyPermission(e.payload)),
+      listen<string>("navigate", (e) => {
+        if (e.payload === "settings") {
+          showView("settings");
+          say("settings", true);
+        }
+      }),
+    ]);
+  } catch (e) {
+    showError(String(e));
+  }
 
   for (let h = 0; h < 24; h++) {
     const bar = document.createElement("div");

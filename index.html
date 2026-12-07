@@ -13,8 +13,6 @@
         <div class="topbar">
           <span class="brand" data-i18n="appName"></span>
           <div class="bar-right">
-            <span id="status" class="pill"></span>
-            <button id="toggle" class="chip" type="button"></button>
             <button id="open-settings" class="gear" type="button" data-i18n-label="settings">⚙</button>
             <button id="back" class="gear" type="button" data-i18n-label="back">←</button>
           </div>
@@ -47,56 +45,66 @@
           </svg>
           <div id="confetti" class="confetti" aria-hidden="true"></div>
         </div>
+        <div class="controls">
+          <span id="status" class="pill"></span>
+          <button id="toggle" class="chip" type="button"></button>
+        </div>
+        <p class="error" id="error" hidden></p>
       </header>
 
       <main class="sheet">
-        <p class="error" id="error" hidden></p>
         <!-- Dashboard -->
-        <section id="dashboard" class="view">
-          <p class="label" data-i18n="keys"></p>
-          <div id="keys" class="big">0</div>
-          <p id="since" class="since" hidden></p>
-          <p id="keys-sub" class="sub"></p>
-          <div class="progress" aria-hidden="true"><div id="progress-fill" class="fill"></div></div>
+        <section id="dashboard" class="view dash">
+          <div class="hero">
+            <p class="label" data-i18n="keys"></p>
+            <div id="keys" class="big">0</div>
+            <p id="since" class="since" hidden></p>
+            <p id="keys-sub" class="sub"></p>
+            <div class="progress" aria-hidden="true"><div id="progress-fill" class="fill"></div></div>
+          </div>
 
           <div class="stats">
-            <div>
-              <b id="clicks">0</b>
+            <div class="stat">
               <span data-i18n="clicks"></span>
+              <b id="clicks">0</b>
+              <ul class="split">
+                <li><i class="dot c-click"></i><span data-i18n="left"></span><b id="clk-l">0</b></li>
+                <li><i class="dot c-keys"></i><span data-i18n="right"></span><b id="clk-r">0</b></li>
+                <li><i class="dot c-dist"></i><span data-i18n="middle"></span><b id="clk-m">0</b></li>
+              </ul>
             </div>
-            <div>
-              <b id="wheel">0</b>
+            <div class="stat">
               <span data-i18n="wheel"></span>
+              <b id="wheel">0</b>
+              <small data-i18n="wheelNote"></small>
             </div>
-            <div>
-              <b id="move">0 m</b>
+            <div class="stat">
               <span data-i18n="distance"></span>
+              <b id="move">0 m</b>
               <small id="compare"></small>
             </div>
           </div>
 
-          <h2 data-i18n="topKeys"></h2>
-          <div class="podium">
-            <div class="slot rank-1"><span class="rank">1</span><span class="cap"></span><span class="count"></span></div>
-            <div class="slot rank-2"><span class="rank">2</span><span class="cap"></span><span class="count"></span></div>
-            <div class="slot rank-3"><span class="rank">3</span><span class="cap"></span><span class="count"></span></div>
+          <div class="lower">
+            <div class="top">
+              <h2 data-i18n="topKeys"></h2>
+              <ol id="toplist" class="toplist">
+                <li><span class="rank">1</span><span class="cap"></span><span class="count"></span></li>
+                <li><span class="rank">2</span><span class="cap"></span><span class="count"></span></li>
+                <li><span class="rank">3</span><span class="cap"></span><span class="count"></span></li>
+              </ol>
+              <p id="top-empty" class="note" data-i18n="topKeysEmpty"></p>
+            </div>
+            <div class="hourly">
+              <h2 data-i18n="byHour"></h2>
+              <div class="chart" id="chart"></div>
+              <div class="axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
+            </div>
           </div>
-          <p id="top-empty" class="note" data-i18n="topKeysEmpty"></p>
-
-          <h2 data-i18n="byHour"></h2>
-          <div class="chart" id="chart"></div>
-          <div class="axis"><span>0</span><span>6</span><span>12</span><span>18</span><span>23</span></div>
-
-          <ul class="chips">
-            <li><i class="dot c-click"></i><span data-i18n="left"></span><b id="clk-l">0</b></li>
-            <li><i class="dot c-keys"></i><span data-i18n="right"></span><b id="clk-r">0</b></li>
-            <li><i class="dot c-dist"></i><span data-i18n="middle"></span><b id="clk-m">0</b></li>
-          </ul>
-          <p class="note" data-i18n="wheelNote"></p>
         </section>
 
         <!-- Onboarding: shown while permission is denied -->
-        <section id="onboarding" class="view" hidden>
+        <section id="onboarding" class="view form" hidden>
           <h1 data-i18n="onbTitle"></h1>
           <p class="lead" data-i18n="onbWhy"></p>
           <p class="privacy" data-i18n="onbPrivacy"></p>
@@ -109,7 +117,7 @@
         </section>
 
         <!-- Settings -->
-        <section id="settings" class="view" hidden>
+        <section id="settings" class="view form" hidden>
           <h1 data-i18n="settings"></h1>
           <div class="row-set">
             <span data-i18n="language"></span>
