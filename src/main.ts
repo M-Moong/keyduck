@@ -1,11 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { DICT, KEY_NAMES, KO_LETTERS, type Key, type Lang } from "./i18n";
+import type { Key, Lang } from "./i18n";
+import { $, fmt, fmtDist, fmtWheel, compare, keyLabel, MILESTONE, setText, state, t, translate, type Settings, type TopKey } from "./shared";
+import { anim, celebrate, cheekPop, glance, hop, leafSway, motion, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
 
-interface TopKey {
-  key: string;
-  count: number;
-}
 interface Dashboard {
   running: boolean;
   keys: number;
@@ -17,10 +15,6 @@ interface Dashboard {
   tracking_since?: string | null;
   top_keys?: TopKey[];
   hourly: number[];
-}
-interface Settings {
-  language: Lang;
-  milestone_notifications: boolean;
 }
 interface CountsPayload {
   keys: number;
@@ -58,21 +52,14 @@ const SAY: Record<Say, Key> = {
   settings: "saySettings",
 };
 
-const $ = (id: string) => document.getElementById(id)!;
 const root = document.documentElement;
-const pet = $("pet");
 const VIEWS: View[] = ["onboarding", "notify", "dashboard", "settings"];
 const NOTIFY_DONE_KEY = "desktrace.notifyStepDone";
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const MILESTONE = 10_000;
-const FIELD_M = 105; // football pitch length
-const ROUTE_M = 325_000; // Seoul–Busan, straight line
 const IDLE_MS = 6000;
 const FAST_KPS = 4; // keys per second that makes the character hop harder
 const SAY_GAP = 120_000; // minimum gap between any two bubble lines
 const SAY_REPEAT = 600_000; // same line again only after this long
 
-let lang: Lang = "en";
 let settings: Settings = { language: "en", milestone_notifications: true };
 let view: View = "dashboard";
 let running = false;
@@ -85,44 +72,17 @@ let trackingFailed = false;
 let notif: NotifStatus = "not_determined";
 let pendingMilestone: number | null = null; // milestone that arrived while hidden or unfocused; in memory only
 let idleTimer = 0;
-let blinkTimer = 0;
 let lastSay = 0;
 let currentSay: Say | null = null;
 const saidAt: Partial<Record<Say, number>> = {};
 let nearCycle = -1;
 let recent: { t: number; n: number }[] = [];
-const lastMotion: Record<string, number> = {};
-let pawSide = 0;
 const bars: HTMLDivElement[] = [];
+// Bumped by every tracking-changed event, so a dashboard read that started earlier cannot overwrite it.
+let trackingSeq = 0;
 
-function t(key: Key, vars: Record<string, string> = {}): string {
-  let s: string = DICT[lang][key];
-  for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
-  return s;
-}
-const loc = () => (lang === "ko" ? "ko-KR" : "en-US");
-const fmt = (n: number) => Math.round(n).toLocaleString(loc());
-const fmtDist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(1)} m`);
-const fmtWheel = (v: number) => t("wheelVal", { n: v >= 100 ? fmt(v) : v.toFixed(1) });
-function compare(m: number): string {
-  if (m >= ROUTE_M) return t("cmpRoute", { n: (m / ROUTE_M).toFixed(2) });
-  if (m >= FIELD_M) return t("cmpFields", { n: fmt(m / FIELD_M) });
-  return t("cmpPct", { n: fmt((m / FIELD_M) * 100) });
-}
 const clicksOf = (c: Counts) => c.left + c.right + c.middle;
-const setText = (id: string, s: string) => {
-  $(id).textContent = s;
-};
-
-// Key name for a KeyboardEvent.code value, in the app language.
-function keyLabel(code: string): string {
-  const letter = /^Key([A-Z])$/.exec(code)?.[1];
-  if (letter) return lang === "ko" ? `${letter} ${KO_LETTERS[letter]}` : letter;
-  const digit = /^(?:Digit|Numpad)(\d)$/.exec(code)?.[1];
-  if (digit) return digit;
-  const names = KEY_NAMES[code];
-  return names ? names[lang === "ko" ? 1 : 0] : code;
-}
+const syncSleep = () => setSleep(!running && view !== "onboarding");
 
 function showError(msg: string) {
   const el = $("error");
@@ -135,91 +95,6 @@ function showView(v: View) {
   root.dataset.view = v;
   for (const name of VIEWS) $(name).hidden = name !== v;
   syncSleep();
-}
-
-// The character sleeps only when counting is paused on the dashboard, not during onboarding.
-const syncSleep = () => pet.classList.toggle("sleep", !running && view !== "onboarding");
-
-// Pet reactions: WAAPI on transform/opacity only, each one-shot.
-function anim(el: Element, frames: Keyframe[], duration: number) {
-  if (!reduceMotion) el.animate(frames, { duration, easing: "ease-out" });
-}
-// One reaction per `ms` at most, so 4-per-second events don't stack animations.
-function motion(key: string, ms: number, fn: () => void) {
-  const now = performance.now();
-  if (now - (lastMotion[key] ?? 0) < ms) return;
-  lastMotion[key] = now;
-  fn();
-}
-const tapPaw = () => {
-  anim($(pawSide ? "p1" : "p0"), [{ transform: "translateY(0)" }, { transform: "translateY(13px)" }, { transform: "translateY(0)" }], 220);
-  pawSide ^= 1;
-};
-const hop = (px: number) =>
-  anim($("bd"), [{ transform: "translateY(0)" }, { transform: `translateY(${-px}px)` }, { transform: "translateY(0)" }], 260);
-const cheekPop = () =>
-  ["cL", "cR"].forEach((id) =>
-    anim($(id), [{ transform: "scale(1)" }, { transform: "scale(1.6)" }, { transform: "scale(1)" }], 220),
-  );
-const leafSway = () =>
-  anim(pet.querySelector(".leaf")!, [
-    { transform: "rotate(0deg)" },
-    { transform: "rotate(-12deg)" },
-    { transform: "rotate(7deg)" },
-    { transform: "rotate(0deg)" },
-  ], 520);
-const glance = () =>
-  anim($("eyes"), [{ transform: "translateX(0)" }, { transform: "translateX(3px)" }, { transform: "translateX(0)" }], 380);
-
-function blink() {
-  pet.querySelectorAll(".eye").forEach((eye) =>
-    anim(eye, [{ transform: "scaleY(1)" }, { transform: "scaleY(0.1)" }, { transform: "scaleY(1)" }], 180),
-  );
-}
-// Blinks only while there is input; stops on idle, stop or hidden.
-function startBlink() {
-  if (blinkTimer || reduceMotion || document.hidden) return;
-  const next = () => {
-    blinkTimer = window.setTimeout(() => {
-      blink();
-      next();
-    }, 2500 + Math.random() * 3000);
-  };
-  next();
-}
-function stopBlink() {
-  clearTimeout(blinkTimer);
-  blinkTimer = 0;
-}
-
-function celebrate() {
-  anim($("bd"), [
-    { transform: "translateY(0)" },
-    { transform: "translateY(-16px)" },
-    { transform: "translateY(0)" },
-    { transform: "translateY(-10px)" },
-    { transform: "translateY(0)" },
-  ], 700);
-  const host = $("confetti");
-  const colors = ["var(--c-keys)", "var(--c-click)", "var(--c-dist)"];
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
-    const d = 80 + ((i * 37) % 40);
-    const p = document.createElement("i");
-    p.style.background = colors[i % 3];
-    host.append(p);
-    if (reduceMotion) {
-      p.remove();
-      continue;
-    }
-    p.animate(
-      [
-        { transform: "translate(0, 0) scale(0.6)", opacity: 1 },
-        { transform: `translate(${Math.cos(a) * d}px, ${Math.sin(a) * d}px) scale(1)`, opacity: 0 },
-      ],
-      { duration: 1000, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)", fill: "forwards" },
-    ).onfinish = () => p.remove();
-  }
 }
 
 // Speech bubble: rare lines. Global gap plus a per-line repeat window; `force` for state changes.
@@ -259,7 +134,7 @@ function renderNumbers() {
   const sinceEl = $("since");
   sinceEl.hidden = !since || isNaN(since.getTime());
   if (since && !sinceEl.hidden)
-    sinceEl.textContent = t("since", { t: since.toLocaleTimeString(loc(), { hour: "numeric", minute: "2-digit" }) });
+    sinceEl.textContent = t("since", { t: since.toLocaleTimeString(state.lang === "ko" ? "ko-KR" : "en-US", { hour: "numeric", minute: "2-digit" }) });
   renderTop();
 }
 
@@ -300,7 +175,7 @@ function renderStatus() {
   shownRunning = running;
   syncSleep();
   if (!running) {
-    pet.classList.remove("doze");
+    setDoze(false);
     clearTimeout(idleTimer);
     stopBlink();
   }
@@ -325,14 +200,7 @@ function renderAll() {
 }
 
 function applyLang(l: Lang) {
-  lang = l;
-  root.lang = l;
-  document.querySelectorAll<HTMLElement>("[data-i18n]").forEach((el) => {
-    el.textContent = t(el.dataset.i18n as Key);
-  });
-  document.querySelectorAll<HTMLElement>("[data-i18n-label]").forEach((el) => {
-    el.setAttribute("aria-label", t(el.dataset.i18nLabel as Key));
-  });
+  translate(l);
   if (currentSay) setText("say", t(SAY[currentSay]));
   renderAll();
 }
@@ -359,11 +227,11 @@ function toast(msg: string) {
 
 function markActive() {
   if (!running) return;
-  pet.classList.remove("doze");
+  setDoze(false);
   clearTimeout(idleTimer);
   idleTimer = window.setTimeout(() => {
     if (!running) return;
-    pet.classList.add("doze");
+    setDoze(true);
     stopBlink();
     say("idle");
   }, IDLE_MS);
@@ -381,8 +249,6 @@ function noteKeys(n: number) {
   if (kps >= FAST_KPS) say("fast");
 }
 
-// Bumped by every tracking-changed event, so a dashboard read that started earlier cannot overwrite it.
-let trackingSeq = 0;
 function setRunning(next: boolean) {
   trackingSeq++;
   running = next;
@@ -598,6 +464,7 @@ function bindUi() {
 
 async function init() {
   if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
+  mountPet($("stage"));
 
   // All listeners are registered and awaited before the first dashboard read, so no event is missed.
   try {
