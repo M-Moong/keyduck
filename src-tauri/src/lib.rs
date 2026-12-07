@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use chrono::Local;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use stats::{
@@ -37,6 +38,7 @@ pub struct TrayItems {
 #[derive(Serialize)]
 pub struct Dashboard {
     running: bool,
+    tracking_since: Option<String>,
     #[serde(flatten)]
     totals: DashboardTotals,
     hourly: [u64; 24],
@@ -55,6 +57,7 @@ struct CountsPayload {
     clicks: Clicks,
     distance_m: f64,
     wheel_turns: f64,
+    tracking_since: Option<String>,
     hour: [u64; 24],
 }
 
@@ -69,19 +72,26 @@ pub struct Settings {
     milestone_notifications: bool,
 }
 
-fn today_summary(state: &AppState) -> Result<DaySummary, String> {
+/// Today's totals and the time counting first started today (None until a start is recorded).
+fn today_summary(state: &AppState) -> Result<(DaySummary, Option<String>), String> {
     let (date, hour) = db::local_now();
     // Read under the db lock, the same lock flush takes to move pending counts into the db.
     let conn = state.db.lock().unwrap();
     let mut rows = db::day_rows(&conn, &date).map_err(|e| e.to_string())?;
     rows.push((hour, state.pending.peek()));
-    Ok(summarize(&rows))
+    let since = db::tracking_since(&conn, &date).map_err(|e| e.to_string())?;
+    Ok((summarize(&rows), since))
 }
 
 fn start_inner(state: &AppState) -> Result<(), String> {
     let mut tracker = state.tracker.lock().unwrap();
     if tracker.is_none() {
         *tracker = Some(tracker::start(state.db.clone(), state.pending.clone())?);
+        let (date, _) = db::local_now();
+        let res = db::record_start(&state.db.lock().unwrap(), &date, &db::local_iso(Local::now()));
+        if let Err(e) = res {
+            eprintln!("failed to record tracking start: {e}");
+        }
     }
     Ok(())
 }
@@ -155,7 +165,8 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
 fn spawn_ticker(app: AppHandle) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
-        let mut last_keys = today_summary(&state).map(|s| s.total.keys).unwrap_or(0);
+        let mut last_keys = today_summary(&state).map(|(s, _)| s.total.keys).unwrap_or(0);
+        let mut last_date = db::local_now().0;
         let mut last_granted: Option<bool> = None;
         let mut tick: u32 = 0;
         loop {
@@ -176,7 +187,18 @@ fn spawn_ticker(app: AppHandle) {
                 }
             }
 
-            if let Ok(s) = today_summary(&state) {
+            let (date, _) = db::local_now();
+            if date != last_date {
+                // Counting that runs across midnight starts the new day at 00:00.
+                if running {
+                    let res = db::record_start(&state.db.lock().unwrap(), &date, &db::midnight_iso(&date));
+                    if let Err(e) = res {
+                        eprintln!("failed to record day start: {e}");
+                    }
+                }
+                last_date = date;
+            }
+            if let Ok((s, tracking_since)) = today_summary(&state) {
                 let keys = s.total.keys;
                 let milestones: Vec<u64> = crossed_milestones(last_keys, keys).collect();
                 if !milestones.is_empty() {
@@ -205,6 +227,7 @@ fn spawn_ticker(app: AppHandle) {
                             clicks: Clicks { left: s.total.left, right: s.total.right, middle: s.total.middle },
                             distance_m: px_to_meters(s.total.move_px),
                             wheel_turns: s.total.wheel_turns,
+                            tracking_since,
                             hour: s.hourly,
                         },
                     );
@@ -239,9 +262,10 @@ async fn stop_tracking(state: State<'_, AppState>) -> Result<(), String> {
 
 #[tauri::command]
 async fn get_dashboard(state: State<'_, AppState>) -> Result<Dashboard, String> {
-    let summary = today_summary(&state)?;
+    let (summary, tracking_since) = today_summary(&state)?;
     Ok(Dashboard {
         running: state.tracker.lock().unwrap().is_some(),
+        tracking_since,
         totals: (&summary.total).into(),
         hourly: summary.hourly,
     })

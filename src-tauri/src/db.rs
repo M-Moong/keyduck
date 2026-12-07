@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use chrono::{Local, Timelike};
-use rusqlite::{params, Connection, Result};
+use chrono::{DateTime, Local, NaiveDate, Timelike};
+use rusqlite::{params, Connection, OptionalExtension, Result};
 
 use crate::stats::Delta;
 
@@ -20,6 +20,10 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
             move_px REAL NOT NULL,
             PRIMARY KEY (date, hour)
         );
+        CREATE TABLE IF NOT EXISTS day_meta (
+            date TEXT PRIMARY KEY,
+            tracking_since TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL
@@ -35,6 +39,31 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
         conn.execute_batch("ALTER TABLE hourly ADD COLUMN wheel_turns REAL NOT NULL DEFAULT 0;")?;
     }
     Ok(conn)
+}
+
+/// Keeps the first start of the day: later starts on the same date do nothing.
+pub fn record_start(conn: &Connection, date: &str, since: &str) -> Result<()> {
+    conn.execute("INSERT OR IGNORE INTO day_meta (date, tracking_since) VALUES (?1, ?2)", params![date, since])?;
+    Ok(())
+}
+
+pub fn tracking_since(conn: &Connection, date: &str) -> Result<Option<String>> {
+    conn.query_row("SELECT tracking_since FROM day_meta WHERE date = ?1", [date], |r| r.get(0)).optional()
+}
+
+/// ISO 8601 with the local offset, e.g. 2026-12-07T09:21:41+09:00.
+pub fn local_iso(t: DateTime<Local>) -> String {
+    t.format("%Y-%m-%dT%H:%M:%S%:z").to_string()
+}
+
+/// Local 00:00 of `date` ("YYYY-MM-DD"), used when counting runs across midnight.
+pub fn midnight_iso(date: &str) -> String {
+    NaiveDate::parse_from_str(date, "%Y-%m-%d")
+        .ok()
+        .and_then(|d| d.and_hms_opt(0, 0, 0))
+        .and_then(|dt| dt.and_local_timezone(Local).earliest())
+        .map(local_iso)
+        .unwrap_or_else(|| local_iso(Local::now()))
 }
 
 pub fn get_setting(conn: &Connection, key: &str) -> Result<Option<String>> {
@@ -110,6 +139,23 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tracking_since_keeps_first_start_and_is_null_until_started() {
+        let conn = open(":memory:").unwrap();
+        assert_eq!(tracking_since(&conn, "2026-12-07").unwrap(), None);
+        record_start(&conn, "2026-12-07", "2026-12-07T09:00:00+09:00").unwrap();
+        record_start(&conn, "2026-12-07", "2026-12-07T14:00:00+09:00").unwrap();
+        assert_eq!(tracking_since(&conn, "2026-12-07").unwrap().as_deref(), Some("2026-12-07T09:00:00+09:00"));
+        assert_eq!(tracking_since(&conn, "2026-12-08").unwrap(), None);
+    }
+
+    #[test]
+    fn midnight_is_local_zero_hour_of_that_date() {
+        let s = midnight_iso("2026-12-08");
+        let t = DateTime::parse_from_rfc3339(&s).unwrap();
+        assert_eq!(t.format("%Y-%m-%d %H:%M:%S").to_string(), "2026-12-08 00:00:00");
+    }
 
     #[test]
     fn migration_adds_wheel_column_and_keeps_old_rows() {
