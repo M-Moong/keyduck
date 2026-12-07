@@ -32,7 +32,8 @@ interface CountsPayload {
   hour: number[];
 }
 type Permission = "granted" | "denied";
-type View = "onboarding" | "dashboard" | "settings";
+type View = "onboarding" | "notify" | "dashboard" | "settings";
+type NotifStatus = "granted" | "denied" | "not_determined";
 type Say = "start" | "zero" | "fast" | "idle" | "near" | "goal" | "stopped" | "onb" | "settings";
 interface Counts {
   keys: number;
@@ -60,7 +61,8 @@ const SAY: Record<Say, Key> = {
 const $ = (id: string) => document.getElementById(id)!;
 const root = document.documentElement;
 const pet = $("pet");
-const VIEWS: View[] = ["onboarding", "dashboard", "settings"];
+const VIEWS: View[] = ["onboarding", "notify", "dashboard", "settings"];
+const NOTIFY_DONE_KEY = "desktrace.notifyStepDone";
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const MILESTONE = 10_000;
 const FIELD_M = 105; // football pitch length
@@ -80,6 +82,8 @@ let counts: Counts = { keys: 0, left: 0, right: 0, middle: 0, distance_m: 0, whe
 let hourly: number[] = Array(24).fill(0);
 let toastTimer = 0;
 let trackingFailed = false;
+let notif: NotifStatus = "not_determined";
+let pendingMilestone: number | null = null; // milestone that arrived while hidden or unfocused; in memory only
 let idleTimer = 0;
 let blinkTimer = 0;
 let lastSay = 0;
@@ -307,6 +311,10 @@ function renderSettings() {
     b.setAttribute("aria-pressed", String(b.dataset.lang === settings.language));
   });
   ($("milestones") as HTMLInputElement).checked = settings.milestone_notifications;
+  setText("notif-state", t(notif === "granted" ? "notifOn" : notif === "denied" ? "notifOff" : "notifAsk"));
+  const action = $("notif-action");
+  action.hidden = notif === "granted";
+  action.textContent = t(notif === "denied" ? "openNotifSettings" : "notifyAllow");
 }
 
 function renderAll() {
@@ -440,6 +448,51 @@ function onCounts(p: CountsPayload) {
   if (dKeys > 0 || dClicks > 0 || dWheel > 0 || dDist > 0) markActive();
 }
 
+function notifyStepDone(): boolean {
+  try {
+    return localStorage.getItem(NOTIFY_DONE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function markNotifyStepDone() {
+  try {
+    localStorage.setItem(NOTIFY_DONE_KEY, "1");
+  } catch {
+    // no storage: the step may show once more, which is harmless
+  }
+}
+// The step is shown once, only while macOS has not been asked yet.
+const needNotifyStep = () => !notifyStepDone() && notif === "not_determined";
+
+function setNotif(s: NotifStatus) {
+  notif = s;
+  renderSettings();
+  if (view !== "notify") return;
+  if (s === "granted") finishNotifyStep();
+  else if (s === "denied") $("notify-denied").hidden = false;
+}
+
+function finishNotifyStep() {
+  markNotifyStepDone();
+  showView("dashboard");
+  void loadDashboard();
+}
+
+function playMilestone(keys: number) {
+  celebrate();
+  say("goal", true);
+  if (settings.milestone_notifications) toast(t("milestoneToast", { n: fmt(keys) }));
+}
+
+// A milestone seen while hidden or unfocused plays once, on the next focus.
+function flushMilestone() {
+  if (pendingMilestone === null || document.hidden) return;
+  const keys = pendingMilestone;
+  pendingMilestone = null;
+  playMilestone(keys);
+}
+
 function applyPermission(p: Permission) {
   if (p === "denied") {
     if (view !== "onboarding") {
@@ -447,8 +500,8 @@ function applyPermission(p: Permission) {
       say("onb", true);
     }
   } else if (view === "onboarding") {
-    showView("dashboard");
     void loadDashboard();
+    showView(needNotifyStep() ? "notify" : "dashboard");
   }
 }
 
@@ -494,6 +547,34 @@ function bindUi() {
       .then(applyPermission)
       .catch(() => {});
   });
+  $("notify-allow").addEventListener("click", async () => {
+    markNotifyStepDone();
+    try {
+      setNotif(await invoke<NotifStatus>("request_notifications"));
+    } catch (e) {
+      showError(String(e));
+    }
+  });
+  $("notify-later").addEventListener("click", finishNotifyStep);
+  $("notify-continue").addEventListener("click", finishNotifyStep);
+  $("notify-settings").addEventListener("click", () => invoke("open_notification_settings").catch((e) => showError(String(e))));
+  $("notif-action").addEventListener("click", async () => {
+    try {
+      if (notif === "denied") await invoke("open_notification_settings");
+      else setNotif(await invoke<NotifStatus>("request_notifications"));
+    } catch (e) {
+      showError(String(e));
+    }
+  });
+  $("test-notif").addEventListener("click", async () => {
+    setText("test-result", "");
+    try {
+      await invoke("send_test_notification");
+      setText("test-result", t("testSent"));
+    } catch (e) {
+      setText("test-result", String(e));
+    }
+  });
   document.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach((b) => {
     b.addEventListener("click", () => {
       if (b.dataset.lang !== settings.language) {
@@ -510,7 +591,9 @@ function bindUi() {
   document.addEventListener("visibilitychange", () => {
     root.toggleAttribute("data-paused", document.hidden);
     if (document.hidden) stopBlink();
+    flushMilestone();
   });
+  window.addEventListener("focus", flushMilestone);
 }
 
 async function init() {
@@ -521,10 +604,10 @@ async function init() {
     await Promise.all([
       listen<CountsPayload>("counts-updated", (e) => onCounts(e.payload)),
       listen<{ keys: number }>("milestone", (e) => {
-        celebrate();
-        say("goal", true);
-        if (settings.milestone_notifications) toast(t("milestoneToast", { n: fmt(e.payload.keys) }));
+        if (document.hidden || !document.hasFocus()) pendingMilestone = e.payload.keys;
+        else playMilestone(e.payload.keys);
       }),
+      listen<NotifStatus>("notification-changed", (e) => setNotif(e.payload)),
       listen<string>("tracking-error", () => {
         trackingFailed = true;
         showError(t("trackingError"));
@@ -563,12 +646,17 @@ async function init() {
   } catch {
     // assume granted when the status command is unavailable
   }
+  try {
+    notif = await invoke<NotifStatus>("notification_status");
+  } catch {
+    // backend without notifications: keep the default
+  }
   if (perm === "denied") {
     showView("onboarding");
     say("onb", true);
   } else {
-    showView("dashboard");
     await loadDashboard();
+    showView(needNotifyStep() ? "notify" : "dashboard");
   }
 }
 

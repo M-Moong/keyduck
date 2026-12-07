@@ -116,6 +116,21 @@
           <p class="waiting"><span class="pulse" aria-hidden="true"></span><span data-i18n="waiting"></span></p>
         </section>
 
+        <!-- Notifications step: after Input Monitoring, or once for existing users -->
+        <section id="notify" class="view form" hidden>
+          <h1 data-i18n="notifyTitle"></h1>
+          <p class="lead" data-i18n="notifyWhy"></p>
+          <div class="restart">
+            <button id="notify-allow" class="btn primary wide" type="button" data-i18n="notifyAllow"></button>
+            <button id="notify-later" class="btn ghost wide" type="button" data-i18n="notifyLater"></button>
+          </div>
+          <div id="notify-denied" class="restart" hidden>
+            <p class="muted" data-i18n="notifyDenied"></p>
+            <button id="notify-settings" class="btn ghost wide" type="button" data-i18n="openNotifSettings"></button>
+            <button id="notify-continue" class="btn primary wide" type="button" data-i18n="notifyContinue"></button>
+          </div>
+        </section>
+
         <!-- Settings -->
         <section id="settings" class="view form" hidden>
           <h1 data-i18n="settings"></h1>
@@ -135,6 +150,20 @@
               <input id="milestones" type="checkbox" />
               <span></span>
             </label>
+          </div>
+          <div class="row-set">
+            <div>
+              <div data-i18n="notifStatusLabel"></div>
+              <small id="notif-state" class="muted"></small>
+            </div>
+            <button id="notif-action" class="chip" type="button"></button>
+          </div>
+          <div class="row-set">
+            <div>
+              <div data-i18n="testNotif"></div>
+              <small id="test-result" class="muted"></small>
+            </div>
+            <button id="test-notif" class="chip" type="button" data-i18n="sendTest"></button>
           </div>
         </section>
 

@@ -47,6 +47,20 @@ const en = {
   sayStopped: "Taking a break. Hit Resume when you're ready.",
   sayOnb: "Turn on the permission and I'll start counting.",
   saySettings: "You can change things here.",
+  notifyTitle: "One more thing: notifications",
+  notifyWhy: "I'll let you know as soon as you pass 10,000 keys.",
+  notifyAllow: "Allow notifications",
+  notifyLater: "Later",
+  notifyDenied: "Notifications are off in macOS. Turn them on in System Settings.",
+  openNotifSettings: "Open notification settings",
+  notifyContinue: "Continue",
+  notifStatusLabel: "Notifications",
+  notifOn: "On",
+  notifOff: "Off in macOS settings",
+  notifAsk: "Not asked yet",
+  testNotif: "Test notification",
+  sendTest: "Send test notification",
+  testSent: "Sent. Check that it appeared.",
 };
 
 export type Key = keyof typeof en;
@@ -98,6 +112,20 @@ const ko: Record<Key, string> = {
   sayStopped: "쉬는 중이에요. 준비되면 재개를 눌러 주세요.",
   sayOnb: "권한만 켜 주시면 바로 세기 시작할게요.",
   saySettings: "설정은 여기서 바꿀 수 있어요.",
+  notifyTitle: "알림도 켜 둘까요?",
+  notifyWhy: "1만 타를 넘기면 바로 알려드릴게요.",
+  notifyAllow: "알림 허용",
+  notifyLater: "나중에",
+  notifyDenied: "macOS에서 알림이 꺼져 있어요. 시스템 설정에서 켜 주세요.",
+  openNotifSettings: "알림 설정 열기",
+  notifyContinue: "계속",
+  notifStatusLabel: "알림",
+  notifOn: "켜짐",
+  notifOff: "macOS에서 꺼짐",
+  notifAsk: "아직 묻지 않았어요",
+  testNotif: "테스트 알림",
+  sendTest: "테스트 알림 보내기",
+  testSent: "보냈어요. 알림이 떴는지 확인해 주세요.",
 };
 
 export const DICT: Record<Lang, Record<Key, string>> = { en, ko };

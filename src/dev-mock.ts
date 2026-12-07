@@ -40,6 +40,8 @@ export function installMock(params: URLSearchParams) {
     ),
   };
   let permission = scenario === "denied" ? "denied" : "granted";
+  // notif=granted|denied|not_determined at start; notif_result = answer to the prompt; testfail = test notification rejects.
+  let notif = params.get("notif") ?? "not_determined";
   const settings = { language: params.get("lang") === "ko" ? "ko" : "en", milestone_notifications: true };
 
   const emit = (event: string, payload: unknown) =>
@@ -68,6 +70,15 @@ export function installMock(params: URLSearchParams) {
     start_tracking: () => setRunning(true),
     stop_tracking: () => setRunning(false),
     open_permission_settings: () => undefined,
+    notification_status: () => notif,
+    request_notifications: () => {
+      notif = params.get("notif_result") ?? "granted";
+      emit("notification-changed", notif);
+      return notif;
+    },
+    open_notification_settings: () => undefined,
+    send_test_notification: () =>
+      params.has("testfail") ? Promise.reject("mock: notification not allowed") : undefined,
     restart_app: () => undefined,
   };
 
