@@ -8,6 +8,7 @@ import type { Show } from "./show";
 import { Still } from "./still";
 
 const KEY_SPAN = 0.1; // the backend reports keys every 100 ms
+const FADE_MS = 250; // matches .stage in styles.css
 const MAX_KEYS = 8; // per report; more only happens after a stall
 const RETRY_MS = [500, 5_000, 60_000]; // after a lost WebGL context
 
@@ -23,6 +24,7 @@ export class Stage {
   private show: Show | null = null;
   private canvas: HTMLCanvasElement | null = null;
   private chars = new Map<CharId, Character>();
+  private on: CharId | null = null; // who is on the stage or on the way there
   private losses = 0;
   private raf = 0;
   private timer = 0;
@@ -114,10 +116,7 @@ export class Stage {
     }
   }
 
-  // Puts the wanted character on the stage. The one on it stays until the new one can be drawn without a pause.
-  private async dress(show = this.show) {
-    if (!show) return;
-    const id = this.look.character;
+  private async built(show: Show, id: CharId) {
     let ch = this.chars.get(id);
     if (!ch) {
       const shapes = await this.meshes(id);
@@ -126,12 +125,46 @@ export class Stage {
       this.chars.set(id, ch);
       await show.st.r.compileAsync(ch.root, show.st.cam, show.st.scene);
     }
-    if (this.look.character !== id || !this.canvas || show.st.r.domElement !== this.canvas) return;
+    return ch;
+  }
+
+  private wearFace(ch: Character) {
     const { face } = this.look;
     ch.setPicture(face?.image ?? null);
     if (face) ch.setFit(...cover(face.image, face.zoom, FACE.w / FACE.h), face.zoom, face.x, face.y);
-    if (show.ch !== ch) show.character(ch);
+  }
+
+  // Puts the wanted look on the stage. Of several choices in a row only the last one gets there.
+  private async dress(show = this.show) {
+    if (!show) return;
+    const { look } = this;
+    const id = look.character;
+    const gone = () => this.look !== look || show.st.r.domElement !== this.canvas;
+    const soft = !calm.matches;
+    if (this.show === show && this.on !== id) {
+      this.on = id;
+      if (soft) show.leave();
+      this.wake();
+    }
+    let ch: Character;
+    try {
+      ch = await this.built(show, id);
+    } catch (e) {
+      if (gone() || this.show !== show) throw e;
+      console.warn("character unavailable", e);
+      this.on = show.ch.id;
+      show.arrive(show.ch);
+      return;
+    }
+    if (gone()) {
+      // Chosen anew before the stage was ever shown: start over with that one.
+      if (this.show !== show && show.st.r.domElement === this.canvas) await this.dress(show);
+      return;
+    }
     if (this.show !== show) {
+      this.wearFace(ch);
+      show.character(ch);
+      this.on = id;
       await show.st.r.compileAsync(show.st.scene, show.st.cam);
       if (show.st.r.domElement !== this.canvas) return;
       show.setRunning(this.running); // may have changed while loading
@@ -140,8 +173,30 @@ export class Stage {
       show.step(1 / 60);
       show.draw();
       this.host.classList.add("live");
-    }
+      if (this.look !== look) void this.dress(); // so may the choice
+    } else if (show.ch !== ch || show.away) {
+      if (soft) {
+        this.wearFace(ch);
+        show.arrive(ch);
+      } else await this.fade(gone, () => show.character(ch));
+    } else if (ch.picture === (look.face?.image ?? null)) {
+      this.wearFace(ch);
+      this.host.classList.add("live");
+    } else if (soft) show.twirl(() => this.wearFace(ch));
+    else await this.fade(gone, () => {});
     this.wake();
+  }
+
+  // Reduced motion: fades to the still picture, which already shows the new look, and back to the stage.
+  private async fade(gone: () => boolean, swap: () => void) {
+    this.host.classList.remove("live");
+    await new Promise((done) => setTimeout(done, FADE_MS));
+    if (gone() || !this.show) return;
+    swap();
+    this.wearFace(this.show.ch);
+    this.show.step(1 / 60);
+    this.show.draw();
+    this.host.classList.add("live");
   }
 
   private lost(show: Show) {
@@ -158,6 +213,7 @@ export class Stage {
     this.canvas?.remove();
     this.show = this.canvas = null;
     this.chars.clear();
+    this.on = null;
   }
 
   // A tap pokes the character, a drag turns the stage for as long as it is held.

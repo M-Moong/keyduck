@@ -15,6 +15,8 @@ import {
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   Group,
+  Mesh,
+  TorusGeometry,
   type Scene,
   DynamicDrawUsage,
 } from "three";
@@ -70,14 +72,12 @@ class Pool {
     parent.add(this.m);
   }
 
-  add(o: Partial<Particle>, colour?: string) {
+  add(o: Partial<Particle>, colour = "#fff") {
     const slot = this.i;
     this.i = (this.i + 1) % this.a.length;
     Object.assign(this.a[slot], still(), o);
-    if (colour) {
-      this.m.setColorAt(slot, new Color(colour));
-      this.m.instanceColor!.needsUpdate = true;
-    }
+    this.m.setColorAt(slot, new Color(colour));
+    this.m.instanceColor!.needsUpdate = true;
   }
 
   step(dt: number) {
@@ -126,6 +126,8 @@ export class Fx {
   private star: Pool;
   private conf: Pool;
   private zz: Pool;
+  private soul = new Group();
+  private haunted = false;
   /** Reduced motion: no particles except the sleeping Zs. */
   calm = false;
 
@@ -138,7 +140,7 @@ export class Fx {
       g,
       new SphereGeometry(1, 16, 12),
       soft("#ffffff", { emissive: "#ffffff", emissiveIntensity: 0.25, transparent: true, opacity: 0.6, depthWrite: false }),
-      48,
+      80,
     );
     this.drop = new Pool(
       g,
@@ -160,6 +162,50 @@ export class Fx {
     );
     this.conf = new Pool(g, geometry(shapes.confetti), new MeshStandardMaterial({ color: "#fff", roughness: 0.45 }), 110);
     this.zz = new Pool(g, geometry(shapes.z), soft("#2c8a5f"), 8);
+    const ink = new MeshStandardMaterial({ color: "#3b4a5c", roughness: 0.5 });
+    const add = (geo: BufferGeometry, m: Material, x = 0, y = 0, z = 0, sx = 1, sy = 1) => {
+      const o = new Mesh(geo, m);
+      o.position.set(x, y, z);
+      o.scale.set(sx, sy, 1);
+      this.soul.add(o);
+      return o;
+    };
+    add(
+      geometry(shapes.ghost),
+      soft("#f4fbff", { roughness: 0.3, emissive: "#cfeaff", emissiveIntensity: 0.45, transparent: true, opacity: 0.9 }),
+    );
+    for (const s of [-1, 1]) add(new SphereGeometry(0.036, 14, 10), ink, s * 0.1, 0.15, 0.215, 1, 1.4);
+    add(new SphereGeometry(0.035, 14, 10), ink, 0, 0.045, 0.235, 1, 1.2);
+    const halo = soft("#ffd24a", { emissive: "#ffb300", emissiveIntensity: 0.5 });
+    add(new TorusGeometry(0.17, 0.026, 10, 32), halo, 0, 0.52, 0).rotation.x = 1.25;
+    this.soul.visible = false;
+    g.add(this.soul);
+  }
+
+  /** The soul, for this frame only. `size` 0 to 1; `lean` turns its tail back towards the body. */
+  ghost(p: Vector3, size: number, lean: number, stretch = 1) {
+    this.haunted = size > 0.02;
+    this.soul.position.copy(p);
+    this.soul.rotation.z = lean;
+    this.soul.scale.set(size / Math.sqrt(stretch), size * stretch, size);
+  }
+
+  /** Rising puffs: white steam, or smoke in a darker colour. */
+  steam(p: Vector3, k = 1, side = 0, colour?: string) {
+    if (this.calm) return;
+    this.puff.add(
+      {
+        p: V(p.x + rnd(0.1), p.y, p.z + rnd(0.1)),
+        v: V(side * (2 + Math.random() * 0.8) * k + rnd(0.15), side ? 0.5 + rnd(0.2) : 1.3 + Math.random() * 0.5, rnd(0.15)),
+        drag: side ? 2.6 : 0.9,
+        g: side ? -1.6 : 0,
+        life: 0.75 + Math.random() * 0.25,
+        s: (0.09 + Math.random() * 0.05) * k,
+        grow: 1.4,
+        sway: 0.3,
+      },
+      colour,
+    );
   }
 
   dust(x: number, y: number, z: number, n = 5, k = 1) {
@@ -208,6 +254,20 @@ export class Fx {
     });
   }
 
+  /** Water thrown up at one side. */
+  spray(x: number, y: number, z: number, side: number) {
+    if (this.calm) return;
+    for (let i = 0; i < 4; i++)
+      this.drop.add({
+        p: V(x, y, z + rnd(0.3)),
+        v: V(side * (0.6 + Math.random() * 1.3), 1.8 + Math.random() * 1.6, rnd(0.5)),
+        g: 8,
+        life: 0.55,
+        s: 0.45 + Math.random() * 0.5,
+        rz: -side * 0.7,
+      });
+  }
+
   breath(p: Vector3) {
     if (this.calm) return;
     for (const s of [-1, 1])
@@ -251,6 +311,8 @@ export class Fx {
 
   /** Advances everything and tells whether something is still in the air. */
   step(dt: number) {
+    this.soul.visible = this.haunted;
+    this.haunted = false;
     this.zz.step(dt);
     return [this.puff, this.drop, this.star, this.conf].reduce((n, pool) => n + pool.step(dt), 0) > 0;
   }

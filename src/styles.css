@@ -101,7 +101,8 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 .stage > .still { width: min(88%, 340px); transition: opacity 0.25s; }
 .stage.live > .still { opacity: 0; }
 .still { position: relative; aspect-ratio: 1; transform-origin: 50% 90%; isolation: isolate; }
-.still > img { display: block; width: 100%; height: 100%; }
+.still > div { position: absolute; inset: 0; isolation: isolate; }
+.still img { display: block; width: 100%; height: 100%; }
 /* Where the keycap's front is in the rendered pictures; multiplied, so their light falls on the photo. */
 .still-face { position: absolute; left: 28.6%; top: 36.2%; width: 42.7%; height: 40%; border-radius: 24%; overflow: hidden; mix-blend-mode: multiply; }
 .still-face canvas { position: absolute; }
@@ -240,6 +241,10 @@ number-flow { --number-flow-mask-height: 0.15em; margin-block: calc(-2 * round(n
 .tile { display: grid; justify-items: center; gap: 2px; padding: 6px 6px 8px; border: 2px solid transparent; border-radius: 14px; background: var(--track); color: var(--sub); font-size: 13px; font-weight: 700; }
 .tile img { width: 76px; height: 76px; }
 .tile[aria-checked="true"] { border-color: var(--c-keys); background: var(--sheet); color: var(--ink); }
+.tile img { transition: transform 0.12s ease-out; }
+.tile:active img { transform: scale(1.06, 0.86); }
+.tile[aria-checked="true"] img { animation: tile-pop 0.42s ease-out; }
+@keyframes tile-pop { 0% { transform: scale(1.08, 0.82); } 40% { transform: translateY(-7%) scale(0.95, 1.1); } 70% { transform: scale(1.04, 0.95); } 100% { transform: none; } }
 .tile:focus-visible { outline: 2px solid var(--c-keys); outline-offset: 2px; }
 .pic-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pic-buttons { flex: none; display: flex; gap: 6px; }
@@ -278,4 +283,6 @@ number-flow { --number-flow-mask-height: 0.15em; margin-block: calc(-2 * round(n
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* A change of character is a plain fade then. */
+  .stage canvas:not(.still canvas), .stage > .still { transition: opacity 0.25s !important; }
 }

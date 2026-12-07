@@ -1,24 +1,26 @@
 // Director: turns key presses into motions, blends between them and decides how often to draw.
-import { Vector3 } from "three";
-import type { CharId } from "./chars";
+import { CanvasTexture, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, SRGBColorSpace, Vector3 } from "three";
+import { Change } from "./change";
+import { CHARS, type CharId } from "./chars";
 import { Fx } from "./fx";
 import { Keyboard } from "./keyboard";
-import { FAVOURITES, FIDGETS, MOTIONS, type Cue, type Fidget, type Group, type MotionId } from "./motions";
+import { FAVOURITES, FIDGETS, MOTIONS, wear, type Cue, type Fidget, type Group, type MotionId } from "./motions";
+import { Bag, Mood } from "./mood";
 import { KB } from "./props";
+import type { BufferGeometry } from "three";
 import { REST, type Character, type Pose } from "./rig";
-import { makeStage } from "./scene";
+import { geometry, makeStage } from "./scene";
 import type { Shape } from "./sdf";
 
-type Tier = "slow" | "normal" | "fast";
 type PoseKey = keyof Pose;
 const KEYS = Object.keys(REST) as PoseKey[];
 const ANGLES = new Set<PoseKey>(["yaw", "fx", "fy", "fz", "fLw", "fRw", "kw"]);
-const SNAP = new Set<PoseKey>(["happy", "squint"]);
+const SNAP = new Set<PoseKey>(["happy", "squint", "ko"]);
 const TAU = Math.PI * 2;
-const RUSH = 10; // seconds of fast typing that end in panting
-const REST_AFTER = 1.5;
 const SLEEP_AFTER = 22;
+const TWIRL = 0.5; // seconds for one turn when the face changes
 const WORKING: Group[] = ["slow", "normal", "fast"];
+const GIVEN_UP: Group[] = ["pant", "collapse"];
 const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
 
 /** The part of the canvas, in CSS pixels, that the character is framed in. The rest is room for confetti. */
@@ -26,6 +28,29 @@ export interface Frame {
   width: number;
   height: number;
   box: { x: number; y: number; width: number; height: number };
+}
+
+// The light top of the spinning keycap, with the character's word on it.
+function capTops() {
+  const tops = {} as Record<CharId, MeshBasicMaterial>;
+  for (const id of Object.keys(CHARS) as CharId[]) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const x = c.getContext("2d")!;
+    x.fillStyle = "rgba(255,255,255,.62)";
+    x.beginPath();
+    x.roundRect(0, 0, 128, 128, 44);
+    x.fill();
+    x.fillStyle = CHARS[id].colors.ink;
+    x.font = '800 84px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillText(CHARS[id].legend, 64, 69);
+    const map = new CanvasTexture(c);
+    map.colorSpace = SRGBColorSpace;
+    tops[id] = new MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+  }
+  return tops;
 }
 
 export class Show {
@@ -39,15 +64,21 @@ export class Show {
   private off = { ...REST };
   private rebase = false;
   private hop = 9;
-  private stamps: number[] = [];
+  private mood = new Mood();
   private due: number[] = [];
   private lastKey = -99;
   private lastStir = 0;
-  private tier: Tier | null = null;
   private dwell = 0;
-  private rush = 0;
-  private calmDown = 0;
-  private bags: Partial<Record<Group, MotionId[]>> = {};
+  private bags: Partial<Record<Group, Bag<MotionId>>> = {};
+  private change = new Change<Character>();
+  private cap: Mesh<BufferGeometry, MeshPhysicalMaterial>;
+  private tops = capTops();
+  private top = new Mesh(new PlaneGeometry(0.22, 0.22), this.tops.duck);
+  private turn = 0; // of the character or its keycap on the spot
+  private spin = 0; // how fast, in radians per second
+  private land = 0; // the turn at which a new character stops
+  private hopCap = 9;
+  private face: { swap: (() => void) | null; t: number; half: boolean } | null = null;
   private fid: (Fidget & { t: number }) | null = null;
   private fidNext = 3;
   private lookTo = { x: 0, y: 0 };
@@ -70,11 +101,19 @@ export class Show {
     this.fx = new Fx(this.st.scene, props);
     this.fx.calm = calm;
     this.st.scene.add(this.kb.group, this.kb.loose);
+    this.cap = new Mesh(geometry(props.key), new MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 0.4, clearcoatRoughness: 0.3 }));
+    this.cap.castShadow = true;
+    this.cap.visible = false;
+    this.top.rotation.x = -Math.PI / 2;
+    this.top.position.y = 0.186;
+    this.cap.add(this.top);
+    this.st.scene.add(this.cap);
     const c: Cue = {
       ch: null as unknown as Character, // set by the first character()
       kb: this.kb,
       fx: this.fx,
       calm,
+      clock: 0,
       look: { x: 0, y: 0 },
       t: 0,
       dt: 0,
@@ -103,8 +142,28 @@ export class Show {
     this.lastStir = this.now;
     if (this.id === "sleep") this.play("idle");
     ch.kick("s", 4);
-    ch.kick("tw", 5);
-    this.fx.dust(0, 0, 0.2, 8, 1.1);
+  }
+
+  /** Another character was chosen: the one on the stage turns into a spinning keycap until `arrive`. */
+  leave() {
+    this.change.leave();
+    if (this.id !== "rest" && this.id !== "idle") this.play("idle");
+  }
+
+  /** Nobody is on the stage but the keycap, or soon will be. */
+  get away() {
+    return this.change.phase === "out" || this.change.phase === "cap";
+  }
+
+  arrive(ch: Character) {
+    this.change.arrive(ch);
+  }
+
+  /** Turns the character once; `swap` changes its face while its back is to the viewer. */
+  twirl(swap: () => void) {
+    if (this.away) swap();
+    else if (this.face) this.face.swap = swap;
+    else this.face = { swap, t: 0, half: false };
   }
 
   setCalm(calm: boolean) {
@@ -113,8 +172,7 @@ export class Show {
 
   setRunning(on: boolean) {
     this.due = [];
-    this.tier = null;
-    this.rush = 0;
+    this.mood.reset();
     if (on === (this.id === "rest")) this.play(on ? "idle" : "rest");
   }
 
@@ -124,27 +182,16 @@ export class Show {
     old.exit?.(this.c);
     this.id = id;
     this.fid = null;
-    Object.assign(this.c, { t: 0, hits: 0, ht: 9, tL: 9, tR: 9, side: -1, m: {}, hitNow: false, rate: this.rate() });
+    Object.assign(this.c, { t: 0, hits: 0, ht: 9, tL: 9, tR: 9, side: -1, m: {}, hitNow: false, rate: this.mood.rate(this.now) });
     this.rebase = true;
     if (!!old.on !== !!m.on || m.group === "party") this.hop = 0;
     this.dwell = 0;
     this.lastStir = this.now;
   }
 
-  // Every motion of a group is shown once before any comes back.
   private pick(g: Group): MotionId {
-    const bag = this.bags[g];
-    if (bag?.length) return bag.pop()!;
-    const all = (Object.keys(MOTIONS) as MotionId[]).filter((k) => MOTIONS[k].group === g).sort(() => Math.random() - 0.5);
-    if (all.length > 1 && all[all.length - 1] === this.id) all.unshift(all.pop()!);
-    this.bags[g] = all;
-    return all.pop()!;
-  }
-
-  private rate() {
-    const s = this.stamps;
-    while (s.length && this.now - s[0] > 1.1) s.shift();
-    return s.length < 2 ? 0 : (s.length - 1) / Math.max(s[s.length - 1] - s[0], 0.03);
+    const all = () => (Object.keys(MOTIONS) as MotionId[]).filter((k) => MOTIONS[k].group === g);
+    return (this.bags[g] ??= new Bag(all())).next();
   }
 
   /** `n` keys typed during the last `span` seconds: the first shows at once, the others spread over the next span. */
@@ -158,26 +205,19 @@ export class Show {
 
   private press() {
     const c = this.c;
-    this.stamps.push(this.now);
     this.lastKey = this.lastStir = this.now;
-    const r = this.rate();
-    const was = this.tier;
     const group = MOTIONS[this.id].group;
-    let tier: Tier = was ?? "slow";
-    if (group === "pant") tier = "fast"; // straight back to the same work
-    else if (this.stamps.length >= 4 || !was) {
-      if (r > (was === "fast" ? 6 : 7)) tier = "fast";
-      else tier = r > (was === "normal" || was === "fast" ? 2.6 : 3.2) ? "normal" : "slow";
-    }
-    if (group !== "party" && (!WORKING.includes(group) || tier !== group || this.dwell > 7))
+    const tier = this.mood.press(this.now);
+    this.hopCap = 0;
+    // The keycap just hops; the work goes on with the next key after the change.
+    if (!this.away && group !== "party" && (!WORKING.includes(group) || tier !== group || this.dwell > 7))
       this.play(this.calm ? (tier === "slow" ? "hold" : "drum") : this.pick(tier));
-    this.tier = tier;
     c.side = -c.side;
     c.hits++;
     c.ht = 0;
     c[c.side < 0 ? "tL" : "tR"] = 0;
     c.hitNow = true;
-    c.rate = r;
+    c.rate = this.mood.rate(this.now);
     // Whatever is playing, the key goes down and the body jolts in this very frame.
     const m = MOTIONS[this.id];
     this.kb.press(m.key?.(c));
@@ -226,26 +266,15 @@ export class Show {
 
   // What happens when nobody types.
   private think(dt: number) {
-    const quiet = this.now - this.lastKey;
     const m = MOTIONS[this.id];
-    if (this.tier === "fast" && quiet < 0.5) {
-      this.rush += dt;
-      this.calmDown = 0;
-    } else {
-      this.calmDown += dt;
-      if (this.calmDown > 4) this.rush = 0;
-    }
+    const next = this.mood.step(dt, this.now);
     this.dwell += dt;
-    if (m.dur && this.c.t > m.dur) this.play("idle");
-    else if (WORKING.includes(m.group)) {
-      if (this.rush >= RUSH && quiet > 0.55) {
-        this.rush = 0;
-        this.tier = null;
-        this.play(this.pick("pant"));
-      } else if (quiet > REST_AFTER) {
-        this.tier = null;
-        this.play("idle");
-      }
+    if (m.dur && this.c.t > m.dur) {
+      if (GIVEN_UP.includes(m.group)) this.mood.reset();
+      this.play("idle");
+    } else if (WORKING.includes(m.group) && next) {
+      if (next === "idle") this.mood.tier = null;
+      this.play(next === "idle" ? "idle" : this.calm ? "pant" : this.pick(next));
     } else if (this.id === "idle" && this.now - this.lastStir > SLEEP_AFTER) this.play("sleep");
     if (this.now > this.lookNext) {
       this.lookTo = Math.random() < 0.4 ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.4) * 1.1 };
@@ -268,6 +297,7 @@ export class Show {
       this.press();
     }
     c.dt = dt;
+    c.clock = this.now;
     c.t += dt;
     c.ht += dt;
     c.tL += dt;
@@ -284,10 +314,14 @@ export class Show {
         this.fidNext = c.t + 2 + Math.random() * 3.5;
       }
     }
+    const group = MOTIONS[this.id].group;
+    if (WORKING.includes(group) || group === "idle") wear(p, c, this.mood.tired);
     c.hitNow = false;
     this.blend(p, dt);
     this.pose = p;
+    this.swapStep(dt);
     this.ch.apply(p, dt);
+    this.place(p);
     this.kb.apply(p, dt);
     this.alive = this.fx.step(dt);
     this.shadows(p);
@@ -296,14 +330,84 @@ export class Show {
     this.orbit += (this.orbitTo - this.orbit) * ease(dt, 9);
   }
 
+  // Moves the change of character or of face on.
+  private swapStep(dt: number) {
+    const { change } = this;
+    const was = change.phase;
+    this.hopCap += dt;
+    const next = change.step(dt);
+    if (next) {
+      const at = this.cap.position;
+      this.character(next);
+      this.fx.dust(at.x, 0.1, at.z, 12, 1.2);
+      this.fx.hit(at.x + 0.3, 0.8, at.z + 0.4, 4);
+      this.land = Math.ceil((this.turn + 2.5) / TAU) * TAU;
+      this.spin = this.turn;
+      const quiet = this.now - this.lastKey;
+      if (this.id === "idle" && quiet > 0.6) this.play("greet");
+    }
+    if (change.phase === "in") this.turn = this.spin + (this.land - this.spin) * (1 - (1 - change.u) ** 3);
+    else if (change.phase !== "done") {
+      if (was !== change.phase && change.phase === "cap") this.fx.dust(this.pose.x, 0.1, this.pose.z, 10, 1);
+      if (was === "done" || was === "in") this.spin = 8;
+      this.spin += (24 - this.spin) * ease(dt, 9);
+      this.turn += this.spin * dt;
+    } else this.turn = 0;
+
+    const f = this.face;
+    if (f && change.phase === "done") {
+      f.t += dt / TWIRL;
+      if (f.t >= 0.5 && !f.half) {
+        f.half = true;
+        f.swap?.();
+        f.swap = null;
+      }
+      if (f.t >= 1) {
+        // A face chosen after the half turn needs another turn.
+        this.face = f.swap ? { swap: f.swap, t: 0, half: false } : null;
+        this.ch.kick("s", -2);
+      }
+    }
+  }
+
+  // Shrinks and turns the finished character on the spot, and shows the keycap in its place.
+  private place(p: Pose) {
+    const { size, phase } = this.change;
+    const root = this.ch.root;
+    const u = this.face ? Math.min(this.face.t, 1) : 0;
+    const a = this.turn + TAU * u * u * (3 - 2 * u);
+    const flat = phase === "done" ? 1 - Math.sin(Math.PI * u) * 0.08 : phase === "in" ? 2 - size : 0.35 + 0.65 * size;
+    const w = Math.max(size, 1e-3) * (phase === "out" ? 1 + (1 - size) * 0.35 : 1);
+    root.scale.set(w, Math.max(size * flat, 1e-3), w);
+    root.rotation.y = a;
+    const C = Math.cos(a);
+    const S = Math.sin(a);
+    root.position.set(p.x - w * (C * p.x + S * p.z), 0, p.z - w * (C * p.z - S * p.x));
+    root.visible = phase !== "cap";
+    const { cap } = this;
+    const k = phase === "cap" ? 1 : phase === "done" ? 0 : Math.min(1, Math.max(0, 1 - size) * 1.4);
+    cap.visible = k > 0.01;
+    if (!cap.visible) return;
+    if (phase === "out") {
+      cap.material.color.set(CHARS[this.ch.id].colors.base);
+      this.top.material = this.tops[this.ch.id];
+    }
+    const hop = Math.sin(Math.PI * Math.min(this.hopCap / 0.16, 1)) * 0.28;
+    // Leans towards the viewer and wobbles like a spinning top, so that it reads as a keycap.
+    cap.position.set(p.x, 0.3 * k + hop, p.z);
+    cap.rotation.set(0.85 + Math.sin(a * 0.5) * 0.1, a, 0);
+    cap.scale.set(3.5 * k, (4.2 + Math.sin(this.now * 26) * 0.4) * k, 3.5 * k);
+  }
+
   private shadows(p: Pose) {
     const { blobs, shape } = this.st;
     const body = this.ch.bodyPoint(0, 0.5, 0);
-    blobs[0].set(body.x, body.z, Math.max(body.y - 0.72, 0) + 0.12, 1.05);
+    const size = Math.max(this.change.size, 0.5);
+    blobs[0].set(body.x, body.z, Math.max(body.y - 0.72, 0) + 0.12, 1.05 * size);
     shape[0].set(1 + (Math.min(Math.abs(p.pitch), 1.4) / 1.4) * 0.2, 1, 0, 0);
     [this.ch.limbs.legL, this.ch.limbs.legR].forEach((l, i) => {
       const foot = new Vector3(l.t.x, l.t.y, l.t.z + 0.08).applyMatrix4(this.ch.bones[l.i + 1]);
-      blobs[i + 1].set(foot.x, foot.z, foot.y, 0.36);
+      blobs[i + 1].set(foot.x, foot.z, this.change.size < 0.9 ? 9 : foot.y, 0.36);
     });
     blobs[3].set(p.kx, p.kz, Math.max(p.ky, 0), 1);
     shape[3].set(KB.w * 0.6, KB.d * 0.64, p.kw, 0);
@@ -345,7 +449,7 @@ export class Show {
   /** Frames per second worth drawing now. */
   want() {
     const resting = this.id === "idle" || this.id === "sleep" || this.id === "rest";
-    const busy = this.alive || this.fid || !resting || this.now - this.lastKey < 2.5 || this.c.t < 1.5;
+    const busy = this.alive || this.face || this.change.phase !== "done" || this.fid || !resting || this.now - this.lastKey < 2.5 || this.c.t < 1.5;
     if (busy || this.kb.busy() || Math.abs(this.orbit - this.orbitTo) > 0.002) return 60;
     return this.calm ? 4 : this.id === "idle" ? 30 : 20;
   }

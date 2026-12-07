@@ -17,25 +17,19 @@ const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 export class Still {
   readonly el = document.createElement("div");
-  private img = new Image();
-  private face = document.createElement("div");
+  private shown: { src: string; image: HTMLCanvasElement | null; layer: HTMLElement } | null = null;
 
   constructor(host: HTMLElement) {
     this.el.className = "still";
     this.el.setAttribute("aria-hidden", "true");
-    this.img.alt = "";
-    this.img.draggable = false;
-    this.face.className = "still-face";
-    this.el.append(this.img, this.face);
     host.prepend(this.el);
   }
 
   set({ character, face }: Look) {
     const src = (face ? PLAIN : STILLS)[character];
-    if (this.img.getAttribute("src") !== src) this.img.src = src;
-    this.face.hidden = !face;
+    const image = face?.image ?? null;
+    if (this.shown?.src !== src || this.shown.image !== image) this.replace(src, image);
     if (!face) return;
-    if (this.face.firstChild !== face.image) this.face.replaceChildren(face.image);
     const [w, h] = cover(face.image, face.zoom, FACE_ASPECT);
     Object.assign(face.image.style, {
       width: `${w * 100}%`,
@@ -43,6 +37,35 @@ export class Still {
       left: `${(0.5 + (face.x * w) / face.zoom - w / 2) * 100}%`,
       top: `${(0.5 - (face.y * h) / face.zoom - h / 2) * 100}%`,
     });
+  }
+
+  // The new picture fades in over the old one.
+  private replace(src: string, image: HTMLCanvasElement | null) {
+    const old = this.shown;
+    const layer = document.createElement("div");
+    const img = new Image();
+    img.alt = "";
+    img.draggable = false;
+    img.src = src;
+    layer.append(img);
+    if (image) {
+      if (old?.image === image) {
+        // One canvas cannot be in both pictures: the old one keeps a copy.
+        const copy = image.cloneNode() as HTMLCanvasElement;
+        copy.getContext("2d")!.drawImage(image, 0, 0);
+        image.replaceWith(copy);
+      }
+      const face = document.createElement("div");
+      face.className = "still-face";
+      face.append(image);
+      layer.append(face);
+    }
+    this.el.append(layer);
+    this.shown = { src, image, layer };
+    if (!old) return;
+    const gone = () => old.layer.remove();
+    old.layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220 }).finished.then(gone, gone);
+    layer.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 160 });
   }
 
   /** A light squash for key presses; a new one replaces one still running. */

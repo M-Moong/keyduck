@@ -75,6 +75,8 @@ export const REST = {
   open: 1,
   happy: 0,
   squint: 0,
+  ko: 0, // crossed-out eyes
+  hot: 0, // red with effort
   lid: 0,
   lx: 0,
   ly: 0,
@@ -143,7 +145,7 @@ function inject(shader: Program, u: Record<string, IUniform>, colours: boolean, 
   shader.vertexShader = shader.vertexShader
     .replace(
       "#include <common>",
-      `#include <common>\n${GLSL}\n${colours ? "attribute vec4 aMask; attribute float aTop; varying vec4 vMask; varying float vTop;" : ""}\n${bump ? "attribute float aBump; uniform float uFlat;" : ""}`,
+      `#include <common>\n${GLSL}\n${colours ? "attribute vec4 aMask; attribute float aTop; varying vec4 vMask; varying float vTop; varying float vUp;" : ""}\n${bump ? "attribute float aBump; uniform float uFlat;" : ""}`,
     )
     .replace(
       "#include <begin_vertex>",
@@ -153,7 +155,7 @@ function inject(shader: Program, u: Record<string, IUniform>, colours: boolean, 
       mat4 m1 = uB[bi], m2 = uB[bi + 1];
       vec4 pL = mix(m1 * vec4(position, 1.0), m2 * vec4(position, 1.0), aLimb.z);
       vec3 transformed = mix((uB[0] * vec4(jelly(pos), 1.0)).xyz, pL.xyz, aLimb.y);
-      ${colours ? "vMask = aMask; vTop = aTop;" : ""}`,
+      ${colours ? "vMask = aMask; vTop = aTop; vUp = position.y;" : ""}`,
     );
   if (shader.vertexShader.includes("#include <beginnormal_vertex>"))
     shader.vertexShader = shader.vertexShader.replace(
@@ -219,6 +221,8 @@ const stretch = (a: Vector3, k: number, o: Matrix4) => {
   );
 };
 
+const HOT = new Color("#f0432c");
+
 class Spring {
   v = 0;
   constructor(public x = 0) {}
@@ -248,12 +252,14 @@ interface Eye {
   s: number;
   g: Group;
   open: Group;
-  lid: Mesh;
+  lid: Mesh<BufferGeometry, MeshPhysicalMaterial>;
   shut: Group;
   happy: Group;
   sq: Group;
+  ko: Group;
   brow: Group;
   spots: Mesh[];
+  skin: Color;
 }
 interface Bone {
   i: number;
@@ -290,6 +296,7 @@ export class Character {
     uJ0: { value: new Vector4(1, 0, 0, 0) },
     uJ1: { value: new Vector4() },
     uFlat: { value: 0 },
+    uHot: { value: 0 },
   };
   private f: Sdf;
   private plain: Sdf;
@@ -333,7 +340,7 @@ export class Character {
       s.fragmentShader = s.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nvarying vec4 vMask; varying float vTop; uniform vec3 c_base, c_a, c_b, c_blush;",
+          "#include <common>\nvarying vec4 vMask; varying float vTop; varying float vUp; uniform float uHot; uniform vec3 c_base, c_a, c_b, c_blush;",
         )
         .replace(
           "#include <color_fragment>",
@@ -342,6 +349,8 @@ export class Character {
           vec3 cc = mix(c_a, c_base, smoothstep(-wa, wa, vMask.x)); cc = mix(c_b, cc, smoothstep(-wb, wb, vMask.y));
           float wt = fwidth(vTop) + 0.012; cc = mix(mix(cc, vec3(1.0, 0.99, 0.95), 0.5), cc, smoothstep(-wt, wt, vTop));
           cc = mix(cc, c_blush, vMask.z * 0.8);
+          // Red climbs from the chin to the top, as in a thermometer.
+          cc = mix(cc, cc * vec3(0.45, 0.1, 0.08) + vec3(0.55, 0.035, 0.015), min(uHot, 1.0) * 0.85 * smoothstep(1.35 - uHot * 1.3, 1.95 - uHot * 1.3, vUp));
           // Cavities get a warmer, more saturated tone instead of grey.
           diffuseColor.rgb = cc * mix(pow(cc, vec3(0.9)) * 0.5, vec3(1.0), vMask.w);`,
         )
@@ -455,10 +464,23 @@ export class Character {
           dark,
         ),
       );
+      const ko = new Group();
+      for (const k of [-1, 1])
+        ko.add(
+          capped(
+            [
+              [-w * 0.95, k * 0.12, 0],
+              [0, 0, 0.01],
+              [w * 0.95, -k * 0.12, 0],
+            ],
+            0.034,
+            dark,
+          ),
+        );
       const brow = this.part();
       brow.add(capped(arc(0.12, 0.035), 0.033, dark));
-      g.add(open, shut, happy, sq);
-      return { s, g, open, lid, shut, happy, sq, brow, spots };
+      g.add(open, shut, happy, sq, ko);
+      return { s, g, open, lid, shut, happy, sq, ko, brow, spots, skin: lid.material.color.clone() };
     });
     const tongueMat = new MeshPhysicalMaterial({ color: "#ff6f86", roughness: 0.35, clearcoat: 0.6 });
     this.tongue = this.part();
@@ -575,8 +597,13 @@ export class Character {
     );
   }
 
+  /** The picture on the face now. */
+  picture: HTMLCanvasElement | null = null;
+
   /** Puts a picture on the front of the keycap instead of the face; null brings the face back. */
   setPicture(source: HTMLCanvasElement | null) {
+    if (source === this.picture) return;
+    this.picture = source;
     if (source) {
       this.pic ??= this.skinPatch(
         this.shapes.picture,
@@ -775,7 +802,7 @@ export class Character {
       S.belly.step(0, 6.5, 0.13, h);
       S.rip.step(0, 9, 0.12, h);
     }
-    j.s = S.s.x = clamp(S.s.x, 0.5, 1.5);
+    j.s = S.s.x = clamp(S.s.x, 0.4, 1.5);
     j.bx = clamp(S.bx.x, -0.95, 0.95);
     j.bz = clamp(S.bz.x, -0.95, 1.15);
     j.tw = clamp(S.tw.x, -1.2, 1.2);
@@ -785,6 +812,8 @@ export class Character {
     j.rip = clamp(S.rip.x, -0.1, 0.1);
     this.u.uJ0.value.set(j.s, j.bx, j.bz, j.tw);
     this.u.uJ1.value.set(j.mx, j.mz, j.belly, j.rip);
+    this.u.uHot.value = clamp(p.hot);
+    this.pic?.material.color.set("#fff").lerp(HOT, clamp(p.hot) * 0.45);
     this.bones[0].copy(B);
 
     // Arms and legs reach for targets given on the stage or on the body.
@@ -890,17 +919,20 @@ export class Character {
       put(E.g, E.s * e.x + dx, e.y + dy, (m) => loc(m, 0, 0, 0.012));
       const hap = p.happy > 0.5,
         sq = p.squint > 0.5,
-        shut = open < 0.12;
-      E.happy.visible = hap && !sq;
-      E.sq.visible = sq;
-      E.shut.visible = shut && !hap && !sq;
-      E.open.visible = !hap && !sq && !shut;
+        shut = open < 0.12,
+        ko = p.ko > 0.5;
+      E.ko.visible = ko;
+      E.happy.visible = hap && !sq && !ko;
+      E.sq.visible = sq && !ko;
+      E.shut.visible = shut && !hap && !sq && !ko;
+      E.open.visible = !hap && !sq && !shut && !ko;
       E.open.scale.set(e.r[0] * lerp(1.1, 1, clamp(open)), e.r[1] * Math.max(0.12, Math.min(open, 1.3)), e.r[2]);
       const lid = clamp(e.lid * (p.open > 1.05 ? 0 : 1) + p.lid * (e.lid ? 0.55 : 1));
       E.lid.visible = lid > 0.02;
+      E.lid.material.color.copy(E.skin).lerp(HOT, this.u.uHot.value * 0.6);
       E.lid.rotation.x = lerp(-Math.PI / 2, Math.PI / 2, lerp(0.22, 0.95, lid));
       E.spots[0].position.y = lid > 0.2 ? -0.12 : 0.4;
-      E.brow.visible = p.brow > 0.05;
+      E.brow.visible = p.brow > 0.05 && !ko;
       put(E.brow, E.s * (e.x - 0.01) + dx, e.y + dy + e.r[1] + 0.1 + p.browA * 0.02, (m) =>
         loc(m, 0, 0, 0.015, 0, E.s * p.browA * 0.55, clamp(p.brow)),
       );
