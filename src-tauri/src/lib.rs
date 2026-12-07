@@ -2,6 +2,7 @@ mod db;
 mod input;
 mod native;
 mod panel;
+mod picture;
 mod placement;
 mod stats;
 mod toast;
@@ -81,6 +82,9 @@ struct Milestone {
 pub struct Settings {
     language: String,
     milestone_notifications: bool,
+    character: String,
+    /// The user's own face picture, if one is saved.
+    picture: Option<picture::Placed>,
 }
 
 struct Today {
@@ -174,6 +178,8 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
         milestone_notifications: db::get_setting(conn, "milestone_notifications")
             .map_err(err)?
             .map_or(true, |v| v == "1"),
+        character: db::get_setting(conn, "character").map_err(err)?.unwrap_or_else(|| "duck".into()),
+        picture: picture::load(conn).map_err(err)?,
     })
 }
 
@@ -208,12 +214,50 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
     }
 }
 
-fn set_tray_pose(app: &AppHandle, pose: Pose) {
-    if let Some(tray) = app.tray_by_id("tray") {
-        if let Ok(icon) = Image::from_bytes(tray_pose::frame(pose)) {
-            let _ = tray.set_icon_templated(Some(icon));
-        }
+/// Name people see, in the app language. The bundle itself is always "Keyduck".
+fn app_name(language: &str) -> &'static str {
+    if language == "ko" {
+        "키덕"
+    } else {
+        "Keyduck"
     }
+}
+
+fn show_name(app: &AppHandle, language: &str) {
+    let name = app_name(language);
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.set_title(name);
+    }
+    if let Some(tray) = app.tray_by_id("tray") {
+        let _ = tray.set_tooltip(Some(name));
+    }
+}
+
+/// Moves the menu bar keyboard. Reads only the in-memory key counter, never the database.
+fn spawn_tray(app: AppHandle) {
+    std::thread::spawn(move || {
+        let state = app.state::<AppState>();
+        let start = Instant::now();
+        let mut keyboard = tray_pose::Keyboard::default();
+        let mut shown: Option<Pose> = None;
+        let mut reduce_motion = tray_pose::reduce_motion();
+        let mut checked = start;
+        loop {
+            if checked.elapsed() >= Duration::from_secs(2) {
+                reduce_motion = tray_pose::reduce_motion();
+                checked = Instant::now();
+            }
+            let running = state.tracker.lock().unwrap().is_some();
+            let (pose, wait) = keyboard.step(start.elapsed(), state.pending.typed(), running, reduce_motion);
+            if shown != Some(pose) {
+                if let (Some(tray), Ok(icon)) = (app.tray_by_id("tray"), Image::from_bytes(tray_pose::frame(pose))) {
+                    let _ = tray.set_icon_templated(Some(icon));
+                }
+                shown = Some(pose);
+            }
+            std::thread::sleep(wait);
+        }
+    });
 }
 
 /// The ticker's beat. Everything periodic counts beats, so it keeps real time whatever the send rate.
@@ -229,16 +273,13 @@ fn counts_on_screen(app: &AppHandle) -> bool {
 }
 
 /// Sends changed counts and fires milestones every 100ms while a window is visible, every beat otherwise.
-/// On beats: move the tray character, poll permissions (1s), refresh tray labels and reduce-motion (2s).
+/// On beats: poll permissions (1s), refresh tray labels (2s).
 fn spawn_ticker(app: AppHandle) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
         let mut last_keys = today_summary(&state).map(|t| t.summary.total.keys).unwrap_or(0);
-        let mut last_key_at: Option<Instant> = None;
         let mut last_date = db::local_now().0;
         let mut last_granted: Option<bool> = None;
-        let mut last_pose: Option<Pose> = None;
-        let mut reduce_motion = false;
         let mut tick: u32 = 0;
         let mut next_beat = Instant::now() + BEAT;
         let mut visible = false;
@@ -266,9 +307,6 @@ fn spawn_ticker(app: AppHandle) {
                     }
                 }
             }
-            if beat && tick % 8 == 0 {
-                reduce_motion = tray_pose::reduce_motion();
-            }
 
             let (date, hour) = db::local_now();
             if date != last_date {
@@ -284,7 +322,6 @@ fn spawn_ticker(app: AppHandle) {
             if let Ok(Today { summary: s, since: tracking_since, top_keys, hour_keys }) = today_summary(&state) {
                 let keys = s.total.keys;
                 if keys > last_keys {
-                    last_key_at = Some(Instant::now());
                     let enabled = match load_settings(&state.db.lock().unwrap()) {
                         Ok(st) => st.milestone_notifications,
                         Err(e) => {
@@ -303,12 +340,6 @@ fn spawn_ticker(app: AppHandle) {
                     );
                 }
                 last_keys = keys;
-
-                let pose = tray_pose::pose(running, reduce_motion, last_key_at.map(|t| t.elapsed()), tick);
-                if beat && last_pose != Some(pose) {
-                    last_pose = Some(pose);
-                    set_tray_pose(&app, pose);
-                }
 
                 if running {
                     let payload = CountsPayload {
@@ -430,14 +461,55 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
     if settings.language != "ko" && settings.language != "en" {
         return Err(format!("unsupported language: {}", settings.language));
     }
-    {
+    if !["duck", "dog", "cat"].contains(&settings.character.as_str()) {
+        return Err(format!("unknown character: {}", settings.character));
+    }
+    let settings = {
         let conn = state.db.lock().unwrap();
         db::set_setting(&conn, "language", &settings.language).map_err(|e| e.to_string())?;
         let milestone = if settings.milestone_notifications { "1" } else { "0" };
         db::set_setting(&conn, "milestone_notifications", milestone).map_err(|e| e.to_string())?;
-    }
+        db::set_setting(&conn, "character", &settings.character).map_err(|e| e.to_string())?;
+        if let Some(p) = &settings.picture {
+            picture::place(&conn, p).map_err(|e| e.to_string())?;
+        }
+        load_settings(&conn)?
+    };
+    show_name(&app, &settings.language);
     let _ = app.emit("settings-changed", &settings);
     Ok(())
+}
+
+fn picture_changed(app: &AppHandle, conn: &Connection) -> Result<Settings, String> {
+    let settings = load_settings(conn)?;
+    let _ = app.emit("settings-changed", &settings);
+    Ok(settings)
+}
+
+/// Takes the small PNG the settings page made from the chosen file.
+#[tauri::command]
+async fn set_picture(app: AppHandle, state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> Result<Settings, String> {
+    let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
+        return Err("expected raw bytes".into());
+    };
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let conn = state.db.lock().unwrap();
+    picture::save(&conn, &dir, png)?;
+    picture_changed(&app, &conn)
+}
+
+#[tauri::command]
+async fn remove_picture(app: AppHandle, state: State<'_, AppState>) -> Result<Settings, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    let conn = state.db.lock().unwrap();
+    picture::remove(&conn, &dir)?;
+    picture_changed(&app, &conn)
+}
+
+#[tauri::command]
+async fn get_picture(app: AppHandle) -> Result<tauri::ipc::Response, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    picture::read(&dir).map(tauri::ipc::Response::new)
 }
 
 #[tauri::command]
@@ -464,6 +536,7 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let conn = db::open(dir.join("desktrace.sqlite"))?;
+            let language = load_settings(&conn)?.language;
             app.manage(AppState {
                 app: app.handle().clone(),
                 db: Arc::new(Mutex::new(conn)),
@@ -502,6 +575,7 @@ pub fn run() {
                 })
                 .build(app)?;
             app.manage(TrayItems { keys, clicks, dist, wheel, toggle });
+            show_name(app.handle(), &language);
 
             if !input::permission_granted() {
                 input::request_permission();
@@ -511,6 +585,7 @@ pub fn run() {
             panel::create(app.handle())?;
             app.manage(panel::PanelState::default());
             spawn_ticker(app.handle().clone());
+            spawn_tray(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -522,13 +597,16 @@ pub fn run() {
             restart_app,
             get_settings,
             set_settings,
+            set_picture,
+            remove_picture,
+            get_picture,
             send_test_notification,
             hide_toast,
             open_main,
             hide_panel
         ])
         .run(tauri::generate_context!())
-        .expect("error while running Desktrace");
+        .expect("error while running Keyduck");
 }
 
 #[cfg(test)]

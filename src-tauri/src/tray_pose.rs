@@ -1,9 +1,28 @@
-//! Menu bar character pose: pure state logic plus the frame bytes for each pose.
+//! Menu bar keyboard: pure pose rules plus the frame for each pose.
+//! It works from the in-memory key counter only, so it also runs while every window is hidden.
 
 use std::time::Duration;
 
-/// A key pressed within this window counts as typing.
-pub const TYPING_WINDOW: Duration = Duration::from_secs(1);
+const fn ms(n: u64) -> Duration {
+    Duration::from_millis(n)
+}
+
+/// A key stays down for one step and up for one step, so at most 10 presses a second are shown.
+const TAP_STEP: Duration = ms(50);
+/// One breath is six steps long, about 3 s.
+const BREATH_STEP: Duration = ms(480);
+const BREATH: [u8; 6] = [0, 1, 2, 3, 2, 1];
+const BLINK_EVERY: Duration = ms(4300);
+const BLINK_FOR: Duration = ms(150);
+const PANT_STEP: Duration = ms(120);
+/// Same rules as the character on the dashboard (show.ts).
+const FAST: f64 = 6.0;
+const RUSH: Duration = Duration::from_secs(10);
+const RUSH_FORGOTTEN: Duration = Duration::from_secs(4);
+const RUSH_OVER: Duration = ms(550);
+const PANT_FOR: Duration = Duration::from_secs(8);
+/// How long the typing rate looks back.
+const RATE_WINDOW: f64 = 0.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pose {
@@ -11,58 +30,139 @@ pub enum Pose {
     Paused,
     /// Reduce Motion is on: open eyes, no movement.
     Still,
-    /// Idle: the body bobs between two frames every 2 s.
-    Bob(u8),
-    /// Typing: the paw taps between two frames, one change per 250 ms tick.
+    /// Idle: four heights, low to high.
+    Breath(u8),
+    Blink,
+    /// One of four keys is down.
     Tap(u8),
+    /// Out of breath after a long rush, tongue out.
+    Pant(u8),
 }
 
-/// `tick` counts 250 ms ticks. Each pose changes at most 4 times per second.
-pub fn pose(running: bool, reduce_motion: bool, since_key: Option<Duration>, tick: u32) -> Pose {
-    if !running {
-        return Pose::Paused;
+/// All times are measured from one fixed start.
+#[derive(Default)]
+pub struct Keyboard {
+    seen: Option<u64>,
+    last: Duration,
+    /// Presses not shown yet. At most one waits, so the keys rest as soon as the typing does.
+    queue: u64,
+    tap: Option<Duration>,
+    key: u8,
+    last_key: Option<Duration>,
+    rate: f64,
+    rush: Duration,
+    pant: Option<Duration>,
+}
+
+impl Keyboard {
+    /// `typed` is the number of keys pressed since launch. Returns the pose and how long it may be shown at most.
+    pub fn step(&mut self, now: Duration, typed: u64, running: bool, reduce_motion: bool) -> (Pose, Duration) {
+        let new = typed - self.seen.replace(typed).unwrap_or(typed);
+        let dt = now - self.last;
+        self.last = now;
+        if !running || reduce_motion {
+            *self = Keyboard { seen: self.seen, last: now, ..Default::default() };
+            return (if running { Pose::Still } else { Pose::Paused }, ms(250));
+        }
+
+        self.note_rush(now, dt, new);
+        if new > 0 {
+            self.last_key = Some(now);
+            self.pant = None;
+            self.queue = (self.queue + new).min(2);
+        }
+        if self.tap.is_some_and(|t| now - t >= TAP_STEP * 2) {
+            self.tap = None;
+        }
+        if self.tap.is_none() && self.queue > 0 {
+            self.queue -= 1;
+            self.key = (self.key + 1) % 4;
+            self.tap = Some(now);
+        }
+
+        if let Some(start) = self.tap {
+            let down = now - start < TAP_STEP;
+            return (if down { Pose::Tap(self.key) } else { Pose::Breath(1) }, TAP_STEP);
+        }
+        if let Some(start) = self.pant {
+            let t = now - start;
+            if t < PANT_FOR {
+                return (Pose::Pant(nth(t, PANT_STEP, 4) as u8), ms(60));
+            }
+            self.pant = None;
+        }
+        let idle = now - self.last_key.unwrap_or_default();
+        if idle.as_millis() % BLINK_EVERY.as_millis() >= (BLINK_EVERY - BLINK_FOR).as_millis() {
+            return (Pose::Blink, ms(100));
+        }
+        (Pose::Breath(BREATH[(nth(idle, BREATH_STEP, 6) + 1) % 6]), ms(if idle < ms(1000) { 50 } else { 100 }))
     }
-    if reduce_motion {
-        return Pose::Still;
+
+    fn note_rush(&mut self, now: Duration, dt: Duration, new: u64) {
+        let dt_s = dt.as_secs_f64();
+        if dt_s > 0.0 {
+            let keep = (-dt_s / RATE_WINDOW).exp();
+            self.rate = self.rate * keep + new as f64 / dt_s * (1.0 - keep);
+        }
+        let quiet = self.last_key.map(|t| now - t);
+        if self.rate > FAST && quiet.is_some_and(|q| q < ms(500)) {
+            self.rush += dt;
+        } else if quiet.is_some_and(|q| q >= RUSH_OVER) && new == 0 {
+            if self.rush >= RUSH {
+                self.pant = Some(now);
+                self.rush = Duration::ZERO;
+            } else if quiet.is_some_and(|q| q >= RUSH_FORGOTTEN) {
+                self.rush = Duration::ZERO;
+            }
+        }
     }
-    match since_key {
-        Some(age) if age < TYPING_WINDOW => Pose::Tap((tick % 2) as u8),
-        _ => Pose::Bob(((tick / 8) % 2) as u8),
-    }
+}
+
+fn nth(t: Duration, step: Duration, of: u128) -> usize {
+    (t.as_millis() / step.as_millis() % of) as usize
 }
 
 #[cfg(target_os = "macos")]
-pub fn frame(pose: Pose) -> &'static [u8] {
-    match pose {
-        Pose::Paused => include_bytes!("../icons/tray/mac/paused.png"),
-        Pose::Still => include_bytes!("../icons/tray/mac/still.png"),
-        Pose::Bob(0) => include_bytes!("../icons/tray/mac/bob0.png"),
-        Pose::Bob(_) => include_bytes!("../icons/tray/mac/bob1.png"),
-        Pose::Tap(0) => include_bytes!("../icons/tray/mac/tap0.png"),
-        Pose::Tap(_) => include_bytes!("../icons/tray/mac/tap1.png"),
-    }
+macro_rules! png {
+    ($name:literal) => {
+        include_bytes!(concat!("../icons/tray/mac/", $name, ".png"))
+    };
 }
-
 #[cfg(not(target_os = "macos"))]
+macro_rules! png {
+    ($name:literal) => {
+        include_bytes!(concat!("../icons/tray/win/", $name, ".png"))
+    };
+}
+
 pub fn frame(pose: Pose) -> &'static [u8] {
     match pose {
-        Pose::Paused => include_bytes!("../icons/tray/win/paused.png"),
-        Pose::Still => include_bytes!("../icons/tray/win/still.png"),
-        Pose::Bob(0) => include_bytes!("../icons/tray/win/bob0.png"),
-        Pose::Bob(_) => include_bytes!("../icons/tray/win/bob1.png"),
-        Pose::Tap(0) => include_bytes!("../icons/tray/win/tap0.png"),
-        Pose::Tap(_) => include_bytes!("../icons/tray/win/tap1.png"),
+        Pose::Paused => png!("paused"),
+        Pose::Still => png!("breath1"),
+        Pose::Breath(0) => png!("breath0"),
+        Pose::Breath(1) => png!("breath1"),
+        Pose::Breath(2) => png!("breath2"),
+        Pose::Breath(_) => png!("breath3"),
+        Pose::Blink => png!("blink"),
+        Pose::Tap(0) => png!("tap0"),
+        Pose::Tap(1) => png!("tap1"),
+        Pose::Tap(2) => png!("tap2"),
+        Pose::Tap(_) => png!("tap3"),
+        Pose::Pant(0) => png!("pant0"),
+        Pose::Pant(1) => png!("pant1"),
+        Pose::Pant(2) => png!("pant2"),
+        Pose::Pant(_) => png!("pant3"),
     }
 }
 
-/// macOS Reduce Motion (System Settings > Accessibility > Display). Read by the ticker every 2 s.
+/// macOS Reduce Motion (System Settings > Accessibility > Display). Read every 2 s.
 #[cfg(target_os = "macos")]
 pub fn reduce_motion() -> bool {
     use objc2_app_kit::NSWorkspace;
     NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
 }
 
-/// Windows has no per-process Reduce Motion flag; the character always animates there.
+/// Windows has no per-process Reduce Motion flag; the keyboard always animates there.
 #[cfg(not(target_os = "macos"))]
 pub fn reduce_motion() -> bool {
     false
@@ -72,58 +172,103 @@ pub fn reduce_motion() -> bool {
 mod tests {
     use super::*;
 
-    fn ms(n: u64) -> Duration {
-        Duration::from_millis(n)
+    /// Runs a keyboard from `from` to `to` ms, as the app does, with `typed(ms)` keys so far. Returns (ms, pose).
+    fn run(k: &mut Keyboard, from: u64, to: u64, typed: impl Fn(u64) -> u64) -> Vec<(u64, Pose)> {
+        let mut out = Vec::new();
+        let mut t = from;
+        while t < to {
+            let (pose, wait) = k.step(ms(t), typed(t), true, false);
+            out.push((t, pose));
+            t += wait.as_millis() as u64;
+        }
+        out
+    }
+    fn changes(frames: &[(u64, Pose)]) -> usize {
+        frames.windows(2).filter(|w| w[0].1 != w[1].1).count()
+    }
+    fn taps(frames: &[(u64, Pose)]) -> usize {
+        let mut last = Pose::Still;
+        frames.iter().filter(|(_, p)| std::mem::replace(&mut last, *p) != *p && matches!(p, Pose::Tap(_))).count()
     }
 
     #[test]
     fn paused_closes_eyes_whatever_else() {
-        assert_eq!(pose(false, false, Some(ms(0)), 1), Pose::Paused);
-        assert_eq!(pose(false, true, None, 9), Pose::Paused);
+        let mut k = Keyboard::default();
+        assert_eq!(k.step(ms(0), 0, false, false).0, Pose::Paused);
+        assert_eq!(k.step(ms(100), 9, false, true).0, Pose::Paused);
+        // Keys from before the pause do not play after it.
+        assert!(matches!(k.step(ms(200), 9, true, false).0, Pose::Breath(_)));
     }
 
     #[test]
     fn reduced_motion_holds_still_while_typing() {
-        for tick in 0..16 {
-            assert_eq!(pose(true, true, Some(ms(0)), tick), Pose::Still);
-            assert_eq!(pose(true, true, None, tick), Pose::Still);
+        let mut k = Keyboard::default();
+        for i in 0..40 {
+            assert_eq!(k.step(ms(i * 50), i, true, true).0, Pose::Still);
         }
     }
 
     #[test]
-    fn typing_taps_between_two_frames() {
-        assert_eq!(pose(true, false, Some(ms(100)), 4), Pose::Tap(0));
-        assert_eq!(pose(true, false, Some(ms(100)), 5), Pose::Tap(1));
-        assert_eq!(pose(true, false, Some(ms(900)), 6), Pose::Tap(0));
+    fn idle_breathes_slowly() {
+        let frames = run(&mut Keyboard::default(), 0, 12_000, |_| 0);
+        assert!(frames.iter().all(|(_, p)| matches!(p, Pose::Breath(_) | Pose::Blink)));
+        assert!(frames.iter().any(|(_, p)| *p == Pose::Breath(0)) && frames.iter().any(|(_, p)| *p == Pose::Breath(3)));
+        let n = changes(&frames);
+        assert!((20..=32).contains(&n), "{n} changes in 12 s");
     }
 
     #[test]
-    fn settles_to_idle_within_one_second_of_last_key() {
-        assert!(matches!(pose(true, false, Some(ms(999)), 3), Pose::Tap(_)));
-        assert!(matches!(pose(true, false, Some(TYPING_WINDOW), 3), Pose::Bob(_)));
-        assert!(matches!(pose(true, false, None, 3), Pose::Bob(_)));
+    fn each_key_is_one_press_up_to_ten_a_second() {
+        let mut k = Keyboard::default();
+        run(&mut k, 0, 1000, |_| 0);
+        assert_eq!(taps(&run(&mut k, 1000, 6000, |t| (t - 1000) / 200)), 24); // 5 a second
+        let mut k = Keyboard::default();
+        let fast = taps(&run(&mut k, 0, 3000, |t| t / 40)); // 25 a second
+        assert!((28..=30).contains(&fast), "{fast} presses in 3 s");
     }
 
     #[test]
-    fn idle_bobs_slowly() {
-        let frames: Vec<Pose> = (0..32).map(|t| pose(true, false, None, t)).collect();
-        let changes = frames.windows(2).filter(|w| w[0] != w[1]).count();
-        // 32 ticks = 8 s: one change every 2 s.
-        assert_eq!(changes, 3);
-        assert_eq!(frames[0], Pose::Bob(0));
-        assert_eq!(frames[8], Pose::Bob(1));
+    fn rests_as_soon_as_typing_stops() {
+        let mut k = Keyboard::default();
+        run(&mut k, 0, 3000, |t| t / 40);
+        let after = run(&mut k, 3000, 5000, |_| 75);
+        let last_tap = after.iter().filter(|(_, p)| matches!(p, Pose::Tap(_))).map(|(t, _)| *t).max().unwrap_or(0);
+        assert!(last_tap < 3300, "still pressing at {last_tap}");
     }
 
     #[test]
-    fn typing_changes_at_most_four_times_per_second() {
-        let frames: Vec<Pose> = (0..4).map(|t| pose(true, false, Some(ms(0)), t)).collect();
-        let changes = frames.windows(2).filter(|w| w[0] != w[1]).count();
-        assert!(changes <= 4, "{changes} changes in one second");
+    fn pants_after_a_long_rush_until_it_has_calmed_down() {
+        let mut k = Keyboard::default();
+        run(&mut k, 0, 12_000, |t| t / 100);
+        let after = run(&mut k, 12_000, 24_000, |_| 120);
+        let pant: Vec<u64> = after.iter().filter(|(_, p)| matches!(p, Pose::Pant(_))).map(|(t, _)| *t).collect();
+        assert!((12_500..12_900).contains(&pant[0]), "starts at {}", pant[0]);
+        assert!((20_300..20_900).contains(pant.last().unwrap()), "ends at {:?}", pant.last());
+    }
+
+    #[test]
+    fn typing_ends_the_panting_at_once() {
+        let mut k = Keyboard::default();
+        run(&mut k, 0, 12_000, |t| t / 100);
+        assert!(matches!(run(&mut k, 12_000, 14_000, |_| 120).last().unwrap().1, Pose::Pant(_)));
+        assert!(matches!(k.step(ms(14_000), 121, true, false).0, Pose::Tap(_)));
+        assert!(run(&mut k, 14_050, 15_000, |_| 121).iter().all(|(_, p)| !matches!(p, Pose::Pant(_))));
+    }
+
+    #[test]
+    fn short_or_slow_typing_does_not_tire() {
+        for (until, gap) in [(6_000, 100), (30_000, 400)] {
+            let mut k = Keyboard::default();
+            run(&mut k, 0, until, |t| t / gap);
+            let after = run(&mut k, until, until + 5000, |_| until / gap);
+            assert!(after.iter().all(|(_, p)| !matches!(p, Pose::Pant(_))), "pants after {until} ms, one key per {gap} ms");
+        }
     }
 
     #[test]
     fn every_pose_has_a_frame() {
-        for p in [Pose::Paused, Pose::Still, Pose::Bob(0), Pose::Bob(1), Pose::Tap(0), Pose::Tap(1)] {
+        let many = (0..4).flat_map(|i| [Pose::Breath(i), Pose::Tap(i), Pose::Pant(i)]);
+        for p in many.chain([Pose::Paused, Pose::Still, Pose::Blink]) {
             assert!(frame(p).starts_with(b"\x89PNG"));
         }
     }

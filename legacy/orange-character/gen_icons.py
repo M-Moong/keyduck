@@ -1,12 +1,12 @@
-"""Writes the Desktrace icon SVG sources from the pet character.
+"""Writes the icon SVG sources of the former orange character. Kept for reference; the app no longer uses them.
 
-Run from src-tauri/: python3 scripts/gen_icons.py
+Run: python3 gen_icons.py
 Outputs: icons/app-icon.svg, icons/tray/mac/*.svg (monochrome template), icons/tray/win/*.svg (colour).
 Rasterize with `pnpm tauri icon <svg> -p 44` (mac) and `-p 32` (win); the PNGs sit next to the SVGs.
 """
 import os
 
-ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "icons")
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
 
 FUR, LEAF, FACE, EYE, KB, KEY, PAW, CHEEK = (
     "#ff7a4d", "#2c8a5f", "#ffd9b8", "#17392b", "#0a1a14", "#e9fff4", "#f0622f", "#ffac8c")

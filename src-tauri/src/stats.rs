@@ -78,6 +78,8 @@ impl Delta {
 /// Counts waiting to be saved. Lock-free so the input callback never waits on the database.
 /// Mouse distance is kept in micro-pixels so it can live in an integer atomic.
 pub struct Pending {
+    /// Keys since launch. Never taken out, so the menu bar icon can follow it without the database.
+    typed: AtomicU64,
     keys: AtomicU64,
     left: AtomicU64,
     right: AtomicU64,
@@ -90,6 +92,7 @@ pub struct Pending {
 impl Default for Pending {
     fn default() -> Self {
         Pending {
+            typed: AtomicU64::new(0),
             keys: AtomicU64::new(0),
             left: AtomicU64::new(0),
             right: AtomicU64::new(0),
@@ -109,6 +112,7 @@ impl Pending {
                 if let Some(i) = code.and_then(key_index) {
                     self.by_key[i].fetch_add(1, r);
                 }
+                self.typed.fetch_add(1, r);
                 self.keys.fetch_add(1, r)
             }
             InputEvent::Click(Button::Left) => self.left.fetch_add(1, r),
@@ -117,6 +121,10 @@ impl Pending {
             InputEvent::MouseMove { dx, dy } => self.move_micro.fetch_add((dx.hypot(dy) * 1e6) as u64, r),
             InputEvent::Wheel { turns } => self.wheel_micro.fetch_add((turns * 1e6) as u64, r),
         };
+    }
+
+    pub fn typed(&self) -> u64 {
+        self.typed.load(Ordering::Relaxed)
     }
 
     /// Moves everything out. Call `put_back` if the save fails.
