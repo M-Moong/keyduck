@@ -15,12 +15,18 @@ const BREATH: [u8; 6] = [0, 1, 2, 3, 2, 1];
 const BLINK_EVERY: Duration = ms(4300);
 const BLINK_FOR: Duration = ms(150);
 const PANT_STEP: Duration = ms(120);
-/// Same rules as the character on the dashboard (show.ts).
+const WRECK_STEP: Duration = ms(280);
+/// Same rules as the character on the dashboard (mood.ts). Tiredness counts in seconds of fast typing.
 const FAST: f64 = 6.0;
-const RUSH: Duration = Duration::from_secs(10);
-const RUSH_FORGOTTEN: Duration = Duration::from_secs(4);
-const RUSH_OVER: Duration = ms(550);
+const NORMAL: f64 = 3.0;
+const PANT_AT: f64 = 10.0;
+const WRECK_AT: f64 = 20.0;
+const MAX_TIRED: f64 = 32.0;
+const BREAK: Duration = ms(1500);
+const PANT_AFTER: Duration = ms(700);
+const WRECK_AFTER: Duration = ms(1000);
 const PANT_FOR: Duration = Duration::from_secs(8);
+const WRECK_FOR: Duration = Duration::from_secs(10);
 /// How long the typing rate looks back.
 const RATE_WINDOW: f64 = 0.5;
 
@@ -37,6 +43,8 @@ pub enum Pose {
     Tap(u8),
     /// Out of breath after a long rush, tongue out.
     Pant(u8),
+    /// Given up after a very long one: a smoking puddle.
+    Wreck(u8),
 }
 
 /// All times are measured from one fixed start.
@@ -50,8 +58,9 @@ pub struct Keyboard {
     key: u8,
     last_key: Option<Duration>,
     rate: f64,
-    rush: Duration,
-    pant: Option<Duration>,
+    tired: f64,
+    /// Since when it is out of breath, and whether it has given up completely.
+    out: Option<(Duration, bool)>,
 }
 
 impl Keyboard {
@@ -65,10 +74,10 @@ impl Keyboard {
             return (if running { Pose::Still } else { Pose::Paused }, ms(250));
         }
 
-        self.note_rush(now, dt, new);
+        self.tire(now, dt, new);
         if new > 0 {
             self.last_key = Some(now);
-            self.pant = None;
+            self.out = None;
             self.queue = (self.queue + new).min(2);
         }
         if self.tap.is_some_and(|t| now - t >= TAP_STEP * 2) {
@@ -84,12 +93,17 @@ impl Keyboard {
             let down = now - start < TAP_STEP;
             return (if down { Pose::Tap(self.key) } else { Pose::Breath(1) }, TAP_STEP);
         }
-        if let Some(start) = self.pant {
+        if let Some((start, wreck)) = self.out {
             let t = now - start;
-            if t < PANT_FOR {
-                return (Pose::Pant(nth(t, PANT_STEP, 4) as u8), ms(60));
+            if t < if wreck { WRECK_FOR } else { PANT_FOR } {
+                return if wreck {
+                    (Pose::Wreck(nth(t, WRECK_STEP, 4) as u8), ms(70))
+                } else {
+                    (Pose::Pant(nth(t, PANT_STEP, 4) as u8), ms(60))
+                };
             }
-            self.pant = None;
+            self.out = None;
+            self.tired = 0.0;
         }
         let idle = now - self.last_key.unwrap_or_default();
         if idle.as_millis() % BLINK_EVERY.as_millis() >= (BLINK_EVERY - BLINK_FOR).as_millis() {
@@ -98,21 +112,29 @@ impl Keyboard {
         (Pose::Breath(BREATH[(nth(idle, BREATH_STEP, 6) + 1) % 6]), ms(if idle < ms(1000) { 50 } else { 100 }))
     }
 
-    fn note_rush(&mut self, now: Duration, dt: Duration, new: u64) {
+    fn tire(&mut self, now: Duration, dt: Duration, new: u64) {
         let dt_s = dt.as_secs_f64();
         if dt_s > 0.0 {
             let keep = (-dt_s / RATE_WINDOW).exp();
             self.rate = self.rate * keep + new as f64 / dt_s * (1.0 - keep);
         }
-        let quiet = self.last_key.map(|t| now - t);
-        if self.rate > FAST && quiet.is_some_and(|q| q < ms(500)) {
-            self.rush += dt;
-        } else if quiet.is_some_and(|q| q >= RUSH_OVER) && new == 0 {
-            if self.rush >= RUSH {
-                self.pant = Some(now);
-                self.rush = Duration::ZERO;
-            } else if quiet.is_some_and(|q| q >= RUSH_FORGOTTEN) {
-                self.rush = Duration::ZERO;
+        let Some(quiet) = self.last_key.map(|t| now - t) else { return };
+        let effort = if quiet > BREAK {
+            -1.0
+        } else if quiet > ms(500) {
+            0.0
+        } else if self.rate > FAST {
+            1.0
+        } else if self.rate > NORMAL {
+            0.5
+        } else {
+            0.0
+        };
+        self.tired = (self.tired + effort * dt_s).clamp(0.0, MAX_TIRED);
+        if new == 0 && self.out.is_none() {
+            let wreck = self.tired >= WRECK_AT;
+            if quiet >= if wreck { WRECK_AFTER } else { PANT_AFTER } && self.tired >= PANT_AT {
+                self.out = Some((now, wreck));
             }
         }
     }
@@ -152,6 +174,10 @@ pub fn frame(pose: Pose) -> &'static [u8] {
         Pose::Pant(1) => png!("pant1"),
         Pose::Pant(2) => png!("pant2"),
         Pose::Pant(_) => png!("pant3"),
+        Pose::Wreck(0) => png!("wreck0"),
+        Pose::Wreck(1) => png!("wreck1"),
+        Pose::Wreck(2) => png!("wreck2"),
+        Pose::Wreck(_) => png!("wreck3"),
     }
 }
 
@@ -242,8 +268,8 @@ mod tests {
         run(&mut k, 0, 12_000, |t| t / 100);
         let after = run(&mut k, 12_000, 24_000, |_| 120);
         let pant: Vec<u64> = after.iter().filter(|(_, p)| matches!(p, Pose::Pant(_))).map(|(t, _)| *t).collect();
-        assert!((12_500..12_900).contains(&pant[0]), "starts at {}", pant[0]);
-        assert!((20_300..20_900).contains(pant.last().unwrap()), "ends at {:?}", pant.last());
+        assert!((12_600..13_000).contains(&pant[0]), "starts at {}", pant[0]);
+        assert!((20_400..21_000).contains(pant.last().unwrap()), "ends at {:?}", pant.last());
     }
 
     #[test]
@@ -252,7 +278,24 @@ mod tests {
         run(&mut k, 0, 12_000, |t| t / 100);
         assert!(matches!(run(&mut k, 12_000, 14_000, |_| 120).last().unwrap().1, Pose::Pant(_)));
         assert!(matches!(k.step(ms(14_000), 121, true, false).0, Pose::Tap(_)));
-        assert!(run(&mut k, 14_050, 15_000, |_| 121).iter().all(|(_, p)| !matches!(p, Pose::Pant(_))));
+        assert!(run(&mut k, 14_050, 14_600, |_| 121).iter().all(|(_, p)| !matches!(p, Pose::Pant(_))));
+    }
+
+    #[test]
+    fn gives_up_after_a_very_long_rush_and_one_key_ends_it() {
+        // Fast for 23 s, or ordinary typing at 5 keys a second for 46 s.
+        for (until, gap) in [(23_000, 100), (46_000, 200)] {
+            let mut k = Keyboard::default();
+            run(&mut k, 0, until, |t| t / gap);
+            let typed = until / gap;
+            let after = run(&mut k, until, until + 4000, |_| typed);
+            assert!(after.iter().all(|(_, p)| !matches!(p, Pose::Pant(_))));
+            assert!(matches!(after.last().unwrap().1, Pose::Wreck(_)), "{:?} after {until} ms", after.last());
+            assert!(matches!(k.step(ms(until + 4000), typed + 1, true, false).0, Pose::Tap(_)));
+            // Left alone it recovers.
+            let end = run(&mut k, until + 4050, until + 22_000, |_| typed + 1);
+            assert!(matches!(end.last().unwrap().1, Pose::Breath(_) | Pose::Blink));
+        }
     }
 
     #[test]
@@ -267,7 +310,7 @@ mod tests {
 
     #[test]
     fn every_pose_has_a_frame() {
-        let many = (0..4).flat_map(|i| [Pose::Breath(i), Pose::Tap(i), Pose::Pant(i)]);
+        let many = (0..4).flat_map(|i| [Pose::Breath(i), Pose::Tap(i), Pose::Pant(i), Pose::Wreck(i)]);
         for p in many.chain([Pose::Paused, Pose::Still, Pose::Blink]) {
             assert!(frame(p).starts_with(b"\x89PNG"));
         }

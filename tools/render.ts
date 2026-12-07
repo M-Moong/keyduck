@@ -163,6 +163,60 @@ interface Bar {
   shut?: boolean;
   pant?: { w: number; drop: number };
 }
+// Worn out after a long rush: melted flat, crossed-out eyes, tongue on the floor and smoke on top. Few, big shapes.
+function wreck(i: number, px: number, colour: string, keys?: string) {
+  const c = document.createElement("canvas");
+  c.width = c.height = px;
+  const x = c.getContext("2d")!;
+  x.scale(px / 18, px / 18);
+  const w = [0, 1, 0, -1][i];
+  const top = 8.2 - w * 0.35;
+  const body = (inset: number) => {
+    const a = 0.2 + inset - w * 0.15;
+    const b = 17.8 - inset + w * 0.15;
+    x.beginPath();
+    x.moveTo(a, 17 - inset);
+    x.bezierCurveTo(a, 12.5, 2.2 + inset, top + inset, 5.4, top + inset + 0.2);
+    x.quadraticCurveTo(9, top + inset + 0.9, 12.6, top + inset + 0.2);
+    x.bezierCurveTo(15.8 - inset, top + inset, b, 12.5, b, 17 - inset);
+    x.closePath();
+    x.fill();
+  };
+  x.fillStyle = colour;
+  x.strokeStyle = colour;
+  body(0);
+  x.globalCompositeOperation = "destination-out";
+  x.lineWidth = 1.25;
+  x.lineCap = "round";
+  for (const e of [5.2, 12.8]) {
+    x.beginPath();
+    for (const s of [-1, 1]) {
+      x.moveTo(e - 1.25, top + 3.3 - s * 1.25);
+      x.lineTo(e + 1.25, top + 3.3 + s * 1.25);
+    }
+    x.stroke();
+  }
+  x.beginPath();
+  x.roundRect(6.6, top + 5.3, 4.8, 2.6, 1.2);
+  for (const e of [2.7, 13.2]) x.roundRect(e, top + 6, 2.1, 1.9, 0.7);
+  x.fill();
+  x.globalCompositeOperation = "source-over";
+  // Two puffs that rise in turn.
+  for (const k of [0, 2]) {
+    const u = ((i + k) % 4) / 4;
+    x.globalAlpha = 1 - u * 0.65;
+    x.beginPath();
+    x.arc(9 + (k ? 1.7 : -1.7) + Math.sin(u * 6) * 0.5, top - 1.6 - u * 4.4, 1.15 + u * 0.75, 0, 7);
+    x.fill();
+  }
+  x.globalAlpha = 1;
+  if (keys) {
+    x.globalCompositeOperation = "destination-over";
+    x.fillStyle = keys;
+    body(0.7);
+  }
+  return c.toDataURL();
+}
 function bar({ breath = 0, key = -1, shut = false, pant }: Bar, px: number, colour: string, keys?: string) {
   const c = document.createElement("canvas");
   c.width = c.height = px;
@@ -225,6 +279,10 @@ function tray() {
   for (const [name, f] of Object.entries(frames)) {
     pictures[`tray/mac/${name}.png`] = bar(f, 36, "#000");
     pictures[`tray/win/${name}.png`] = bar(f, 32, "#23855d", "#fff6e6");
+  }
+  for (let i = 0; i < 4; i++) {
+    pictures[`tray/mac/wreck${i}.png`] = wreck(i, 36, "#000");
+    pictures[`tray/win/wreck${i}.png`] = wreck(i, 32, "#23855d", "#fff6e6");
   }
 }
 
