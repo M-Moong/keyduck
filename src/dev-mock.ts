@@ -77,6 +77,9 @@ export function installMock(params: URLSearchParams) {
       return notif;
     },
     open_notification_settings: () => undefined,
+    open_main: () => undefined,
+    hide_panel: () => undefined,
+    quit_app: () => undefined,
     send_test_notification: () =>
       params.has("testfail") ? Promise.reject("mock: notification not allowed") : undefined,
     restart_app: () => undefined,

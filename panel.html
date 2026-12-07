@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en" data-state="stopped">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Desktrace</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <link rel="stylesheet" href="/src/panel.css" />
+    <script type="module" src="/src/panel.ts" defer></script>
+  </head>
+  <body>
+    <div class="panel">
+      <header class="p-head">
+        <span class="brand" data-i18n="appName"></span>
+        <div class="p-head-right">
+          <span id="status" class="pill"></span>
+          <button id="toggle" class="chip" type="button"></button>
+        </div>
+      </header>
+
+      <section class="p-hero">
+        <div id="stage" class="p-stage">
+          <div id="confetti" class="confetti" aria-hidden="true"></div>
+        </div>
+        <div class="p-keys">
+          <p class="label" data-i18n="keys"></p>
+          <div id="keys" class="big">0</div>
+          <p id="keys-sub" class="sub"></p>
+          <div class="progress" aria-hidden="true"><div id="progress-fill" class="fill"></div></div>
+          <div class="bar-ends"><span id="bar-start"></span><span id="bar-end"></span></div>
+        </div>
+      </section>
+
+      <section class="p-badges">
+        <div id="badges" class="badges"></div>
+        <p id="badge-line" class="note"></p>
+      </section>
+
+      <section class="p-stats">
+        <div class="stat"><span data-i18n="clicks"></span><b id="clicks">0</b></div>
+        <div class="stat"><span data-i18n="wheel"></span><b id="wheel">0</b></div>
+        <div class="stat"><span data-i18n="distance"></span><b id="move">0 m</b></div>
+      </section>
+
+      <p id="top" class="note"></p>
+
+      <div id="perm" class="p-perm" hidden>
+        <p data-i18n="permLine"></p>
+        <button id="open-main-perm" class="btn primary wide" type="button" data-i18n="openMain"></button>
+      </div>
+
+      <footer class="p-foot">
+        <button id="go-dashboard" class="chip" type="button" data-i18n="openDashboard"></button>
+        <button id="go-settings" class="chip" type="button" data-i18n="settings"></button>
+        <button id="quit" class="quiet" type="button" data-i18n="quit"></button>
+      </footer>
+    </div>
+  </body>
+</html>

@@ -30,6 +30,22 @@ export const loc = () => (state.lang === "ko" ? "ko-KR" : "en-US");
 export const fmt = (n: number) => Math.round(n).toLocaleString(loc());
 export const fmtDist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(1)} m`);
 export const fmtWheel = (v: number) => t("wheelVal", { n: v >= 100 ? fmt(v) : v.toFixed(1) });
+// Step label for a multiple of 10,000 keys: "0", "1만" / "0", "10,000".
+export function stepLabel(n: number): string {
+  if (n === 0) return "0";
+  return state.lang === "ko" ? `${Math.round(n / MILESTONE)}만` : fmt(n);
+}
+
+// Progress toward the next 10,000 step. The bar always spans the current step, ends labelled.
+export function renderProgress(keys: number) {
+  const start = Math.floor(keys / MILESTONE) * MILESTONE;
+  const end = start + MILESTONE;
+  $("progress-fill").style.transform = `scaleX(${(keys - start) / MILESTONE})`;
+  setText("bar-start", stepLabel(start));
+  setText("bar-end", stepLabel(end));
+  setText("keys-sub", t("toGo", { n: fmt(end - keys), goal: stepLabel(end) }));
+}
+
 export function compare(m: number): string {
   if (m >= ROUTE_M) return t("cmpRoute", { n: (m / ROUTE_M).toFixed(2) });
   if (m >= FIELD_M) return t("cmpFields", { n: fmt(m / FIELD_M) });

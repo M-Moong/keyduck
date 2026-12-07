@@ -19,7 +19,7 @@ const en = {
   left: "Left",
   right: "Right",
   middle: "Wheel button",
-  toGo: "{n} to 10,000 keys",
+  toGo: "{n} to {goal}",
   cmpPct: "≈ {n}% of a football field",
   cmpFields: "≈ {n} football fields",
   cmpRoute: "≈ {n}× Seoul–Busan as the crow flies",
@@ -61,6 +61,13 @@ const en = {
   testNotif: "Test notification",
   sendTest: "Send test notification",
   testSent: "Sent. Check that it appeared.",
+  badgeNone: "No 10,000 yet today",
+  badgeLine: "{n} × 10,000 today",
+  topLine: "Top key: {k}, {n}",
+  permLine: "Input Monitoring is off. Nothing is counted yet.",
+  openMain: "Open main window",
+  openDashboard: "Dashboard",
+  quit: "Quit",
 };
 
 export type Key = keyof typeof en;
@@ -84,7 +91,7 @@ const ko: Record<Key, string> = {
   left: "왼쪽",
   right: "오른쪽",
   middle: "휠 버튼",
-  toGo: "1만 타까지 {n}타",
+  toGo: "{goal} 타까지 {n}타",
   cmpPct: "축구장 길이의 {n}%",
   cmpFields: "축구장 {n}개 길이",
   cmpRoute: "서울–부산 직선거리의 {n}배",
@@ -126,6 +133,13 @@ const ko: Record<Key, string> = {
   testNotif: "테스트 알림",
   sendTest: "테스트 알림 보내기",
   testSent: "보냈어요. 알림이 떴는지 확인해 주세요.",
+  badgeNone: "오늘 아직 1만 타 전이에요",
+  badgeLine: "오늘 1만 타 {n}번 돌파",
+  topLine: "가장 많이: {k}, {n}",
+  permLine: "입력 모니터링이 꺼져 있어 아직 세지 못해요.",
+  openMain: "메인 창 열기",
+  openDashboard: "대시보드",
+  quit: "종료",
 };
 
 export const DICT: Record<Lang, Record<Key, string>> = { en, ko };

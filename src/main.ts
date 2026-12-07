@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Key, Lang } from "./i18n";
-import { $, fmt, fmtDist, fmtWheel, compare, keyLabel, MILESTONE, setText, state, t, translate, type Settings, type TopKey } from "./shared";
+import { $, fmt, fmtDist, fmtWheel, compare, keyLabel, MILESTONE, renderProgress, setText, state, t, translate, type Settings, type TopKey } from "./shared";
 import { anim, celebrate, cheekPop, glance, hop, leafSway, motion, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
 
 interface Dashboard {
@@ -123,8 +123,7 @@ function renderNumbers() {
   setText("clk-r", fmt(counts.right));
   setText("clk-m", fmt(counts.middle));
   setText("compare", compare(counts.distance_m));
-  setText("keys-sub", t("toGo", { n: fmt(MILESTONE - into) }));
-  $("progress-fill").style.transform = `scaleX(${into / MILESTONE})`;
+  renderProgress(counts.keys);
   const cycle = Math.floor(counts.keys / MILESTONE);
   if (into >= 8000 && cycle !== nearCycle) {
     nearCycle = cycle;
