@@ -25,7 +25,7 @@ interface CountsPayload {
 type Permission = "granted" | "denied";
 
 const root = document.documentElement;
-const MAX_BADGES = 4; // tiles that fit in one 320px row; older ones collapse into "+n"
+const MAX_BADGES = 3; // tiles that fit in one 320px row with the longest labels; older ones collapse into "+n"
 
 let running = false;
 let perm: Permission = "granted";

@@ -64,7 +64,7 @@ const en = {
   badgeNone: "No 10,000 yet today",
   badgeLine: "{n} × 10,000 today",
   topLine: "Top key: {k}, {n}",
-  permLine: "Input Monitoring is off. Nothing is counted yet.",
+  permLine: "Input Monitoring is off.",
   openMain: "Open main window",
   openDashboard: "Dashboard",
   quit: "Quit",
