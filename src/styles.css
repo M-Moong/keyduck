@@ -58,7 +58,9 @@ button { font: inherit; border: 0; cursor: pointer; color: var(--ink); backgroun
 button:active { transform: scale(0.96); }
 button:focus-visible, .switch input:focus-visible + span { outline: 2px solid var(--c-keys); outline-offset: 2px; }
 .chip { padding: 7px 14px; border-radius: 999px; background: var(--chip-bg); font-size: 13px; font-weight: 700; box-shadow: var(--shadow); }
-.gear { width: 36px; height: 36px; border-radius: 50%; background: var(--chip-bg); box-shadow: var(--shadow); font-size: 16px; display: grid; place-items: center; padding: 0; }
+.gear { width: 36px; height: 36px; border-radius: 50%; background: var(--chip-bg); box-shadow: var(--shadow); display: grid; place-items: center; padding: 0; }
+.gear svg { width: 22px; height: 22px; }
+#back::before { content: "← "; content: "← " / ""; }
 .btn { padding: 13px 18px; border-radius: 14px; font-size: 15px; font-weight: 700; }
 .btn.primary { background: var(--c-keys); color: #fff; }
 .btn.ghost { border: 1.5px solid var(--line); background: var(--sheet); }
@@ -144,6 +146,8 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 .view { min-height: 0; }
 .dash { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .form { margin: auto 0; }
+#settings { margin: 0; }
+.page-title { flex: none; font-size: 20px; margin: 0 0 12px; }
 .label { font-size: 13px; font-weight: 700; color: var(--sub); }
 .big {
   font-size: clamp(56px, 6.4vw, 96px);
