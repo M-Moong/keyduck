@@ -2,7 +2,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Lang } from "./i18n";
-import { $, countTo, fmt, fmtDist, fmtWheel, renderProgress, setText, t, translate, type Settings } from "./shared";
+import { $, count, distance, renderProgress, roll, setText, t, translate, wheelTurns, within, type Settings } from "./shared";
 import { celebrate, cheekPop, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
 
 interface Dashboard {
@@ -30,7 +30,7 @@ let settings: Settings = { language: "en", milestone_notifications: true };
 let keys = 0;
 let clicks = 0;
 let wheel = 0;
-let distance = 0;
+let moved = 0;
 // Bumped by every tracking-changed event, so a read that started earlier cannot overwrite it.
 let trackingSeq = 0;
 
@@ -41,11 +41,11 @@ function render(animate = false) {
     setDoze(false);
     stopBlink();
   }
-  countTo("keys", keys, fmt, animate);
+  roll("keys", keys, count(keys), animate);
   renderProgress(keys);
-  countTo("clicks", clicks, (v) => t("panelClicks", { n: fmt(v) }), animate);
-  countTo("wheel", wheel, (v) => t("panelWheel", { v: fmtWheel(v) }), animate);
-  countTo("move", distance, fmtDist, animate);
+  roll("clicks", clicks, within("panelClicks", "{n}", count(clicks)), animate);
+  roll("wheel", wheel, within("panelWheel", "{v}", wheelTurns(wheel)), animate);
+  roll("move", moved, distance(moved), animate);
   // A missing permission or a pause replaces the quiet line.
   const notice = perm === "denied" ? t("permLine") : running ? "" : t("panelPaused");
   setText("notice", notice);
@@ -62,7 +62,7 @@ function applyDashboard(d: Dashboard) {
   keys = d.keys;
   clicks = d.left_clicks + d.right_clicks + d.middle_clicks;
   wheel = d.wheel_turns ?? 0;
-  distance = d.move_m;
+  moved = d.move_m;
 }
 
 // A read that started before a tracking-changed event must not overwrite it.
@@ -92,7 +92,7 @@ function onCounts(p: CountsPayload) {
   keys = p.keys;
   clicks = p.clicks.left + p.clicks.right + p.clicks.middle;
   wheel = p.wheel_turns ?? 0;
-  distance = p.distance_m;
+  moved = p.distance_m;
   render(true);
   // Reactions only while visible and counting; a hidden panel stays still.
   if (!running || document.hidden) return;

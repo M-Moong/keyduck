@@ -1,4 +1,5 @@
 // Code both windows share: language, formatting and DOM translation.
+import NumberFlow, { canAnimate } from "number-flow";
 import { DICT, KEY_NAMES, KO_LETTERS, type Key, type Lang } from "./i18n";
 
 export interface TopKey {
@@ -21,38 +22,92 @@ export const setText = (id: string, s: string) => {
   $(id).textContent = s;
 };
 
-// Counting-up numbers. A new value continues from the one on screen and arrives within TWEEN_MS, so it
-// never falls further behind the 250ms updates. A lower value (new day) is set directly.
-const TWEEN_MS = 300;
-const tweens = new Map<string, { shown: number; raf: number; finish: () => void }>();
+// Rolling digits (number-flow). While typing, updates come every 250ms: at most one roll per ROLL_GAP_MS is
+// started and it ends before the next, so digits come to rest between rolls. The latest value is never dropped.
+const ROLL_GAP_MS = 500;
+const ROLL: EffectTiming = { duration: 350, easing: "cubic-bezier(0.2, 0.8, 0.2, 1)" };
 
-export function countTo(id: string, to: number, format: (v: number) => string, animate: boolean) {
-  const prev = tweens.get(id);
-  if (prev) cancelAnimationFrame(prev.raf);
-  const from = prev?.shown ?? to;
-  const write = (v: number) => {
-    tw.shown = v;
-    setText(id, format(v));
-  };
-  const tw = { shown: from, raf: 0, finish: () => write(to) };
-  tweens.set(id, tw);
-  if (!animate || to <= from || document.hidden || matchMedia("(prefers-reduced-motion: reduce)").matches) return write(to);
-  const start = performance.now();
-  const step = (now: number) => {
-    const p = Math.min(1, Math.max(0, (now - start) / TWEEN_MS));
-    write(from + (to - from) * p);
-    if (p < 1) tw.raf = requestAnimationFrame(step);
-  };
-  step(start);
+export interface Shown {
+  value: number;
+  digits: number;
+  group: boolean;
+  prefix: string;
+  suffix: string;
+}
+const numberFormat = (n: Shown) => ({ minimumFractionDigits: n.digits, maximumFractionDigits: n.digits, useGrouping: n.group });
+const numberText = (n: Shown) => n.prefix + n.value.toLocaleString(loc(), numberFormat(n)) + n.suffix;
+
+const shownNumber = (value: number, digits = 0, group = true, suffix = ""): Shown => ({ value, digits, group, prefix: "", suffix });
+export const count = (v: number) => shownNumber(Math.round(v));
+export const distance = (m: number) => (m >= 1000 ? shownNumber(m / 1000, 2, false, " km") : shownNumber(m, 1, false, " m"));
+export const wheelTurns = (v: number) => shownNumber(v, v >= 100 ? 0 : 1, true, t("wheelVal", { n: "" }));
+// Puts a number into a sentence such as "{n} clicks".
+export function within(key: Key, slot: string, n: Shown): Shown {
+  const [before, after] = t(key).split(slot);
+  return { ...n, prefix: before + n.prefix, suffix: n.suffix + after };
 }
 
-// A hidden page gets no animation frames, so finish at once.
+interface Roller {
+  el: NumberFlow;
+  raw: number;
+  text: string;
+  at: number;
+  timer: number;
+  apply: (animate: boolean) => void;
+}
+const rollers = new Map<string, Roller>();
+
+/// Shows `n` in element `id` and returns its full text. `raw` is the unconverted count: when it falls
+/// (a new day) the value is set without rolling.
+export function roll(id: string, raw: number, n: Shown, animate: boolean): string {
+  const text = numberText(n);
+  if (!canAnimate) {
+    setText(id, text);
+    return text;
+  }
+  let r = rollers.get(id);
+  if (!r) {
+    const el = document.createElement("number-flow") as NumberFlow;
+    el.trend = 1;
+    el.transformTiming = el.spinTiming = ROLL;
+    el.opacityTiming = { duration: 200, easing: "ease-out" };
+    $(id).replaceChildren(el);
+    r = { el, raw, text: "", at: 0, timer: 0, apply: () => {} };
+    rollers.set(id, r);
+    animate = false;
+  }
+  const roller = r;
+  const instant = !animate || raw < roller.raw || document.hidden;
+  const changed = text !== roller.text;
+  roller.raw = raw;
+  roller.text = text;
+  const lang = loc();
+  roller.apply = (rolling) => {
+    clearTimeout(roller.timer);
+    roller.timer = 0;
+    roller.at = performance.now();
+    const el = roller.el;
+    el.animated = rolling;
+    el.locales = lang;
+    el.format = numberFormat(n);
+    el.numberPrefix = n.prefix;
+    el.numberSuffix = n.suffix;
+    el.update(n.value);
+  };
+  if (instant) {
+    if (changed || roller.timer) roller.apply(false);
+  } else if (changed && !roller.timer) {
+    const wait = roller.at + ROLL_GAP_MS - performance.now();
+    if (wait <= 0) roller.apply(true);
+    else roller.timer = window.setTimeout(() => roller.apply(true), wait);
+  }
+  return text;
+}
+
+// A hidden page throttles timers, so show waiting values at once.
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) return;
-  for (const tw of tweens.values()) {
-    cancelAnimationFrame(tw.raf);
-    tw.finish();
-  }
+  for (const r of rollers.values()) if (r.timer) r.apply(false);
 });
 
 export function t(key: Key, vars: Record<string, string> = {}): string {
@@ -62,8 +117,6 @@ export function t(key: Key, vars: Record<string, string> = {}): string {
 }
 export const loc = () => (state.lang === "ko" ? "ko-KR" : "en-US");
 export const fmt = (n: number) => Math.round(n).toLocaleString(loc());
-export const fmtDist = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(2)} km` : `${m.toFixed(1)} m`);
-export const fmtWheel = (v: number) => t("wheelVal", { n: v >= 100 ? fmt(v) : v.toFixed(1) });
 // Step label for a multiple of 10,000 keys: "0", "1만" / "0", "10,000".
 export function stepLabel(n: number): string {
   if (n === 0) return "0";

@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Key, Lang } from "./i18n";
-import { $, countTo, fmt, fmtDist, fmtWheel, compare, hourRange, keyLabel, MILESTONE, renderProgress, setText, state, t, translate, type Settings, type TopKey } from "./shared";
+import { $, count, distance, fmt, roll, wheelTurns, compare, hourRange, keyLabel, MILESTONE, renderProgress, setText, state, t, translate, type Settings, type Shown, type TopKey } from "./shared";
 import { anim, celebrate, cheekPop, glance, hop, leafSway, motion, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
 
 interface HourKeys {
@@ -121,20 +121,16 @@ function say(cat: Say, force = false) {
 function renderNumbers(animate = false) {
   const clicks = clicksOf(counts);
   const into = counts.keys % MILESTONE;
-  countTo("keys", counts.keys, fmt, animate);
-  const stats: [string, number, (v: number) => string][] = [
-    ["clicks", clicks, fmt],
-    ["wheel", counts.wheel, fmtWheel],
-    ["move", counts.distance_m, fmtDist],
+  roll("keys", counts.keys, count(counts.keys), animate);
+  const stats: [string, number, Shown][] = [
+    ["clicks", clicks, count(clicks)],
+    ["wheel", counts.wheel, wheelTurns(counts.wheel)],
+    ["move", counts.distance_m, distance(counts.distance_m)],
   ];
-  for (const [id, value, format] of stats) {
-    // Size by the final text, so the font does not change while the number climbs.
-    $(id).classList.toggle("long", format(value).length > 9);
-    countTo(id, value, format, animate);
-  }
-  countTo("clk-l", counts.left, fmt, animate);
-  countTo("clk-r", counts.right, fmt, animate);
-  countTo("clk-m", counts.middle, fmt, animate);
+  for (const [id, raw, shown] of stats) $(id).classList.toggle("long", roll(id, raw, shown, animate).length > 9);
+  roll("clk-l", counts.left, count(counts.left), animate);
+  roll("clk-r", counts.right, count(counts.right), animate);
+  roll("clk-m", counts.middle, count(counts.middle), animate);
   setText("compare", compare(counts.distance_m));
   renderProgress(counts.keys);
   const cycle = Math.floor(counts.keys / MILESTONE);
