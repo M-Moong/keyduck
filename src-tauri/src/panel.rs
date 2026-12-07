@@ -11,7 +11,8 @@ use tauri::{AppHandle, Emitter, Manager, Position, WebviewUrl, WebviewWindow, We
 use crate::placement::{self, Area, Display};
 
 pub const LABEL: &str = "panel";
-pub const SIZE_PT: (f64, f64) = (320.0, 420.0);
+/// Same size as the milestone toast.
+pub const SIZE_PT: (f64, f64) = crate::toast::SIZE_PT;
 /// A click on the tray icon that lands right after the panel lost focus is the click that closed it.
 const REOPEN_GUARD: Duration = Duration::from_millis(300);
 

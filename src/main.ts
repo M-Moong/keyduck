@@ -504,6 +504,8 @@ async function init() {
         if (e.payload === "settings") {
           showView("settings");
           say("settings", true);
+        } else if (view === "settings") {
+          showView("dashboard");
         }
       }),
     ]);

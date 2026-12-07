@@ -87,7 +87,8 @@ export function renderProgress(keys: number) {
   }
   setText("bar-start", stepLabel(start));
   setText("bar-end", stepLabel(end));
-  setText("keys-sub", t("toGo", { n: fmt(end - keys), goal: stepLabel(end) }));
+  const sub = document.getElementById("keys-sub"); // not in the panel
+  if (sub) sub.textContent = t("toGo", { n: fmt(end - keys), goal: stepLabel(end) });
 }
 
 export function compare(m: number): string {

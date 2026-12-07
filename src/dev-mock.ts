@@ -53,6 +53,7 @@ export function installMock(params: URLSearchParams) {
             ],
       unranked: h < 10 ? keys : h === 14 ? Math.ceil(keys / 3) : 0,
     }));
+  if (params.has("big")) Object.assign(dash, { keys: 123456, left_clicks: 123456, right_clicks: 0, middle_clicks: 0, move_m: 123456.7, wheel_turns: 12345 });
   let permission = scenario === "denied" ? "denied" : "granted";
   // testfail = send_test_notification rejects, to show the error text.
   const settings = { language: params.get("lang") === "ko" ? "ko" : "en", milestone_notifications: true };
@@ -86,7 +87,6 @@ export function installMock(params: URLSearchParams) {
     open_permission_settings: () => undefined,
     open_main: () => undefined,
     hide_panel: () => undefined,
-    quit_app: () => undefined,
     send_test_notification: () =>
       params.has("testfail") ? Promise.reject("mock: notification not allowed") : undefined,
     restart_app: () => undefined,

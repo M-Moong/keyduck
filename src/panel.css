@@ -1,51 +1,20 @@
-/* Menu bar panel, 320x420. Same tokens, type and parts as the main window (styles.css). */
+/* Menu bar panel, 340x96 like the toast. Same tokens and parts as the main window (styles.css). */
 /* The window is transparent; the rounded card is the panel root and fills the window. */
 html, body { background: transparent; overflow: hidden; }
-.panel { height: 100vh; height: 100dvh; display: flex; flex-direction: column; gap: 8px; padding: 14px 16px 12px; overflow: hidden; background: var(--sheet); border: 1px solid var(--line); border-radius: 18px; }
-
-.p-head { flex: none; display: flex; align-items: center; justify-content: space-between; height: 28px; }
-.p-head-right { display: flex; align-items: center; gap: 8px; }
-
-.p-hero { flex: none; display: flex; align-items: center; gap: 12px; }
-.p-stage { position: relative; flex: none; width: 104px; }
-.p-stage .pet { width: 100%; }
-.p-stage .confetti { top: 50%; left: 50%; }
-.p-keys { min-width: 0; flex: 1; }
-.p-keys .big { font-size: 44px; margin-top: 2px; }
-.p-keys .big.long { font-size: 34px; }
-.p-keys .sub { margin: 2px 0 8px; font-size: 13px; }
-
-.p-badges { flex: none; min-height: 36px; }
-.badges { display: flex; gap: 6px; align-items: center; min-height: 30px; overflow: hidden; }
-.badge {
-  flex: none;
-  min-width: 40px;
-  height: 30px;
-  padding: 0 5px;
-  border-radius: 10px;
-  background: var(--card);
-  color: var(--c-keys);
-  font-size: 11px;
-  font-weight: 800;
-  display: grid;
-  place-items: center;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.badge.new { background: var(--c-keys); color: var(--bubble-ink); }
-.badge.more { background: transparent; color: var(--sub); }
-.p-badges .note { margin-top: 4px; }
-
-.p-stats { flex: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
-.p-stats .stat > b { font-size: 16px; }
-.p-stats .stat > b.long { font-size: 13px; }
-.p-stats .stat > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-
-.p-perm { flex: none; display: grid; gap: 8px; background: var(--card); border-radius: 14px; padding: 10px 12px; }
-.p-perm p { font-size: 12px; color: var(--sub); line-height: 1.45; }
-.p-perm .btn { padding: 9px 12px; font-size: 13px; }
-
-.p-foot { flex: none; margin-top: auto; display: flex; align-items: center; gap: 8px; }
-.panel .chip { background: var(--track); box-shadow: none; }
-.p-foot .chip { padding: 6px 11px; font-size: 12px; }
-.quiet { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--sub); padding: 6px 4px; }
+.panel { position: relative; height: 100vh; height: 100dvh; display: flex; align-items: center; gap: 8px; padding: 0 12px 0 6px; overflow: hidden; background: var(--sheet); border: 1px solid var(--line); border-radius: 20px; }
+.p-open { position: absolute; inset: 0; border-radius: inherit; }
+.p-open:active { transform: none; }
+.p-open:focus-visible, .p-open:focus { outline: 2px solid var(--c-keys); outline-offset: -3px; }
+.p-pet { position: relative; flex: none; width: 64px; pointer-events: none; }
+.p-pet .pet { width: 100%; }
+.p-pet .confetti { top: 50%; left: 50%; }
+.p-body { position: relative; min-width: 0; flex: 1; pointer-events: none; }
+.p-count { display: flex; align-items: baseline; gap: 6px; padding-right: 30px; margin-bottom: 4px; white-space: nowrap; }
+.p-count b { font-size: 24px; line-height: 1.1; font-weight: 800; letter-spacing: -0.02em; color: var(--c-keys); font-variant-numeric: tabular-nums; }
+.p-count span { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11px; font-weight: 700; color: var(--sub); }
+.panel .progress { height: 6px; }
+.panel .bar-ends { margin-top: 2px; font-size: 10px; }
+.p-line { margin-top: 3px; font-size: 11px; color: var(--sub); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.p-notice { color: var(--c-keys); font-weight: 700; }
+.p-gear { position: absolute; top: 8px; right: 8px; width: 26px; height: 26px; border-radius: 50%; background: var(--track); color: var(--sub); display: grid; place-items: center; padding: 0; }
+.p-gear svg { width: 16px; height: 16px; }

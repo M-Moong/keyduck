@@ -201,7 +201,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
                 show_main(app, None);
             }
         }
-        "dashboard" => show_main(app, None),
+        "dashboard" => show_main(app, Some("dashboard")),
         "settings" => show_main(app, Some("settings")),
         "quit" => app.exit(0),
         _ => {}
@@ -358,11 +358,11 @@ fn hide_toast(app: AppHandle) {
 #[tauri::command]
 fn open_main(app: AppHandle, view: String) -> Result<(), String> {
     let page = match view.as_str() {
-        "dashboard" => None,
-        "settings" => Some("settings"),
+        "dashboard" => "dashboard",
+        "settings" => "settings",
         other => return Err(format!("unknown view: {other}")),
     };
-    show_main(&app, page);
+    show_main(&app, Some(page));
     Ok(())
 }
 
@@ -414,11 +414,6 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
 #[tauri::command]
 fn hide_panel(app: AppHandle) {
     panel::hide(&app);
-}
-
-#[tauri::command]
-fn quit_app(app: AppHandle) {
-    app.exit(0);
 }
 
 
@@ -501,8 +496,7 @@ pub fn run() {
             send_test_notification,
             hide_toast,
             open_main,
-            hide_panel,
-            quit_app
+            hide_panel
         ])
         .run(tauri::generate_context!())
         .expect("error while running Desktrace");

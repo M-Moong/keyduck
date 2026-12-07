@@ -1,8 +1,8 @@
-// Menu bar summary panel: today's numbers at a glance, controls, and the milestone badges.
+// Menu bar summary panel: one small card. Clicking it opens the dashboard.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Lang } from "./i18n";
-import { $, countTo, fmt, fmtDist, fmtWheel, keyLabel, MILESTONE, renderProgress, setText, stepLabel, t, translate, type Settings, type TopKey } from "./shared";
+import { $, countTo, fmt, fmtDist, fmtWheel, renderProgress, setText, t, translate, type Settings } from "./shared";
 import { celebrate, cheekPop, mountPet, setDoze, setSleep, startBlink, stopBlink, tapPaw } from "./pet";
 
 interface Dashboard {
@@ -13,19 +13,16 @@ interface Dashboard {
   middle_clicks: number;
   move_m: number;
   wheel_turns?: number;
-  top_keys?: TopKey[];
 }
 interface CountsPayload {
   keys: number;
   clicks: { left: number; right: number; middle: number };
   distance_m: number;
   wheel_turns?: number;
-  top_keys?: TopKey[];
 }
 type Permission = "granted" | "denied";
 
 const root = document.documentElement;
-const MAX_BADGES = 3; // tiles that fit in one 320px row with the longest labels; older ones collapse into "+n"
 
 let running = false;
 let perm: Permission = "granted";
@@ -34,46 +31,10 @@ let keys = 0;
 let clicks = 0;
 let wheel = 0;
 let distance = 0;
-let top: TopKey[] = [];
-let badgeCount = 0;
 // Bumped by every tracking-changed event, so a read that started earlier cannot overwrite it.
 let trackingSeq = 0;
 
-// One badge per 10,000 keys passed today, labelled like the progress bar ends; newest last.
-
-function renderBadges() {
-  const host = $("badges");
-  const n = Math.floor(keys / MILESTONE);
-  host.replaceChildren();
-  host.hidden = n === 0;
-  setText("badge-line", n === 0 ? t("badgeNone") : t("badgeLine", { n: fmt(n) }));
-  if (n > MAX_BADGES) {
-    const more = document.createElement("span");
-    more.className = "badge more";
-    more.textContent = `+${fmt(n - MAX_BADGES)}`;
-    host.append(more);
-  }
-  for (let k = Math.max(1, n - MAX_BADGES + 1); k <= n; k++) {
-    const tile = document.createElement("span");
-    tile.className = k === n ? "badge new" : "badge";
-    tile.textContent = stepLabel(k * MILESTONE);
-    host.append(tile);
-  }
-  if (n > badgeCount && n > 0 && !document.hidden) {
-    const newest = host.querySelector(".badge.new");
-    newest?.animate([{ transform: "scale(0.5)" }, { transform: "scale(1.15)" }, { transform: "scale(1)" }], { duration: 400, easing: "ease-out" });
-  }
-  badgeCount = n;
-}
-
-function renderTop() {
-  const first = top[0];
-  setText("top", first ? t("topLine", { k: keyLabel(first.key), n: t("pressCount", { n: fmt(first.count) }) }) : t("topKeysEmpty"));
-}
-
 function render(animate = false) {
-  setText("status", t(running ? "counting" : "stopped"));
-  setText("toggle", t(running ? "pause" : "resume"));
   root.dataset.state = running ? "running" : "stopped";
   setSleep(!running);
   if (!running) {
@@ -81,20 +42,15 @@ function render(animate = false) {
     stopBlink();
   }
   countTo("keys", keys, fmt, animate);
-  $("keys").classList.toggle("long", fmt(keys).length > 6);
   renderProgress(keys);
-  const stats: [string, number, (v: number) => string][] = [
-    ["clicks", clicks, fmt],
-    ["wheel", wheel, fmtWheel],
-    ["move", distance, fmtDist],
-  ];
-  for (const [id, value, format] of stats) {
-    $(id).classList.toggle("long", format(value).length > 9);
-    countTo(id, value, format, animate);
-  }
-  renderBadges();
-  renderTop();
-  $("perm").hidden = perm !== "denied";
+  countTo("clicks", clicks, (v) => t("panelClicks", { n: fmt(v) }), animate);
+  countTo("wheel", wheel, (v) => t("panelWheel", { v: fmtWheel(v) }), animate);
+  countTo("move", distance, fmtDist, animate);
+  // A missing permission or a pause replaces the quiet line.
+  const notice = perm === "denied" ? t("permLine") : running ? "" : t("panelPaused");
+  setText("notice", notice);
+  $("notice").hidden = !notice;
+  $("stats").hidden = !!notice;
 }
 
 function applyLang(l: Lang) {
@@ -107,7 +63,6 @@ function applyDashboard(d: Dashboard) {
   clicks = d.left_clicks + d.right_clicks + d.middle_clicks;
   wheel = d.wheel_turns ?? 0;
   distance = d.move_m;
-  top = d.top_keys ?? [];
 }
 
 // A read that started before a tracking-changed event must not overwrite it.
@@ -138,7 +93,6 @@ function onCounts(p: CountsPayload) {
   clicks = p.clicks.left + p.clicks.right + p.clicks.middle;
   wheel = p.wheel_turns ?? 0;
   distance = p.distance_m;
-  top = p.top_keys ?? [];
   render(true);
   // Reactions only while visible and counting; a hidden panel stays still.
   if (!running || document.hidden) return;
@@ -198,19 +152,11 @@ async function init() {
   });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") void hidePanel();
-  });
-  $("toggle").addEventListener("click", async () => {
-    try {
-      await invoke(running ? "stop_tracking" : "start_tracking");
-    } catch {
-      // the next tracking-changed or refresh shows the real state
-    }
-    await refresh();
+    // Enter with nothing focused does what a click on the card does.
+    else if (e.key === "Enter" && document.activeElement === document.body) void openMain("dashboard");
   });
   $("go-dashboard").addEventListener("click", () => void openMain("dashboard"));
   $("go-settings").addEventListener("click", () => void openMain("settings"));
-  $("open-main-perm").addEventListener("click", () => void openMain("dashboard"));
-  $("quit").addEventListener("click", () => invoke("quit_app"));
 
   translate(settings.language);
   await refresh();

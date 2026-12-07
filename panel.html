@@ -10,50 +10,21 @@
   </head>
   <body>
     <div class="panel">
-      <header class="p-head">
-        <span class="brand" data-i18n="appName"></span>
-        <div class="p-head-right">
-          <span id="status" class="pill"></span>
-          <button id="toggle" class="chip" type="button"></button>
-        </div>
-      </header>
-
-      <section class="p-hero">
-        <div id="stage" class="p-stage">
-          <div id="confetti" class="confetti" aria-hidden="true"></div>
-        </div>
-        <div class="p-keys">
-          <p class="label" data-i18n="keys"></p>
-          <div id="keys" class="big">0</div>
-          <p id="keys-sub" class="sub"></p>
-          <div class="progress" aria-hidden="true"><div id="progress-fill" class="fill"></div></div>
-          <div class="bar-ends"><span id="bar-start"></span><span id="bar-end"></span></div>
-        </div>
-      </section>
-
-      <section class="p-badges">
-        <div id="badges" class="badges"></div>
-        <p id="badge-line" class="note"></p>
-      </section>
-
-      <section class="p-stats">
-        <div class="stat"><span data-i18n="clicks"></span><b id="clicks">0</b></div>
-        <div class="stat"><span data-i18n="wheel"></span><b id="wheel">0</b></div>
-        <div class="stat"><span data-i18n="distance"></span><b id="move">0 m</b></div>
-      </section>
-
-      <p id="top" class="note"></p>
-
-      <div id="perm" class="p-perm" hidden>
-        <p data-i18n="permLine"></p>
-        <button id="open-main-perm" class="btn primary wide" type="button" data-i18n="openMain"></button>
+      <!-- Covers the whole card; the content above it lets clicks through. -->
+      <button id="go-dashboard" class="p-open" type="button" tabindex="0" data-i18n-label="openMain"></button>
+      <div id="stage" class="p-pet">
+        <div id="confetti" class="confetti" aria-hidden="true"></div>
       </div>
-
-      <footer class="p-foot">
-        <button id="go-dashboard" class="chip" type="button" data-i18n="openDashboard"></button>
-        <button id="go-settings" class="chip" type="button" data-i18n="settings"></button>
-        <button id="quit" class="quiet" type="button" data-i18n="quit"></button>
-      </footer>
+      <div class="p-body">
+        <p class="p-count"><b id="keys">0</b><span data-i18n="keys"></span></p>
+        <div class="progress" aria-hidden="true"><div id="progress-fill" class="fill"></div></div>
+        <div class="bar-ends"><span id="bar-start"></span><span id="bar-end"></span></div>
+        <p id="stats" class="p-line"><span id="clicks"></span> · <span id="wheel"></span> · <span id="move"></span></p>
+        <p id="notice" class="p-line p-notice" role="status" hidden></p>
+      </div>
+      <button id="go-settings" class="p-gear" type="button" tabindex="0" data-i18n-label="settings">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
     </div>
   </body>
 </html>

@@ -95,7 +95,7 @@ fn clamp(v: i32, lo: i32, hi: i32) -> i32 {
 mod tests {
     use super::*;
 
-    const PANEL: (f64, f64) = (320.0, 420.0);
+    const PANEL: (f64, f64) = crate::panel::SIZE_PT;
 
     /// Built-in 1512x982 pt display at 2x, menu bar 37 pt tall: the work area starts below it.
     fn builtin_work() -> Area {
@@ -110,7 +110,7 @@ mod tests {
     fn panel_hangs_below_the_menu_bar_icon_and_is_centred_on_it() {
         let icon = icon_on_builtin(2000);
         let (x, y) = panel_origin(icon, PANEL, 2.0, builtin_work());
-        assert_eq!(x, 2022 - 320); // icon centre 2022, panel 640 px wide
+        assert_eq!(x, 2022 - 340); // icon centre 2022, panel 680 px wide
         assert_eq!(y, 74 + 12);
     }
 
@@ -119,7 +119,7 @@ mod tests {
         let left = panel_origin(icon_on_builtin(0), PANEL, 2.0, builtin_work());
         assert_eq!(left.0, 0);
         let right = panel_origin(icon_on_builtin(3000), PANEL, 2.0, builtin_work());
-        assert_eq!(right.0, 3024 - 640);
+        assert_eq!(right.0, 3024 - 680);
     }
 
     #[test]
@@ -128,19 +128,19 @@ mod tests {
         let work = Area { x: -6016, y: -300 + 40, w: 6016, h: 3340 };
         let icon = Area { x: -4100, y: -300, w: 44, h: 40 };
         let (x, y) = panel_origin(icon, PANEL, 2.0, work);
-        assert!(x >= work.x && x + 640 <= work.right(), "x {x} outside {work:?}");
-        assert!(y >= work.y && y + 840 <= work.bottom());
+        assert!(x >= work.x && x + 680 <= work.right(), "x {x} outside {work:?}");
+        assert!(y >= work.y && y + 192 <= work.bottom());
     }
 
     #[test]
     fn mixed_scale_factors_use_the_clicked_displays_scale() {
-        // 1x external display: the same 320x420 pt panel is 320x420 px, not 640x840.
+        // 1x external display: the same 340x96 pt panel is 340x96 px, not 680x192.
         let work = Area { x: 3024, y: 25, w: 3008, h: 1667 };
         let icon = Area { x: 5000, y: 0, w: 22, h: 25 };
         let (x, _) = panel_origin(icon, PANEL, 1.0, work);
-        assert_eq!(x, 5011 - 160);
+        assert_eq!(x, 5011 - 170);
         let (x2, _) = panel_origin(icon, PANEL, 2.0, work);
-        assert_eq!(x2, 5011 - 320);
+        assert_eq!(x2, 5011 - 340);
     }
 
     #[test]
@@ -149,7 +149,7 @@ mod tests {
         let icon = Area { x: 1800, y: 1050, w: 24, h: 24 };
         // The icon sits in the taskbar, below the work area: the panel's bottom edge stops at the work area's bottom.
         let (_, y) = panel_origin(icon, PANEL, 1.0, work);
-        assert_eq!(y, 1040 - 420);
+        assert_eq!(y, 1040 - 96);
     }
 
     /// A macOS display in points, 37 pt menu bar.
@@ -174,7 +174,7 @@ mod tests {
                 for (d, ix) in [(first, 1200), (second, x + 2000), (first, 1200)] {
                     let top = d.bounds.y;
                     let got = tray_panel_origin(&displays, (ix + 11, top + 12), tray(ix, top, d.tray_scale), PANEL);
-                    assert_eq!(got, Some((ix + 11 - 160, top + 37)), "scales {s1}/{s2}, second at {x},{y}, icon {ix}");
+                    assert_eq!(got, Some((ix + 11 - 170, top + 37)), "scales {s1}/{s2}, second at {x},{y}, icon {ix}");
                 }
             }
         }
@@ -184,7 +184,7 @@ mod tests {
     fn icon_reported_on_the_other_display_falls_back_to_the_pointer() {
         let displays = [mac(0, 0, 1512, 982, 2.0), mac(1512, 0, 3008, 1692, 2.0)];
         let got = tray_panel_origin(&displays, (4000, 10), tray(1200, 0, 2.0), PANEL);
-        assert_eq!(got, Some((4000 - 160, 37)));
+        assert_eq!(got, Some((4000 - 170, 37)));
     }
 
     #[test]
