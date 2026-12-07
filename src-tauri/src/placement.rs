@@ -17,6 +17,38 @@ impl Area {
     fn bottom(&self) -> i32 {
         self.y + self.h
     }
+    fn contains(&self, p: (i32, i32)) -> bool {
+        p.0 >= self.x && p.0 < self.right() && p.1 >= self.y && p.1 < self.bottom()
+    }
+}
+
+/// One display in desktop units: logical points on macOS, physical pixels on Windows.
+#[derive(Clone, Copy, Debug)]
+pub struct Display {
+    pub bounds: Area,
+    pub work: Area,
+    /// Desktop units per logical point of window size.
+    pub per_pt: f64,
+    /// The tray icon rectangle arrives multiplied by this (macOS: the display's scale factor).
+    pub tray_scale: f64,
+}
+
+/// The display under the pointer. Falls back to the first one (the primary).
+pub fn display_at(displays: &[Display], p: (i32, i32)) -> Option<Display> {
+    displays.iter().find(|d| d.bounds.contains(p)).or(displays.first()).copied()
+}
+
+/// Panel position on the display that was clicked. The pointer picks the display, because the
+/// scaled tray rectangle alone can match two displays with different scale factors.
+pub fn tray_panel_origin(displays: &[Display], cursor: (i32, i32), tray: Area, size_pt: (f64, f64)) -> Option<(i32, i32)> {
+    let d = display_at(displays, cursor)?;
+    let unit = |v: i32| (v as f64 / d.tray_scale).round() as i32;
+    let mut icon = Area { x: unit(tray.x), y: unit(tray.y), w: unit(tray.w), h: unit(tray.h) };
+    // If macOS reports the icon of another display's menu bar, open under the pointer instead.
+    if !d.bounds.contains((icon.x + icon.w / 2, icon.y + icon.h / 2)) {
+        icon = Area { x: cursor.0, y: cursor.1, w: 0, h: 0 };
+    }
+    Some(panel_origin(icon, size_pt, d.per_pt, d.work))
 }
 
 /// Gaps and margins in logical points.
@@ -118,6 +150,48 @@ mod tests {
         // The icon sits in the taskbar, below the work area: the panel's bottom edge stops at the work area's bottom.
         let (_, y) = panel_origin(icon, PANEL, 1.0, work);
         assert_eq!(y, 1040 - 420);
+    }
+
+    /// A macOS display in points, 37 pt menu bar.
+    fn mac(x: i32, y: i32, w: i32, h: i32, scale: f64) -> Display {
+        Display { bounds: Area { x, y, w, h }, work: Area { x, y: y + 37, w, h: h - 37 }, per_pt: 1.0, tray_scale: scale }
+    }
+
+    /// What tray-icon sends for a 22x24 pt icon at point (x, y) on a display of this scale.
+    fn tray(x: i32, y: i32, scale: f64) -> Area {
+        let px = |v: i32| (v as f64 * scale) as i32;
+        Area { x: px(x), y: px(y), w: px(22), h: px(24) }
+    }
+
+    #[test]
+    fn two_displays_open_the_panel_under_the_clicked_icon() {
+        for (s1, s2) in [(2.0, 2.0), (2.0, 1.0), (1.0, 2.0)] {
+            let first = mac(0, 0, 1512, 982, s1);
+            // Right of, left of and above the first display.
+            for (x, y) in [(1512, 0), (-3008, -400), (-500, -1692)] {
+                let second = mac(x, y, 3008, 1692, s2);
+                let displays = [first, second];
+                for (d, ix) in [(first, 1200), (second, x + 2000), (first, 1200)] {
+                    let top = d.bounds.y;
+                    let got = tray_panel_origin(&displays, (ix + 11, top + 12), tray(ix, top, d.tray_scale), PANEL);
+                    assert_eq!(got, Some((ix + 11 - 160, top + 37)), "scales {s1}/{s2}, second at {x},{y}, icon {ix}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn icon_reported_on_the_other_display_falls_back_to_the_pointer() {
+        let displays = [mac(0, 0, 1512, 982, 2.0), mac(1512, 0, 3008, 1692, 2.0)];
+        let got = tray_panel_origin(&displays, (4000, 10), tray(1200, 0, 2.0), PANEL);
+        assert_eq!(got, Some((4000 - 160, 37)));
+    }
+
+    #[test]
+    fn display_under_the_pointer_is_found_for_the_toast() {
+        let displays = [mac(0, 0, 1512, 982, 2.0), mac(1512, 0, 3008, 1692, 2.0)];
+        assert_eq!(display_at(&displays, (1200, 500)).unwrap().bounds.x, 0);
+        assert_eq!(display_at(&displays, (1600, 500)).unwrap().bounds.x, 1512);
     }
 
     #[test]

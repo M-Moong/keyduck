@@ -5,9 +5,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
-use crate::placement::{self, Area};
+use crate::{panel, placement};
 
 pub const LABEL: &str = "toast";
 pub const SIZE_PT: (f64, f64) = (340.0, 96.0);
@@ -48,16 +48,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
 /// Shows the toast on the display under the pointer and hides it after 5 s.
 pub fn show(app: &AppHandle, keys: u64, test: bool) -> Result<(), String> {
     let window = app.get_webview_window(LABEL).ok_or("toast window is missing")?;
-    let cursor = app.cursor_position().map_err(|e| e.to_string())?;
-    let monitor = app
-        .monitor_from_point(cursor.x, cursor.y)
-        .map_err(|e| e.to_string())?
-        .or_else(|| app.primary_monitor().ok().flatten())
-        .ok_or("no display found")?;
-    let work = monitor.work_area();
-    let area = Area { x: work.position.x, y: work.position.y, w: work.size.width as i32, h: work.size.height as i32 };
-    let (x, y) = placement::top_right_origin(SIZE_PT, monitor.scale_factor(), area);
-    window.set_position(PhysicalPosition::new(x, y)).map_err(|e| e.to_string())?;
+    let (displays, cursor) = panel::desktop(app)?;
+    let d = placement::display_at(&displays, cursor).ok_or("no display found")?;
+    let (x, y) = placement::top_right_origin(SIZE_PT, d.per_pt, d.work);
+    panel::move_to(&window, x, y)?;
     window.show().map_err(|e| e.to_string())?;
     app.emit_to(LABEL, "toast-show", Payload { keys, test }).map_err(|e| e.to_string())?;
 
