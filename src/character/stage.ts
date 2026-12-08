@@ -29,6 +29,7 @@ export class Stage {
   private raf = 0;
   private timer = 0;
   private last = 0;
+  private shake = [0, 0]; // px offset of the stage, set by each key report, decays in tick
 
   constructor(private host: HTMLElement) {
     this.still = new Still(host);
@@ -60,7 +61,14 @@ export class Stage {
 
   keys(n: number) {
     if (document.hidden) return;
-    if (this.show) this.show.keys(Math.min(n, MAX_KEYS), KEY_SPAN);
+    if (this.show) {
+      this.show.keys(Math.min(n, MAX_KEYS), KEY_SPAN);
+      if (!calm.matches) {
+        // Capped at 3 px so fast typing never piles up.
+        const a = Math.random() * 6.283;
+        this.shake = this.shake.map((v, i) => Math.max(-3, Math.min(3, v + 2 * (i ? Math.sin(a) : Math.cos(a)))));
+      }
+    }
     else this.still.squash();
     this.wake();
   }
@@ -260,6 +268,11 @@ export class Stage {
     this.last = now;
     for (let left = dt; left > 1e-5; left -= 1 / 30) show.step(Math.min(left, 1 / 30));
     show.draw();
+    if (this.shake[0] || this.shake[1]) {
+      const k = Math.exp(-dt * 18);
+      this.shake = this.shake.map((v) => (Math.abs(v * k) < 0.05 ? 0 : v * k));
+      this.host.style.transform = this.shake[0] || this.shake[1] ? `translate3d(${this.shake[0]}px,${this.shake[1]}px,0)` : "";
+    }
     this.next(show.want());
   };
 
