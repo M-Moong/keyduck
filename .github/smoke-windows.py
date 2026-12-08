@@ -265,12 +265,13 @@ def save(name, picture):
 
 
 def card_pixels(picture, before, left, top):
-    """Where the toast's white card is (right of the character): the share of white pixels, and of changed ones."""
+    """Where the toast's character is (left end of the card): the share of yellow pixels, and of changed ones.
+    The white card cannot be told from the white page behind it, the yellow duck can."""
     width, _, bgra = picture
-    at = [(y * width + x) * 4 for y in range(top + 24, top + 72, 2) for x in range(left + 90, left + 280, 2)]
-    white = sum(min(bgra[i:i + 3]) >= 250 for i in at)
+    at = [(y * width + x) * 4 for y in range(top + 20, top + 76, 2) for x in range(left + 20, left + 80, 2)]
+    yellow = sum(bgra[i + 2] > 200 and bgra[i + 1] > 150 and bgra[i] < 120 for i in at)
     changed = sum(bgra[i:i + 3] != before[2][i:i + 3] for i in at)
-    return white / len(at), changed / len(at)
+    return yellow / len(at), changed / len(at)
 
 
 def toast(window, label):
@@ -291,8 +292,8 @@ def toast(window, label):
         samples.append((round(taken, 2), *(round(v, 2) for v in card_pixels(picture, before, left, top))))
         if at in (0.3, 2.0, 4.5):
             save(f"6-toast-{label}-{at}s", picture)
-    print(f"toast, {label}: window {left},{top},{right},{bottom}; (seconds, white, changed): {samples}")
-    shown = [t for t, white, changed in samples if white > 0.5 and changed > 0.4]
+    print(f"toast, {label}: window {left},{top},{right},{bottom}; (seconds, yellow, changed): {samples}")
+    shown = [t for t, yellow, changed in samples if yellow > 0.15 and changed > 0.4]
     check(bool(shown), f"toast, {label}: the card is painted (seen at {shown} s)")
     wait(lambda: not set(windows_of(app.pid)) - before_windows, 8)
 
@@ -392,9 +393,14 @@ def tray():
     # Typed and quit within about a second: only saving on Quit can keep all of them.
     for _ in range(20):
         tap(0x5A)
-    tap(0x26, flags=1)  # Up goes to the last item, Quit
-    tap(0x0D)
-    check(wait(lambda: app.poll() is not None, 10), "Quit in the menu ends the app")
+    menu_rect = wintypes.RECT()
+    user32.GetWindowRect(user32.FindWindowW("#32768", None), ctypes.byref(menu_rect))
+    print(f"menu at {menu_rect.left},{menu_rect.top},{menu_rect.right},{menu_rect.bottom}")
+    click_at((menu_rect.left + menu_rect.right) / 2, menu_rect.bottom - 16)  # Quit, the last item
+    ended = wait(lambda: app.poll() is not None, 10)
+    if not ended:
+        shot("10-after-quit")
+    check(ended, "Quit in the menu ends the app")
     time.sleep(1)
     check(counts()[0] - saved >= 20, f"Quit saves what was just typed (got {counts()[0] - saved} of 20 or more)")
 
