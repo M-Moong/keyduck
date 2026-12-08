@@ -3,6 +3,7 @@ name = "desktrace"
 version = "0.1.0"
 description = "Daily keyboard and mouse usage counter"
 authors = []
+license = "MIT"
 edition = "2021"
 
 [lib]
