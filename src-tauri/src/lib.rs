@@ -591,6 +591,8 @@ pub fn run() {
     tauri::Builder::default()
         // Must be the first plugin. A second start shows this instance's window and exits.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app, None)))
+        // Windows: tao's raw input registration keeps a low-level keyboard hook from seeing keys typed into our own window.
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .on_window_event(|window, event| {
             if window.label() == panel::LABEL {
                 if let tauri::WindowEvent::Focused(false) = event {
