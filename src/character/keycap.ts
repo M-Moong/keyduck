@@ -338,6 +338,8 @@ export class Keycap {
     g.ellipse(W / 2, foot - 1, 29 * spread, 4.5 * spread, 0, 0, 7);
     g.fill();
 
+    // Steam rises behind the cap, so it never covers the word.
+    for (const b of this.bits) if (b.kind === "steam") this.drawBit(g, b);
     this.squash();
     // Tilt around the foot, the top a little more than the foot.
     g.translate(W / 2, foot - this.hopY);
@@ -346,7 +348,7 @@ export class Keycap {
     g.translate(-W / 2, -foot);
     g.drawImage(this.flat, 0, 0, W, H);
     g.setTransform(k, 0, 0, k, 0, 0);
-    for (const b of this.bits) this.drawBit(g, b);
+    for (const b of this.bits) if (b.kind !== "steam") this.drawBit(g, b);
   }
 
   // Row by row: the top sinks as one piece, so the word stays sharp, and the side below it is squeezed and bulges.
