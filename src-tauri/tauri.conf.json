@@ -1,7 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Keyduck",
-  "version": "0.1.0",
   "identifier": "com.desktrace.app",
   "build": {
     "beforeDevCommand": "pnpm dev",
