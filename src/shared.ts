@@ -61,6 +61,7 @@ interface Roller {
   raw: number;
   text: string;
   at: number; // when the shown number last changed
+  timer: number; // a coalesced update waiting
 }
 const rollers = new Map<string, Roller>();
 
@@ -79,13 +80,22 @@ export function roll(id: string, raw: number, n: Shown, animate: boolean): strin
     el.transformTiming = el.spinTiming = ROLL;
     el.opacityTiming = { duration: 100, easing: "ease-out" };
     $(id).replaceChildren(el);
-    r = { el, raw, text: "", at: 0 };
+    r = { el, raw, text: "", at: 0, timer: 0 };
     rollers.set(id, r);
     animate = false;
   }
-  // Rolling digits cost ~12 ms of main thread per update; under fast typing they would overlap anyway, so only roll after a pause.
+  // A number-flow update costs ~12 ms of main thread, so it runs at most every 400 ms; a burst of
+  // reports shows its latest value then, without rolling. Rolling only follows a pause.
   const now = performance.now();
-  const rolling = animate && raw >= r.raw && !document.hidden && now - r.at > 250;
+  const wait = 400 - (now - r.at);
+  if (animate && wait > 0 && text !== r.text) {
+    r.raw = raw;
+    clearTimeout(r.timer);
+    r.timer = window.setTimeout(() => roll(id, raw, n, false), wait);
+    return text;
+  }
+  clearTimeout(r.timer);
+  const rolling = animate && raw >= r.raw && !document.hidden;
   r.raw = raw;
   if (text === r.text) return text;
   r.text = text;
