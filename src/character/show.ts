@@ -380,9 +380,8 @@ export class Show {
     const hop = Math.sin(Math.PI * Math.min(this.hopCap / 0.16, 1)) * 0.28;
     this.capWord.visible = false;
     if (!cap.visible) return;
-    if (phase === "out") {
-      cap.material.color.set(CHARS[this.ch.id].colors.base);
-    }
+    const { colors } = CHARS[this.chosen];
+    cap.material.color.set(colors.base);
     // Leans towards the viewer and wobbles like a spinning top, so that it reads as a keycap.
     cap.position.set(p.x, 0.3 * k + hop, p.z);
     cap.rotation.set(0.85 + Math.sin(a * 0.5) * 0.1, a, 0);
@@ -392,7 +391,8 @@ export class Show {
     const m = this.capWord.material;
     if (!m.map) m.needsUpdate = true;
     m.map = m.alphaMap = map;
-    m.color.set(color);
+    // The cat's word is purple for the pale patch on its head; on the purple keycap it needs the patch's colour.
+    m.color.set(this.chosen === "cat" ? colors.a : color);
     const tilt = cap.rotation.x;
     const top = 0.19 * cap.scale.y;
     this.capWord.visible = true;
