@@ -18,7 +18,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use stats::{
     crossed_milestones, group_thousands, hour_keys, px_to_meters, summarize, top_keys,
-    DaySummary, DashboardTotals, HourKeys, KeyCount, Pending, KEY_CODES,
+    DaySummary, DashboardTotals, Delta, HourKeys, KeyCount, Pending, KEY_CODES,
 };
 use tauri::image::Image;
 use tauri::menu::{MenuBuilder, MenuEvent, MenuItem};
@@ -41,6 +41,56 @@ pub struct TrayItems {
     dist: MenuItem<tauri::Wry>,
     wheel: MenuItem<tauri::Wry>,
     toggle: MenuItem<tauri::Wry>,
+    dashboard: MenuItem<tauri::Wry>,
+    settings: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+}
+
+/// The tray menu texts, top to bottom. The wording follows src/i18n.ts.
+fn menu_labels(language: &str, total: &Delta, running: bool) -> [String; 8] {
+    let keys = group_thousands(total.keys);
+    let clicks = group_thousands(total.left + total.right + total.middle);
+    let meters = px_to_meters(total.move_px);
+    let turns = total.wheel_turns;
+    if language == "ko" {
+        [
+            format!("키 입력: {keys}"),
+            format!("클릭: {clicks}"),
+            format!("마우스 이동: {meters:.1} m"),
+            format!("휠: {turns:.1}바퀴"),
+            if running { "일시정지" } else { "재개" }.into(),
+            "대시보드 열기".into(),
+            "설정".into(),
+            "종료".into(),
+        ]
+    } else {
+        [
+            format!("Keys: {keys}"),
+            format!("Clicks: {clicks}"),
+            format!("Mouse: {meters:.1} m"),
+            format!("Wheel: {turns:.1} turns"),
+            if running { "Pause" } else { "Resume" }.into(),
+            "Open dashboard".into(),
+            "Settings".into(),
+            "Quit".into(),
+        ]
+    }
+}
+
+fn show_menu(app: &AppHandle, language: &str, total: &Delta, running: bool) {
+    let Some(m) = app.try_state::<TrayItems>() else { return };
+    let items = [&m.keys, &m.clicks, &m.dist, &m.wheel, &m.toggle, &m.dashboard, &m.settings, &m.quit];
+    for (item, text) in items.into_iter().zip(menu_labels(language, total, running)) {
+        let _ = item.set_text(text);
+    }
+}
+
+/// Reads today's counts and writes the whole menu: at launch and when the language changes.
+fn refresh_menu(app: &AppHandle, language: &str) {
+    let state = app.state::<AppState>();
+    let total = today_summary(&state).map(|t| t.summary.total).unwrap_or_default();
+    let running = state.tracker.lock().unwrap().is_some();
+    show_menu(app, language, &total, running);
 }
 
 #[derive(Serialize)]
@@ -364,13 +414,9 @@ fn spawn_ticker(app: AppHandle) {
                 }
 
                 if beat && tick % 8 == 0 {
-                    if let Some(items) = app.try_state::<TrayItems>() {
-                        let _ = items.keys.set_text(format!("Keys: {}", group_thousands(keys)));
-                        let clicks = s.total.left + s.total.right + s.total.middle;
-                        let _ = items.clicks.set_text(format!("Clicks: {}", group_thousands(clicks)));
-                        let _ = items.dist.set_text(format!("Mouse: {:.1} m", px_to_meters(s.total.move_px)));
-                        let _ = items.wheel.set_text(format!("Wheel: {:.1} turns", s.total.wheel_turns));
-                        let _ = items.toggle.set_text(if running { "Stop" } else { "Start" });
+                    let language = load_settings(&state.db.lock().unwrap()).map(|st| st.language);
+                    if let Ok(language) = language {
+                        show_menu(&app, &language, &s.total, running);
                     }
                 }
             }
@@ -476,6 +522,7 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
         load_settings(&conn)?
     };
     show_name(&app, &settings.language);
+    refresh_menu(&app, &settings.language);
     let _ = app.emit("settings-changed", &settings);
     Ok(())
 }
@@ -545,11 +592,16 @@ pub fn run() {
                 wanted: AtomicBool::new(true),
             });
 
-            let keys = MenuItem::with_id(app, "keys", "Keys: 0", false, None::<&str>)?;
-            let clicks = MenuItem::with_id(app, "clicks", "Clicks: 0", false, None::<&str>)?;
-            let dist = MenuItem::with_id(app, "dist", "Mouse: 0.0 m", false, None::<&str>)?;
-            let wheel = MenuItem::with_id(app, "wheel", "Wheel: 0.0 turns", false, None::<&str>)?;
-            let toggle = MenuItem::with_id(app, "toggle", "Start", true, None::<&str>)?;
+            // Texts are written by refresh_menu below, in the app language.
+            let item = |id: &str, enabled: bool| MenuItem::with_id(app, id, "", enabled, None::<&str>);
+            let keys = item("keys", false)?;
+            let clicks = item("clicks", false)?;
+            let dist = item("dist", false)?;
+            let wheel = item("wheel", false)?;
+            let toggle = item("toggle", true)?;
+            let dashboard = item("dashboard", true)?;
+            let settings = item("settings", true)?;
+            let quit = item("quit", true)?;
             let menu = MenuBuilder::new(app)
                 .item(&keys)
                 .item(&clicks)
@@ -557,10 +609,10 @@ pub fn run() {
                 .item(&wheel)
                 .separator()
                 .item(&toggle)
-                .text("dashboard", "Open Dashboard")
-                .text("settings", "Settings")
+                .item(&dashboard)
+                .item(&settings)
                 .separator()
-                .text("quit", "Quit")
+                .item(&quit)
                 .build()?;
             TrayIconBuilder::with_id("tray")
                 .icon_templated(Image::from_bytes(tray_pose::frame(Pose::Still))?)
@@ -574,8 +626,9 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
-            app.manage(TrayItems { keys, clicks, dist, wheel, toggle });
+            app.manage(TrayItems { keys, clicks, dist, wheel, toggle, dashboard, settings, quit });
             show_name(app.handle(), &language);
+            refresh_menu(app.handle(), &language);
 
             if !input::permission_granted() {
                 input::request_permission();
@@ -612,7 +665,19 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stats::Delta;
+
+    #[test]
+    fn menu_labels_follow_the_language() {
+        let total = Delta { keys: 12_345, left: 1, right: 2, middle: 3, wheel_turns: 4.25, ..Default::default() };
+        assert_eq!(
+            menu_labels("ko", &total, true),
+            ["키 입력: 12,345", "클릭: 6", "마우스 이동: 0.0 m", "휠: 4.2바퀴", "일시정지", "대시보드 열기", "설정", "종료"]
+        );
+        assert_eq!(
+            menu_labels("en", &total, false),
+            ["Keys: 12,345", "Clicks: 6", "Mouse: 0.0 m", "Wheel: 4.2 turns", "Resume", "Open dashboard", "Settings", "Quit"]
+        );
+    }
 
     #[test]
     fn crossing_ten_thousand_shows_one_toast_for_10000() {
