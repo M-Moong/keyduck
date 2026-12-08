@@ -136,6 +136,8 @@ def scan_codes():
     time.sleep(8)
     gained = {k: v - names.get(k, 0) for k, v in key_names().items() if v != names.get(k, 0)}
     check(counts()[0] - before == 5, f"scan codes: 5 keys, program text not counted (got {counts()[0] - before})")
+    # Letters are saved with the input language ("KeyY.en", "KeyY.ko"), which depends on the machine.
+    gained = {k.split(".")[0]: v for k, v in gained.items()}
     check(gained == {"KeyY": 1, "ArrowLeft": 1}, f"scan codes: ranked as KeyY and ArrowLeft (got {gained})")
 
 
