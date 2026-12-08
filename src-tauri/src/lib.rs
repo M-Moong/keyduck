@@ -686,6 +686,7 @@ pub fn run() {
             get_picture,
             send_test_notification,
             hide_toast,
+            update::check_update,
             update::install_update,
             open_main,
             hide_panel

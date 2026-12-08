@@ -4,6 +4,7 @@
 // opened (click "Open System Settings"), grant (permission granted after 1.5s),
 // milestone (fire a milestone), typing (simulate fast typing), page=settings,
 // char=duck|dog|cat, pic (an own picture is set),
+// update=latest|available (otherwise the check fails, as with no readable release),
 // demo (a plausible working day for the README pictures; window.__mock.type(n) then presses n keys),
 // race (paused at launch; tracking-changed(true) arrives while the first get_dashboard is still in flight).
 type Handler = (event: { event: string; id: number; payload: unknown }) => void;
@@ -122,6 +123,17 @@ export function installMock(params: URLSearchParams) {
     send_test_notification: () =>
       params.has("testfail") ? Promise.reject("mock: notification not allowed") : undefined,
     restart_app: () => undefined,
+    "plugin:app|version": () => "1.0.0",
+    check_update: () =>
+      new Promise((resolve, reject) =>
+        setTimeout(() => {
+          const u = params.get("update");
+          if (u === "latest") resolve(null);
+          else if (u === "available") resolve("1.1.0");
+          else reject("mock: no release");
+        }, 400),
+      ),
+    install_update: () => new Promise(() => {}),
   };
 
   Object.assign(window, {

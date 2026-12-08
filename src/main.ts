@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import type { Key, Lang } from "./i18n";
 import { $, anim, count, DEFAULTS, distance, fmt, roll, wheelTurns, compare, hourRange, keyLabel, MILESTONE, renderProgress, setText, state, t, translate, type Settings, type Shown, type TopKey } from "./shared";
@@ -270,6 +271,34 @@ function renderSettings() {
   $("pic-note").classList.toggle("warn", picNote !== "pictureHint");
   $("pic-remove").hidden = $("fit").hidden = !pic;
   if (pic) for (const k of FIT) slider(k).value = String(pic[k]);
+  renderUpdate();
+}
+
+// The note under the version. "available" and later states turn the button into Install.
+const UPDATE_NOTE = { idle: null, checking: "updateChecking", latest: "updateLatest", failed: "updateCheckFailed", available: "updateTitle", installing: "updateBusy", installFailed: "updateFailed" } as const;
+let update: keyof typeof UPDATE_NOTE = "idle";
+let appVersion = "";
+
+function renderUpdate() {
+  const note = UPDATE_NOTE[update];
+  const install = update === "available" || update === "installing" || update === "installFailed";
+  setText("version", t("version", { v: appVersion }));
+  setText("update-result", note ? t(note) : "");
+  setText("update", t(install ? "updateInstall" : "updateCheck"));
+  ($("update") as HTMLButtonElement).disabled = update === "checking" || update === "installing";
+}
+
+async function onUpdateClick() {
+  const install = update === "available" || update === "installFailed";
+  update = install ? "installing" : "checking";
+  renderUpdate();
+  try {
+    if (install) await invoke("install_update"); // the app restarts when this succeeds
+    else update = (await invoke<string | null>("check_update")) ? "available" : "latest";
+  } catch {
+    update = install ? "installFailed" : "failed";
+  }
+  renderUpdate();
 }
 
 const FIT = ["zoom", "x", "y"] as const;
@@ -512,6 +541,7 @@ function bindUi() {
       setText("test-result", String(e));
     }
   });
+  $("update").addEventListener("click", () => void onUpdateClick());
   document.querySelectorAll<HTMLButtonElement>("[data-lang]").forEach((b) => {
     b.addEventListener("click", () => {
       if (b.dataset.lang !== settings.language) {
@@ -588,6 +618,7 @@ async function init() {
   } catch {
     // keep English defaults when the backend has no settings yet
   }
+  appVersion = await getVersion().catch(() => "");
   applyLang(settings.language);
   void applyLook();
 

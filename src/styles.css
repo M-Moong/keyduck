@@ -244,7 +244,7 @@ number-flow { --number-flow-mask-height: 0.15em; margin-block: calc(-2 * round(n
 .pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--c-keys); animation: breathe 1.4s ease-in-out infinite; }
 @keyframes breathe { 50% { transform: scale(1.5); opacity: 0.5; } }
 .row-set { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border-radius: 16px; padding: 16px; margin-top: 10px; font-size: 15px; font-weight: 600; }
-#test-notif { background: var(--track); }
+#test-notif, #update { background: var(--track); }
 .seg { display: inline-flex; background: var(--track); border-radius: 11px; padding: 3px; }
 .seg button { padding: 6px 12px; border-radius: 8px; color: var(--sub); font-size: 13px; font-weight: 700; }
 .seg button[aria-pressed="true"] { background: var(--sheet); color: var(--ink); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12); }
