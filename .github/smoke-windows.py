@@ -4,7 +4,7 @@ Starts the app, sends real (injected) input, reads the counts from its database,
 letters into Notepad, starts it a second time, uses the settings page, test toast, tray icon, panel and
 menu, and takes pictures of the desktop. Exits non-zero when something is wrong.
 """
-import ctypes, os, sqlite3, subprocess, sys, time, winreg
+import ctypes, os, sqlite3, struct, subprocess, sys, time, winreg, zlib
 from ctypes import wintypes
 
 user32 = ctypes.windll.user32
@@ -226,6 +226,77 @@ def in_window(hwnd):
     return corner.x, corner.y, size.right, size.bottom
 
 
+def grab():
+    """The primary screen as (width, height, BGRA bytes), taken in milliseconds (`shot` takes seconds)."""
+    gdi32 = ctypes.windll.gdi32
+    user32.GetDC.restype = gdi32.CreateCompatibleDC.restype = ctypes.c_void_p
+    gdi32.CreateCompatibleBitmap.restype = gdi32.SelectObject.restype = ctypes.c_void_p
+    gdi32.CreateCompatibleDC.argtypes = gdi32.DeleteDC.argtypes = gdi32.DeleteObject.argtypes = [ctypes.c_void_p]
+    gdi32.CreateCompatibleBitmap.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int]
+    gdi32.SelectObject.argtypes = [ctypes.c_void_p] * 2
+    gdi32.BitBlt.argtypes = [ctypes.c_void_p] + [ctypes.c_int] * 4 + [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, wintypes.DWORD]
+    gdi32.GetDIBits.argtypes = [ctypes.c_void_p] * 2 + [wintypes.UINT] * 2 + [ctypes.c_void_p] * 2 + [wintypes.UINT]
+    user32.ReleaseDC.argtypes = [ctypes.c_void_p] * 2
+    width, height = user32.GetSystemMetrics(0), user32.GetSystemMetrics(1)
+    screen = user32.GetDC(None)
+    memory = gdi32.CreateCompatibleDC(screen)
+    bitmap = gdi32.CreateCompatibleBitmap(screen, width, height)
+    old = gdi32.SelectObject(memory, bitmap)
+    gdi32.BitBlt(memory, 0, 0, width, height, screen, 0, 0, 0x40CC0020)  # SRCCOPY | CAPTUREBLT
+    gdi32.SelectObject(memory, old)
+    header = ctypes.create_string_buffer(struct.pack("<IiiHHIIiiII", 40, width, -height, 1, 32, 0, 0, 0, 0, 0, 0))
+    pixels = ctypes.create_string_buffer(width * height * 4)
+    gdi32.GetDIBits(memory, bitmap, 0, height, pixels, header, 0)
+    gdi32.DeleteObject(bitmap)
+    gdi32.DeleteDC(memory)
+    user32.ReleaseDC(None, screen)
+    return width, height, pixels.raw
+
+
+def save(name, picture):
+    width, height, bgra = picture
+    rgb = bytearray(width * height * 3)
+    rgb[0::3], rgb[1::3], rgb[2::3] = bgra[2::4], bgra[1::4], bgra[0::4]
+    rows = b"".join(b"\0" + bytes(rgb[y * width * 3:(y + 1) * width * 3]) for y in range(height))
+    chunk = lambda kind, data: struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+    with open(os.path.join(SHOTS, name + ".png"), "wb") as f:
+        f.write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0))
+                + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b""))
+
+
+def card_pixels(picture, before, left, top):
+    """Where the toast's white card is (right of the character): the share of white pixels, and of changed ones."""
+    width, _, bgra = picture
+    at = [(y * width + x) * 4 for y in range(top + 24, top + 72, 2) for x in range(left + 90, left + 280, 2)]
+    white = sum(min(bgra[i:i + 3]) >= 250 for i in at)
+    changed = sum(bgra[i:i + 3] != before[2][i:i + 3] for i in at)
+    return white / len(at), changed / len(at)
+
+
+def toast(window, label):
+    """Clicks the test button and watches the screen: the card itself must appear, not only its window."""
+    x, y, width, _ = in_window(window)
+    before_windows, before = set(windows_of(app.pid)), grab()
+    click_at(x + width - 124, y + 521)  # "Send test notification", the last row (English, 880 px wide)
+    if not wait(lambda: set(windows_of(app.pid)) - before_windows, 5):
+        check(False, f"toast, {label}: its window appears")
+        return
+    appeared = time.time()
+    left, top, right, bottom = windows_of(app.pid)[(set(windows_of(app.pid)) - before_windows).pop()]
+    samples = []
+    for at in (0.1, 0.3, 0.6, 1.0, 1.5, 2.0, 3.0, 4.5):
+        time.sleep(max(0, appeared + at - time.time()))
+        taken = time.time() - appeared
+        picture = grab()
+        samples.append((round(taken, 2), *(round(v, 2) for v in card_pixels(picture, before, left, top))))
+        if at in (0.3, 2.0, 4.5):
+            save(f"6-toast-{label}-{at}s", picture)
+    print(f"toast, {label}: window {left},{top},{right},{bottom}; (seconds, white, changed): {samples}")
+    shown = [t for t, white, changed in samples if white > 0.5 and changed > 0.4]
+    check(bool(shown), f"toast, {label}: the card is painted (seen at {shown} s)")
+    wait(lambda: not set(windows_of(app.pid)) - before_windows, 8)
+
+
 def settings_and_toast(window):
     focus(window)
     x, y, width, _ = in_window(window)
@@ -233,12 +304,14 @@ def settings_and_toast(window):
     click_at(x + scene - 36, y + 34)
     time.sleep(2)
     shot("5-settings")
-    before = set(windows_of(app.pid))
-    click_at(x + width - 124, y + 521)  # "Send test notification", the last row (English, 880 px wide)
-    check(wait(lambda: set(windows_of(app.pid)) - before, 10), "settings: the test toast appears")
-    time.sleep(1.5)
-    shot("6-toast")
-    print("toast window:", [windows_of(app.pid)[w] for w in set(windows_of(app.pid)) - before])
+    # Windows with "animation effects" off asks pages for reduced motion: the card must show either way.
+    animations = wintypes.BOOL()
+    user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(animations), 0)
+    for enabled in (animations.value, 1 - animations.value):
+        user32.SystemParametersInfoW(0x1043, 0, ctypes.c_void_p(enabled), 2)
+        time.sleep(2)
+        toast(window, "animations-on" if enabled else "animations-off")
+    user32.SystemParametersInfoW(0x1043, 0, ctypes.c_void_p(animations.value), 2)
 
 
 def tray_rect():
@@ -289,20 +362,25 @@ def tray():
     shot("7-tray")
 
     before = set(windows_of(app.pid))
-    click_at(x, y)
-    seen, end = [], time.time() + 5
-    while time.time() < end:  # watched closely: a panel that closes at once would be missed otherwise
-        now = (sorted(set(windows_of(app.pid)) - before), title(user32.GetForegroundWindow()))
-        if not seen or seen[-1][1:] != now:
-            seen.append((round(5 - end + time.time(), 2), *now))
-        time.sleep(0.01)
-    print("after the left click (seconds, new windows, foreground):", seen)
-    check(set(windows_of(app.pid)) - before, "left click on the tray icon opens the panel")
-    time.sleep(2)
-    shot("8-panel")
-    print("panel window:", [windows_of(app.pid)[w] for w in set(windows_of(app.pid)) - before])
-    tap(0x1B)
-    check(wait(lambda: not set(windows_of(app.pid)) - before, 10), "Esc closes the panel")
+    opened = closed = 0
+    new = lambda: set(windows_of(app.pid)) - before
+    for attempt in range(1, 11):
+        click_at(x, y)
+        if not wait(new, 3):
+            print(f"panel: attempt {attempt} did not open; foreground {title(user32.GetForegroundWindow())!r}")
+            continue
+        opened += 1
+        if attempt == 1:
+            time.sleep(2)
+            shot("8-panel")
+            left, top, right, bottom = windows_of(app.pid)[new().pop()]
+            check((right - left, bottom - top) == (340, 96), f"the panel window has no frame (is {right - left}x{bottom - top})")
+        tap(0x1B)
+        wait(lambda: not new(), 3)
+        closed += not new()
+        time.sleep(1)
+    check(opened == 10, f"left click on the tray icon opens the panel ({opened} of 10)")
+    check(closed == opened, f"Esc closes it ({closed} of {opened})")
 
     time.sleep(7)
     click_at(x, y, right=True)
