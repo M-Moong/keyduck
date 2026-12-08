@@ -72,6 +72,14 @@ pub fn panel_origin(icon: Area, size_pt: (f64, f64), scale: f64, work: Area) -> 
     (x, clamp(y, work.y, work.bottom() - h))
 }
 
+/// For a window of `inner` size with a `frame` around it (title bar and borders), all in physical pixels:
+/// its new inner size as `w` and `h`, and its new top-left corner. None when it fits the work area as it is.
+pub fn fit_window(work: Area, inner: (i32, i32), frame: (i32, i32)) -> Option<Area> {
+    let w = inner.0.min(work.w - frame.0);
+    let h = inner.1.min(work.h - frame.1);
+    ((w, h) != inner).then(|| Area { x: work.x + (work.w - w - frame.0) / 2, y: work.y, w, h })
+}
+
 /// Top-right corner of the work area, below the menu bar. Used by the toast.
 pub fn top_right_origin(size_pt: (f64, f64), scale: f64, work: Area) -> (i32, i32) {
     let (w, _h) = to_px(size_pt, scale);
@@ -104,6 +112,14 @@ mod tests {
 
     fn icon_on_builtin(x: i32) -> Area {
         Area { x, y: 0, w: 44, h: 74 }
+    }
+
+    #[test]
+    fn a_window_is_made_smaller_only_when_it_does_not_fit() {
+        let work = |w, h| Area { x: 0, y: 0, w, h };
+        assert_eq!(fit_window(work(1920, 1032), (880, 740), (16, 39)), None);
+        assert_eq!(fit_window(work(1366, 720), (880, 740), (16, 39)), Some(Area { x: 235, y: 0, w: 880, h: 681 }));
+        assert_eq!(fit_window(work(800, 560), (880, 740), (16, 39)), Some(Area { x: 0, y: 0, w: 784, h: 521 }));
     }
 
     #[test]

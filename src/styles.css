@@ -223,6 +223,18 @@ number-flow { --number-flow-mask-height: 0.15em; margin-block: calc(-2 * round(n
 .tip ol { margin: 4px 0 0; padding-left: 18px; font-weight: 700; }
 .tip small { display: block; margin-top: 4px; font-size: 11px; opacity: 0.8; }
 
+/* A window made to fit a low screen (see fit_main_window): tighter rows, and the chart takes what is left. */
+@media (max-height: 660px) {
+  .sheet { padding-top: 14px; padding-bottom: 12px; }
+  .page-title { font-size: 17px; margin-bottom: 4px; }
+  .big { font-size: 44px; }
+  .sub { margin: 2px 0 6px; }
+  .stats { margin-top: 10px; padding-top: 8px; }
+  .lower { gap: 8px; margin-top: 8px; }
+  .lower h2 { margin-bottom: 5px; }
+  .chart { min-height: 50px; }
+}
+
 /* Onboarding and settings */
 .lead { font-size: 15px; line-height: 1.55; }
 .privacy { font-size: 13px; color: var(--sub); margin: 10px 0 18px; line-height: 1.5; }

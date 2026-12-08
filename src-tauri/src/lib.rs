@@ -283,6 +283,27 @@ fn show_name(app: &AppHandle, language: &str) {
     }
 }
 
+/// On a screen too low or narrow for the configured size, the whole window goes inside the work area.
+fn fit_main_window(app: &AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    let (Ok(Some(monitor)), Ok(outer), Ok(inner)) = (w.current_monitor(), w.outer_size(), w.inner_size()) else { return };
+    let work = monitor.work_area();
+    let work = placement::Area {
+        x: work.position.x,
+        y: work.position.y,
+        w: work.size.width as i32,
+        h: work.size.height as i32,
+    };
+    let frame = (outer.width as i32 - inner.width as i32, outer.height as i32 - inner.height as i32);
+    let Some(fit) = placement::fit_window(work, (inner.width as i32, inner.height as i32), frame) else { return };
+    let size = tauri::PhysicalSize::new(fit.w as u32, fit.h as u32);
+    let scale = monitor.scale_factor();
+    let least = |configured: f64, now: u32| ((configured * scale).round() as u32).min(now);
+    let _ = w.set_min_size(Some(tauri::PhysicalSize::new(least(800.0, size.width), least(700.0, size.height))));
+    let _ = w.set_size(size);
+    let _ = w.set_position(tauri::PhysicalPosition::new(fit.x, fit.y));
+}
+
 /// Moves the menu bar keyboard. Reads only the in-memory key counter, never the database.
 fn spawn_tray(app: AppHandle) {
     std::thread::spawn(move || {
@@ -570,8 +591,6 @@ pub fn run() {
     tauri::Builder::default()
         // Must be the first plugin. A second start shows this instance's window and exits.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app, None)))
-        // Windows: tao's raw input registration keeps the keyboard hook from seeing keys typed into our own window.
-        .device_event_filter(tauri::DeviceEventFilter::Always)
         .on_window_event(|window, event| {
             if window.label() == panel::LABEL {
                 if let tauri::WindowEvent::Focused(false) = event {
@@ -632,6 +651,7 @@ pub fn run() {
                 })
                 .build(app)?;
             app.manage(TrayItems { keys, clicks, dist, wheel, toggle, dashboard, settings, quit });
+            fit_main_window(app.handle());
             show_name(app.handle(), &language);
             refresh_menu(app.handle(), &language);
 
