@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { $, count, DEFAULTS, distance, renderProgress, roll, setText, t, translate, wheelTurns, within, type Settings } from "./shared";
 import { lookOf } from "./character/look";
-import { Still } from "./character/still";
+import { Keycap } from "./character/keycap";
 
 interface Dashboard {
   running: boolean;
@@ -27,7 +27,7 @@ const root = document.documentElement;
 let running = false;
 let perm: Permission = "granted";
 let settings = DEFAULTS;
-let still: Still;
+let cap: Keycap;
 let keys = 0;
 let clicks = 0;
 let wheel = 0;
@@ -54,7 +54,7 @@ function applySettings(s: Settings) {
   translate(s.language);
   render();
   void lookOf(s).then((look) => {
-    if (s === settings) still.set(look);
+    if (s === settings) void cap.set(look);
   });
 }
 
@@ -91,10 +91,10 @@ function onCounts(p: CountsPayload) {
   wheel = p.wheel_turns ?? 0;
   moved = p.distance_m;
   render(true);
-  // Reactions only while visible and counting; a hidden panel stays still.
-  if (!running || document.hidden) return;
-  if (dKeys > 0) still.squash();
-  else if (dClicks > 0) still.squash(0.5);
+  if (!running) return;
+  // Keys tire the character while the panel is hidden, too; it moves only while visible.
+  if (dKeys > 0) cap.keys(dKeys, !document.hidden);
+  else if (dClicks > 0 && !document.hidden) cap.click();
 }
 
 async function hidePanel() {
@@ -115,7 +115,7 @@ async function openMain(view: "dashboard" | "settings") {
 
 async function init() {
   if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
-  still = new Still($("stage"));
+  cap = new Keycap($("stage"));
 
   try {
     await Promise.all([
@@ -123,9 +123,10 @@ async function init() {
       listen<boolean>("tracking-changed", (e) => {
         trackingSeq++;
         running = e.payload;
+        if (!running) cap.rest();
         render();
       }),
-      listen<{ keys: number }>("milestone", () => still.hop()),
+      listen<{ keys: number }>("milestone", () => cap.hop()),
       listen<Permission>("permission-changed", (e) => {
         perm = e.payload;
         render();
@@ -138,7 +139,10 @@ async function init() {
     // the panel still works from its first read
   }
 
-  document.addEventListener("visibilitychange", () => root.toggleAttribute("data-paused", document.hidden));
+  document.addEventListener("visibilitychange", () => {
+    root.toggleAttribute("data-paused", document.hidden);
+    cap.wake();
+  });
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") void hidePanel();
     // Enter with nothing focused does what a click on the card does.
