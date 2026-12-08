@@ -6,6 +6,11 @@ on:
   push:
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: Build and check Windows only (saves macOS minutes)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -15,25 +20,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: macos-latest
-            name: macos
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            build: sh src-tauri/scripts/build-macos.sh
-            installer: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
-          - os: windows-latest
-            name: windows
-            targets: x86_64-pc-windows-msvc
-            build: pnpm tauri build --bundles nsis
-            installer: src-tauri/target/release/bundle/nsis/*.exe
-    runs-on: ${{ matrix.os }}
+        name: ${{ fromJSON(inputs.windows_only && '["windows"]' || '["macos","windows"]') }}
+    runs-on: ${{ matrix.name }}-latest
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.targets }}
+          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || 'x86_64-pc-windows-msvc' }}
       - name: Check that the tag is the app version
         if: github.ref_type == 'tag'
         shell: bash
@@ -56,11 +51,14 @@ jobs:
       - run: pnpm test
       - run: cargo test --locked
         working-directory: src-tauri
-      - run: ${{ matrix.build }}
+      - run: sh src-tauri/scripts/build-macos.sh
+        if: runner.os == 'macOS'
+      - run: pnpm tauri build --bundles nsis
+        if: runner.os == 'Windows'
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
-          path: ${{ matrix.installer }}
+          path: ${{ runner.os == 'macOS' && 'src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg' || 'src-tauri/target/release/bundle/nsis/*.exe' }}
           if-no-files-found: error
       - name: Smoke check the installer
         if: runner.os == 'Windows'
