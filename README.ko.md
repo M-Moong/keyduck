@@ -184,32 +184,8 @@ macOS 메뉴 막대나 Windows 트레이에 작은 키보드가 살아요. 쉴 �
 **어떻게 삭제해요?**
 종료한 뒤 앱을 지우고(Windows에서는 설정에서 제거), 위의 데이터 폴더를 지워요.
 
-## 개발
-
-[Node.js](https://nodejs.org), [pnpm](https://pnpm.io), [Rust](https://rustup.rs), [Tauri 2 준비 항목](https://v2.tauri.app/start/prerequisites/)이 필요해요.
-
-```sh
-pnpm install
-pnpm tauri dev                    # 실행
-pnpm test                         # 프런트엔드 테스트
-cd src-tauri && cargo test        # Rust 테스트
-```
-
-**빌드**
-
-```sh
-sh src-tauri/scripts/build-macos.sh   # macOS: 유니버설 .app과 .dmg
-pnpm tauri build --bundles nsis       # Windows: 설치 파일
-```
-
-macOS 스크립트에는 Rust 타깃 두 개가 필요해요(`rustup target add aarch64-apple-darwin x86_64-apple-darwin`). `.dmg`를 만들기 전에 번들 식별자를 기준으로 한 코드 요구 사항으로 앱을 다시 서명해서, 업데이트해도 입력 모니터링 권한이 유지돼요.
-
-**릴리스:** `src-tauri/Cargo.toml`의 `version`을 바꾸고(여기 한 곳뿐이에요), 그 폴더에서 `cargo check`로 `Cargo.lock`을 갱신하고, `CHANGELOG.md`에 항목을 적어 커밋한 뒤 `v1.0.0` 같은 태그를 올려요. GitHub Actions가 두 설치 파일을 만들어 초안 릴리스에 넣어요. *Release* 워크플로를 손으로 실행하면 릴리스 없이 설치 파일만 워크플로 아티팩트로 받는 테스트 빌드가 돼요.
-
-**그림:** 캐릭터는 코드로 만들어요(`src/character`). `pnpm dev`를 띄우고 `tools/render.html`을 열면 `src/assets`의 정지 그림, 앱 아이콘, 메뉴 막대 프레임을 그려요. `src-tauri/scripts/pack-icons.sh`는 앱 아이콘을 묶어요. 더는 쓰지 않는 첫 캐릭터는 `legacy/orange-character`에 있어요.
-
-**왜 `com.desktrace.app`인가요?** 앱의 예전 이름이 Desktrace였어요. 번들 식별자, 데이터 폴더, 실행 파일 이름을 그대로 둬야 기존 기록과 권한이 이어져요.
-
 ## 라이선스
 
 코드는 [MIT 라이선스](LICENSE)예요. 키덕 / Keyduck 이름, 아이콘, 캐릭터 디자인과 그림은 **MIT가 아니에요**. [ASSETS-LICENSE.md](ASSETS-LICENSE.md)를 확인해 주세요.
+
+소스에서 빌드하기: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (영어).
