@@ -1,6 +1,6 @@
 name: Release
 
-# A tag such as v0.1.0 makes a draft release. Started by hand, it only builds: the installers
+# A tag such as v1.0.0 makes a draft release. Started by hand, it only builds: the installers
 # are attached to the workflow run.
 on:
   push:
