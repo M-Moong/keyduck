@@ -8,6 +8,7 @@ mod stats;
 mod toast;
 mod tracker;
 mod tray_pose;
+mod update;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -591,6 +592,7 @@ pub fn run() {
     tauri::Builder::default()
         // Must be the first plugin. A second start shows this instance's window and exits.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app, None)))
+        .plugin(tauri_plugin_updater::Builder::new().build())
         // Windows: tao's raw input registration keeps a low-level keyboard hook from seeing keys typed into our own window.
         .device_event_filter(tauri::DeviceEventFilter::Always)
         .on_window_event(|window, event| {
@@ -662,6 +664,8 @@ pub fn run() {
             }
             toast::create(app.handle())?;
             app.manage(toast::Generation::default());
+            app.manage(update::Pending::default());
+            update::spawn_check(app.handle().clone());
             panel::create(app.handle())?;
             app.manage(panel::PanelState::default());
             spawn_ticker(app.handle().clone());
@@ -682,6 +686,7 @@ pub fn run() {
             get_picture,
             send_test_notification,
             hide_toast,
+            update::install_update,
             open_main,
             hide_panel
         ])

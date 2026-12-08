@@ -33,6 +33,15 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "ZFc1MGNuVnpkR1ZrSUdOdmJXMWxiblE2SUcxcGJtbHphV2R1SUhCMVlteHBZeUJyWlhrNklEZzFSalpHUVVaRlF6WkRSRGxHUVRrS1VsZFRjRzQ0TTBjdmRuSXlhRmx0VTJZeWNUTTRUM0JGVFhKb1FrbEhhbWQ1VGpKNVpVbzNObEpPVlVKc2IxQmFabmdyVWpSclUwY0s=",
+      "endpoints": [
+        "https://github.com/M-Moong/keyduck/releases/latest/download/latest.json"
+      ]
+    }
   }
 }

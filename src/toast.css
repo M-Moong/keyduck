@@ -37,3 +37,5 @@ html, body.toast-body { background: transparent; margin: 0; height: 100%; overfl
 .t-tag { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: var(--c-click); color: var(--bubble-ink); font-size: 10px; font-weight: 800; vertical-align: middle; }
 .t-line { font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t-close { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--track); color: var(--sub); font-size: 16px; line-height: 1; display: grid; place-items: center; padding: 0; }
+.t-install { flex: none; padding: 5px 10px; border-radius: 999px; background: var(--c-click); color: var(--bubble-ink); font-size: 12px; font-weight: 800; }
+.t-install:disabled { opacity: 0.6; }

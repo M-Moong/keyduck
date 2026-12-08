@@ -80,6 +80,11 @@ const en = {
   toastTest: "Test",
   toastTestLine: "This is only a test.",
   toastClose: "Close",
+  updateTitle: "An update is available",
+  updateLine: "Keyduck {v}",
+  updateInstall: "Install",
+  updateBusy: "Installing…",
+  updateFailed: "Update failed. Try again.",
 };
 
 export type Key = keyof typeof en;
@@ -164,6 +169,11 @@ const ko: Record<Key, string> = {
   toastTest: "테스트",
   toastTestLine: "테스트 알림이에요.",
   toastClose: "닫기",
+  updateTitle: "업데이트가 있어요",
+  updateLine: "키덕 {v}",
+  updateInstall: "설치",
+  updateBusy: "설치하는 중…",
+  updateFailed: "업데이트에 실패했어요. 다시 눌러 주세요.",
 };
 
 export const DICT: Record<Lang, Record<Key, string>> = { en, ko };

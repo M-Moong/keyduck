@@ -18,6 +18,11 @@ const HOLD: Duration = Duration::from_secs(5);
 pub struct Generation(AtomicU64);
 
 #[derive(Clone, Serialize)]
+struct UpdatePayload {
+    version: String,
+}
+
+#[derive(Clone, Serialize)]
 struct Payload {
     keys: u64,
     test: bool,
@@ -45,14 +50,19 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// Shows the toast on the display under the pointer and hides it after 5 s.
-pub fn show(app: &AppHandle, keys: u64, test: bool) -> Result<(), String> {
+/// Places the toast at the top right of the display under the pointer and shows it.
+fn place(app: &AppHandle) -> Result<(), String> {
     let window = app.get_webview_window(LABEL).ok_or("toast window is missing")?;
     let (displays, cursor) = panel::desktop(app)?;
     let d = placement::display_at(&displays, cursor).ok_or("no display found")?;
     let (x, y) = placement::top_right_origin(SIZE_PT, d.per_pt, d.work);
     panel::move_to(&window, x, y)?;
-    window.show().map_err(|e| e.to_string())?;
+    window.show().map_err(|e| e.to_string())
+}
+
+/// Shows the toast and hides it after 5 s.
+pub fn show(app: &AppHandle, keys: u64, test: bool) -> Result<(), String> {
+    place(app)?;
     app.emit_to(LABEL, "toast-show", Payload { keys, test }).map_err(|e| e.to_string())?;
 
     let gen = app.state::<Generation>().0.fetch_add(1, Ordering::SeqCst) + 1;
@@ -64,6 +74,13 @@ pub fn show(app: &AppHandle, keys: u64, test: bool) -> Result<(), String> {
         }
     });
     Ok(())
+}
+
+/// Shows the update offer. It stays until the user installs or closes it, and cancels any pending hide timer.
+pub fn show_update(app: &AppHandle, version: &str) -> Result<(), String> {
+    place(app)?;
+    app.state::<Generation>().0.fetch_add(1, Ordering::SeqCst);
+    app.emit_to(LABEL, "toast-update", UpdatePayload { version: version.into() }).map_err(|e| e.to_string())
 }
 
 pub fn hide(app: &AppHandle) {

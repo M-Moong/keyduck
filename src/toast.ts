@@ -9,6 +9,7 @@ const SHOW_MS = 4000; // exit starts here; the backend hides the window at 5 s
 const EXIT_MS = 260; // matches the exit animation in toast.css
 let timer = 0;
 let still: Still;
+let offering = false; // the card offers an update: it stays, and a click does not open the dashboard
 
 function exit(then?: () => void) {
   clearTimeout(timer);
@@ -19,6 +20,8 @@ function exit(then?: () => void) {
 }
 
 async function show(p: { keys: number; test: boolean }) {
+  offering = false;
+  $("t-install").hidden = true;
   try {
     const s = await invoke<Settings>("get_settings");
     translate(s.language);
@@ -41,15 +44,58 @@ async function show(p: { keys: number; test: boolean }) {
   timer = window.setTimeout(() => exit(), SHOW_MS);
 }
 
+async function offer(version: string) {
+  try {
+    const s = await invoke<Settings>("get_settings");
+    translate(s.language);
+    still.set(await lookOf(s));
+  } catch {
+    // keep the current language and character
+  }
+  offering = true;
+  setText("t-title", t("updateTitle"));
+  setText("t-line", t("updateLine", { v: version }));
+  $("t-tag").hidden = true;
+  const install = $("t-install") as HTMLButtonElement;
+  install.hidden = false;
+  install.disabled = false;
+  install.textContent = t("updateInstall");
+  const card = $("card");
+  card.classList.remove("in", "out");
+  void card.offsetWidth;
+  card.classList.add("in");
+  still.hop();
+  clearTimeout(timer);
+}
+
+async function install() {
+  const button = $("t-install") as HTMLButtonElement;
+  button.disabled = true;
+  button.textContent = t("updateBusy");
+  try {
+    await invoke("install_update"); // the app restarts when this succeeds
+  } catch {
+    button.disabled = false;
+    button.textContent = t("updateInstall");
+    setText("t-line", t("updateFailed"));
+  }
+}
+
 async function init() {
   still = new Still($("stage"));
+  $("t-install").addEventListener("click", (e) => {
+    e.stopPropagation();
+    void install();
+  });
   $("card").addEventListener("click", () => {
+    if (offering) return;
     void invoke("open_main", { view: "dashboard" });
   });
   $("t-close").addEventListener("click", (e) => {
     e.stopPropagation();
     exit(() => void invoke("hide_toast").catch(() => {}));
   });
+  await listen<{ version: string }>("toast-update", (e) => void offer(e.payload.version));
   await listen<{ keys: number; test: boolean }>("toast-show", (e) => void show(e.payload));
 }
 
