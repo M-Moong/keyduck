@@ -28,6 +28,8 @@ html, body.toast-body { background: transparent; margin: 0; height: 100%; overfl
   from { opacity: 1; transform: none; }
   to { opacity: 0; transform: translateY(6px) scale(0.98); }
 }
+/* Reduced motion removes the animations (styles.css), and the entrance is what makes the card visible. */
+@media (prefers-reduced-motion: reduce) { .toast-card.in { opacity: 1; } }
 .t-pet { position: relative; flex: none; width: 60px; height: 52px; }
 .t-pet .still { width: 60px; margin-top: -4px; }
 .t-text { min-width: 0; flex: 1; display: grid; gap: 2px; }

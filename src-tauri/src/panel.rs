@@ -31,7 +31,8 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
         .transparent(true)
-        .shadow(true)
+        // Windows draws a native shadow as a grey frame around the transparent rectangle.
+        .shadow(cfg!(target_os = "macos"))
         .visible(false)
         .build()?;
     #[cfg(target_os = "macos")]
