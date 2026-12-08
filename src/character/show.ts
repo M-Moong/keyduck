@@ -368,6 +368,8 @@ export class Show {
     // The word stays facing front: it is turned back about the body's own axis.
     const { legend } = this.ch;
     legend.rotation.y = -a;
+    // Turned back, it no longer matches the head's surface exactly and would sink into it.
+    legend.material.depthTest = phase === "done" && !this.face;
     legend.position.set(p.x - C * p.x + S * p.z, 0, p.z - C * p.z - S * p.x);
     // Once the keycap covers the head, the word is on the keycap instead: never two, never none.
     const covered = phase === "cap" || (phase !== "done" && size < 0.5);
