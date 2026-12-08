@@ -164,7 +164,7 @@ The data is in one folder. Quit Keyduck and delete the folder to erase everythin
 Check that Keyduck is on under **System Settings → Privacy & Security → Input Monitoring**, then restart the app. If it is on and still nothing is counted, remove Keyduck from that list with the − button, open the app and allow it again. Also check that counting is not paused.
 
 **I closed the window. Where is it?**
-Click the keyboard icon in the menu bar or tray. On Windows it may be among the hidden icons behind the **^** arrow.
+Click the keyboard icon in the menu bar or tray, click the Dock icon on macOS, or just open Keyduck again: only one copy runs. On Windows it may be among the hidden icons behind the **^** arrow.
 
 **How do I quit?**
 Right-click the keyboard icon and choose **Quit**.
@@ -176,10 +176,10 @@ Keyduck has no setting for that.
 Not in the app. Keyduck shows today only.
 
 **Which keys are counted?**
-Holding down a letter counts once. On macOS, Shift, Control, Option, Command and Caps Lock are not counted. On Windows they are part of the total but not of the key ranking. Function keys and the number pad may count toward the total without appearing in the ranking.
+Holding a key down counts once. On macOS, Shift, Control, Option, Command and Caps Lock are not counted. On Windows they are part of the total but not of the key ranking. Function keys and the number pad may count toward the total without appearing in the ranking.
 
 **Why are wheel turns and distance only estimates?**
-Mice and trackpads differ, and the system does not report real turns or centimetres.
+Mice and trackpads differ, and the system does not report real turns or centimetres. On Windows, a high-resolution wheel that reports less than one notch at a time is not counted.
 
 **How do I uninstall?**
 Quit, delete the app (on Windows, uninstall it from Settings), then delete the data folder above.

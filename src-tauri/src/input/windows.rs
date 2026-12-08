@@ -1,12 +1,12 @@
 //! Windows backend: rdev global hook. rdev::listen blocks forever and cannot be stopped,
 //! so one hook thread is spawned for the process and events go to the sink only while started.
-//! UNTESTED on Windows.
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, Once};
 
 use rdev::{Button as RButton, Event, EventType, Key};
 
-use crate::stats::{key_index, notches_to_turns, Button, InputEvent, Pending, N_KEYS};
+use crate::stats::{notches_to_turns, Button, InputEvent, Pending};
 
 type Sink = Arc<Pending>;
 
@@ -21,50 +21,53 @@ pub fn request_permission() {}
 
 pub struct Listener;
 
+/// What has to be remembered from one hook event to the next.
+#[derive(Default)]
+struct Hook {
+    last: Option<(f64, f64)>,
+    /// Keys currently down, so OS auto-repeat (repeated KeyPress) counts once.
+    held: HashSet<Key>,
+}
+
+impl Hook {
+    fn translate(&mut self, event: EventType) -> Option<InputEvent> {
+        match event {
+            EventType::KeyPress(key) => self.held.insert(key).then(|| InputEvent::Key(key_name(key))),
+            EventType::KeyRelease(key) => {
+                self.held.remove(&key);
+                None
+            }
+            EventType::ButtonPress(RButton::Left) => Some(InputEvent::Click(Button::Left)),
+            EventType::ButtonPress(RButton::Right) => Some(InputEvent::Click(Button::Right)),
+            EventType::ButtonPress(RButton::Middle) => Some(InputEvent::Click(Button::Middle)),
+            // rdev has already divided by WHEEL_DELTA (120), so this is whole notches.
+            // shortcut: rdev drops the rest, so wheels reporting less than a notch count nothing; needs an own hook.
+            EventType::Wheel { delta_y, .. } => Some(InputEvent::Wheel { turns: notches_to_turns(delta_y as f64) }),
+            EventType::MouseMove { x, y } => {
+                let (dx, dy) = self.last.map_or((0.0, 0.0), |(px, py)| (x - px, y - py));
+                self.last = Some((x, y));
+                Some(InputEvent::MouseMove { dx, dy })
+            }
+            _ => None,
+        }
+    }
+}
+
 pub fn start(sink: Sink) -> Result<Listener, String> {
     *ACTIVE_SINK.lock().unwrap() = Some(sink);
     SPAWN_HOOK.call_once(|| {
         std::thread::spawn(|| {
-            let mut last: Option<(f64, f64)> = None;
-            // Keys currently held, so OS auto-repeat (repeated KeyPress) counts once.
-            let mut held = [false; N_KEYS];
+            let mut hook = Hook::default();
             let res = rdev::listen(move |event: Event| {
-                let guard = ACTIVE_SINK.lock().unwrap();
-                let Some(sink) = guard.as_ref() else {
-                    last = None; // do not count the jump from movement while stopped
-                    return;
-                };
-                let ev = match event.event_type {
-                    EventType::KeyPress(key) => {
-                        let name = key_name(key);
-                        match name.and_then(key_index) {
-                            Some(i) if held[i] => None, // auto-repeat
-                            Some(i) => {
-                                held[i] = true;
-                                Some(InputEvent::Key(name))
-                            }
-                            None => Some(InputEvent::Key(None)),
+                // Translated even while paused, so a key released then is not left "held".
+                let ev = hook.translate(event.event_type);
+                match ACTIVE_SINK.lock().unwrap().as_ref() {
+                    Some(sink) => {
+                        if let Some(ev) = ev {
+                            sink.apply(ev);
                         }
                     }
-                    EventType::KeyRelease(key) => {
-                        if let Some(i) = key_name(key).and_then(key_index) {
-                            held[i] = false;
-                        }
-                        None
-                    }
-                    EventType::ButtonPress(RButton::Left) => Some(InputEvent::Click(Button::Left)),
-                    EventType::ButtonPress(RButton::Right) => Some(InputEvent::Click(Button::Right)),
-                    EventType::ButtonPress(RButton::Middle) => Some(InputEvent::Click(Button::Middle)),
-                    EventType::Wheel { delta_y, .. } => Some(InputEvent::Wheel { turns: notches_to_turns(delta_y as f64 / 120.0) }),
-                    EventType::MouseMove { x, y } => {
-                        let (dx, dy) = last.map_or((0.0, 0.0), |(px, py)| (x - px, y - py));
-                        last = Some((x, y));
-                        Some(InputEvent::MouseMove { dx, dy })
-                    }
-                    _ => None,
-                };
-                if let Some(ev) = ev {
-                    sink.apply(ev);
+                    None => hook.last = None, // do not count the jump from movement while stopped
                 }
             });
             if let Err(e) = res {
@@ -104,4 +107,26 @@ fn key_name(key: Key) -> Option<&'static str> {
         Key::BackQuote => "Backquote", Key::LeftBracket => "BracketLeft", Key::RightBracket => "BracketRight",
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_held_key_counts_once_ranked_or_not() {
+        let mut hook = Hook::default();
+        for key in [Key::KeyA, Key::ShiftLeft, Key::F5, Key::Unknown(0x61)] {
+            assert!(matches!(hook.translate(EventType::KeyPress(key)), Some(InputEvent::Key(_))));
+            assert!(hook.translate(EventType::KeyPress(key)).is_none(), "{key:?} repeated");
+            hook.translate(EventType::KeyRelease(key));
+            assert!(hook.translate(EventType::KeyPress(key)).is_some(), "{key:?} pressed again");
+        }
+    }
+
+    #[test]
+    fn one_notch_of_rdev_is_one_notch() {
+        let wheel = EventType::Wheel { delta_x: 0, delta_y: -24 };
+        assert!(matches!(Hook::default().translate(wheel), Some(InputEvent::Wheel { turns }) if turns == 1.0));
+    }
 }

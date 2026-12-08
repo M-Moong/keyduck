@@ -482,9 +482,10 @@ fn permission_status() -> &'static str {
 }
 
 
+/// `request_restart`, not `restart`: only it goes through `RunEvent::Exit`, where the counts are saved.
 #[tauri::command]
 fn restart_app(app: AppHandle) {
-    app.restart()
+    app.request_restart()
 }
 
 #[tauri::command]
@@ -567,6 +568,8 @@ fn hide_panel(app: AppHandle) {
 
 pub fn run() {
     tauri::Builder::default()
+        // Must be the first plugin. A second start shows this instance's window and exits.
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app, None)))
         .on_window_event(|window, event| {
             if window.label() == panel::LABEL {
                 if let tauri::WindowEvent::Focused(false) = event {
@@ -658,8 +661,20 @@ pub fn run() {
             open_main,
             hide_panel
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running Keyduck");
+        .build(tauri::generate_context!())
+        .expect("error while running Keyduck")
+        .run(|app, event| match event {
+            // Saves what was counted since the last flush. Quit and restart both end here.
+            tauri::RunEvent::Exit => {
+                if let Some(state) = app.try_state::<AppState>() {
+                    user_stop(&state);
+                }
+            }
+            // The Dock icon was clicked.
+            #[cfg(target_os = "macos")]
+            tauri::RunEvent::Reopen { .. } => show_main(app, None),
+            _ => {}
+        });
 }
 
 #[cfg(test)]
