@@ -10,6 +10,7 @@ import { Still } from "./still";
 const KEY_SPAN = 0.1; // the backend reports keys every 100 ms
 const FADE_MS = 250; // matches .stage in styles.css
 const MAX_KEYS = 8; // per report; more only happens after a stall
+const SHAKE = [10, 10, 3]; // limits of the key shake: px, px, degrees
 const RETRY_MS = [500, 5_000, 60_000]; // after a lost WebGL context
 
 type Shapes = Record<string, Shape>;
@@ -29,7 +30,8 @@ export class Stage {
   private raf = 0;
   private timer = 0;
   private last = 0;
-  private shake = [0, 0]; // px offset of the stage, set by each key report, decays in tick
+  private recent: [number, number][] = []; // [time, keys] of the last second
+  private shake = [0, 0, 0]; // px, px, degrees of the stage: kicked by each key report, decays in tick
 
   constructor(private host: HTMLElement) {
     this.still = new Still(host);
@@ -64,9 +66,14 @@ export class Stage {
     if (this.show) {
       this.show.keys(Math.min(n, MAX_KEYS), KEY_SPAN);
       if (!calm.matches) {
-        // Capped at 3 px so fast typing never piles up.
+        // Shake only from about 5 keys/s, up to full at 14, by the keys of the last second.
+        const now = performance.now();
+        this.recent = this.recent.filter(([t]) => now - t < 1000);
+        this.recent.push([now, n]);
+        const w = Math.min(1, Math.max(0, (this.recent.reduce((sum, [, k]) => sum + k, 0) - 5) / 9));
         const a = Math.random() * 6.283;
-        this.shake = this.shake.map((v, i) => Math.max(-3, Math.min(3, v + 2 * (i ? Math.sin(a) : Math.cos(a)))));
+        const kick = [Math.cos(a) * 12, Math.sin(a) * 12, (Math.random() - 0.5) * 6];
+        this.shake = this.shake.map((v, i) => Math.max(-SHAKE[i] * w, Math.min(SHAKE[i] * w, v + kick[i] * w)));
       }
     }
     else this.still.squash();
@@ -268,10 +275,11 @@ export class Stage {
     this.last = now;
     for (let left = dt; left > 1e-5; left -= 1 / 30) show.step(Math.min(left, 1 / 30));
     show.draw();
-    if (this.shake[0] || this.shake[1]) {
-      const k = Math.exp(-dt * 18);
+    if (this.shake.some(Boolean)) {
+      const k = Math.exp(-dt * 11);
       this.shake = this.shake.map((v) => (Math.abs(v * k) < 0.05 ? 0 : v * k));
-      this.host.style.transform = this.shake[0] || this.shake[1] ? `translate3d(${this.shake[0]}px,${this.shake[1]}px,0)` : "";
+      const [x, y, r] = this.shake;
+      this.host.style.transform = this.shake.some(Boolean) ? `translate3d(${x}px,${y}px,0) rotate(${r}deg)` : "";
     }
     this.next(show.want());
   };
