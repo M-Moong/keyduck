@@ -75,12 +75,21 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # One flat folder: upload-artifact keeps the folders below the paths' common parent, and the draft job reads installers/*.
+      - name: Collect the release files
+        shell: bash
+        run: |
+          mkdir release-files
+          if [ "$RUNNER_OS" = macOS ]; then
+            out=src-tauri/target/universal-apple-darwin/release/bundle
+            cp $out/dmg/*.dmg $out/macos/*.app.tar.gz $out/macos/*.app.tar.gz.sig release-files/
+          else
+            cp src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/nsis/*.exe.sig release-files/
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
-          path: |
-            ${{ runner.os == 'macOS' && 'src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg' || 'src-tauri/target/release/bundle/nsis/*.exe' }}
-            ${{ runner.os == 'macOS' && 'src-tauri/target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz*' || 'src-tauri/target/release/bundle/nsis/*.exe.sig' }}
+          path: release-files
           if-no-files-found: error
       - name: Smoke check the installer
         if: runner.os == 'Windows'
