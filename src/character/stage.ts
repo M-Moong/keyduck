@@ -231,6 +231,8 @@ export class Stage {
     this.on = null;
   }
 
+  onPoke?: () => void;
+
   // A tap pokes the character, a drag turns the stage for as long as it is held.
   private bindPointer(canvas: HTMLCanvasElement) {
     let from: number | null = null;
@@ -247,7 +249,10 @@ export class Stage {
       this.wake();
     });
     const end = () => {
-      if (from !== null && !moved) this.stir(2.4);
+      if (from !== null && !moved) {
+        this.stir(2.4);
+        this.onPoke?.();
+      }
       from = null;
       if (this.show) this.show.orbitTo = 0;
       this.wake();

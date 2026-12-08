@@ -2,12 +2,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import type { Key, Lang } from "./i18n";
-import { $, anim, count, DEFAULTS, distance, fmt, roll, wheelTurns, compare, hourRange, keyLabel, MILESTONE, renderProgress, setText, state, t, translate, type Settings, type Shown, type TopKey } from "./shared";
+import { $, anim, count, DEFAULTS, distance, fmt, roll, wheelTurns, compare, hourRange, keyLabel, MILESTONE, renderProgress, setText, state, stepLabel, t, translate, type Settings, type Shown, type TopKey } from "./shared";
 import type { CharId } from "./character/chars";
 import { lookOf } from "./character/look";
+import { Bag } from "./character/mood";
 import { Stage } from "./character/stage";
 import { STILLS } from "./character/still";
 import { PictureError, savePicture } from "./picture";
+import { greetings, LINES, occasions, type Line, type Say } from "./says";
 
 interface HourKeys {
   keys: number;
@@ -39,7 +41,6 @@ interface CountsPayload {
 }
 type Permission = "granted" | "denied";
 type View = "onboarding" | "dashboard" | "settings";
-type Say = "start" | "zero" | "fast" | "idle" | "near" | "goal" | "stopped" | "settings";
 interface Counts {
   keys: number;
   left: number;
@@ -51,23 +52,12 @@ interface Counts {
   top: TopKey[];
 }
 
-const SAY: Record<Say, Key> = {
-  start: "sayStart",
-  zero: "sayZero",
-  fast: "sayFast",
-  idle: "sayIdle",
-  near: "sayNear",
-  goal: "sayGoal",
-  stopped: "sayStopped",
-  settings: "saySettings",
-};
-
 const root = document.documentElement;
 const VIEWS: View[] = ["onboarding", "dashboard", "settings"];
 const IDLE_MS = 6000;
-const FAST_KPS = 4; // keys per second that earn a compliment
-const SAY_GAP = 120_000; // minimum gap between any two bubble lines
-const SAY_REPEAT = 600_000; // same line again only after this long
+const AWAY_MS = 300_000; // a pause this long is a real break
+const SAY_GAP = 45_000; // minimum gap between any two bubble lines
+const SAY_REPEAT = 600_000; // same kind of line again only after this long
 
 let settings = DEFAULTS;
 let stage: Stage;
@@ -83,7 +73,10 @@ let trackingFailed = false;
 let pendingMilestone: number | null = null; // milestone that arrived while hidden or unfocused; in memory only
 let idleTimer = 0;
 let lastSay = 0;
-let currentSay: Say | null = null;
+let currentSay: { line: Line; goal: number } | null = null;
+const bags: Partial<Record<Say, Bag<Line>>> = {};
+let lastActive = 0;
+let activeSince = 0; // since the last real break
 const saidAt: Partial<Record<Say, number>> = {};
 let nearCycle = -1;
 let recent: { t: number; n: number }[] = [];
@@ -112,19 +105,30 @@ function showView(v: View) {
   syncStage();
 }
 
-// Speech bubble: rare lines. Global gap plus a per-line repeat window; `force` for state changes.
-function say(cat: Say, force = false) {
+const sayText = ({ line, goal }: { line: Line; goal: number }) => line[state.lang === "ko" ? 0 : 1].replace("{goal}", stepLabel(goal));
+
+// Speech bubble: one line of a fitting kind. Global gap plus a repeat window per kind; `force` for state changes.
+function say(cats: Say | Say[], force = false, goal = (Math.floor(counts.keys / MILESTONE) + 1) * MILESTONE) {
   const now = Date.now();
-  if (!force && (now - lastSay < SAY_GAP || now - (saidAt[cat] ?? 0) < SAY_REPEAT)) return;
+  if (!force && now - lastSay < SAY_GAP) return;
+  const ready = [cats].flat().filter((c) => force || now - (saidAt[c] ?? 0) >= SAY_REPEAT);
+  if (!ready.length) return;
+  const cat = ready[(Math.random() * ready.length) | 0];
   lastSay = now;
   saidAt[cat] = now;
-  currentSay = cat;
+  currentSay = { line: (bags[cat] ??= new Bag<Line>(LINES[cat])).next(), goal };
   const el = $("say");
-  const next = t(SAY[cat]);
+  const next = sayText(currentSay);
   if (el.textContent === next) return;
   el.textContent = next;
   anim(el, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], 300);
 }
+
+function clock() {
+  const d = new Date();
+  return { hour: d.getHours(), weekday: d.getDay() };
+}
+const greet = () => greetings(clock());
 
 function renderNumbers(animate = false) {
   const clicks = clicksOf(counts);
@@ -247,7 +251,7 @@ function renderStatus() {
   setText("status", t(running ? "counting" : "stopped"));
   setText("toggle", t(running ? "pause" : "resume"));
   root.dataset.state = running ? "running" : "stopped";
-  if (shownRunning !== null && shownRunning !== running) say(running ? "start" : "stopped", true);
+  if (shownRunning !== null && shownRunning !== running) say(running ? greet() : "stopped", true);
   shownRunning = running;
   syncStage();
   if (!running) clearTimeout(idleTimer);
@@ -313,7 +317,9 @@ async function applyLook() {
 function buildTiles() {
   const ids = Object.keys(STILLS) as CharId[];
   const choose = (id: CharId) => {
-    if (id !== settings.character) void saveSettings({ ...settings, character: id });
+    if (id === settings.character) return;
+    void saveSettings({ ...settings, character: id });
+    say(id, true);
   };
   ids.forEach((id, i) => {
     const b = document.createElement("button");
@@ -355,7 +361,7 @@ function renderAll() {
 
 function applyLang(l: Lang) {
   translate(l);
-  if (currentSay) setText("say", t(SAY[currentSay]));
+  if (currentSay) setText("say", sayText(currentSay));
   renderAll();
 }
 
@@ -383,6 +389,12 @@ function toast(msg: string) {
 
 function markActive() {
   if (!running) return;
+  const now = Date.now();
+  if (now - lastActive > AWAY_MS) {
+    activeSince = now;
+    if (lastActive) say("back", true);
+  }
+  lastActive = now;
   clearTimeout(idleTimer);
   idleTimer = window.setTimeout(() => {
     if (running) say("idle");
@@ -395,7 +407,19 @@ function noteKeys(n: number) {
   recent.push({ t: now, n });
   const kps = recent.reduce((a, s) => a + s.n, 0) / 2;
   stage.keys(n);
-  if (kps >= FAST_KPS) say("fast");
+  say(
+    occasions({
+      ...clock(),
+      keys: counts.keys,
+      clicks: clicksOf(counts),
+      metres: counts.distance_m,
+      wheel: counts.wheel,
+      top: counts.top[0]?.key,
+      minutes: activeSince ? (Date.now() - activeSince) / 60_000 : 0,
+      rate: kps,
+      character: settings.character,
+    }),
+  );
 }
 
 let lastKeyTimer = 0;
@@ -441,7 +465,7 @@ async function loadDashboard() {
     markActive();
     if (!loaded) {
       loaded = true;
-      say(running ? (counts.keys === 0 ? "zero" : "start") : "stopped", true);
+      say(running ? (counts.keys === 0 ? "zero" : greet()) : "stopped", true);
     }
   } catch (e) {
     showError(String(e));
@@ -481,7 +505,7 @@ function onCounts(p: CountsPayload) {
 
 function playMilestone(keys: number) {
   stage.celebrate();
-  say("goal", true);
+  say("goal", true, Math.floor(keys / MILESTONE) * MILESTONE);
   if (settings.milestone_notifications) toast(t("milestoneToast", { n: fmt(keys) }));
 }
 
@@ -522,7 +546,7 @@ function bindUi() {
   });
   $("back").addEventListener("click", () => {
     showView("dashboard");
-    say(running ? "start" : "stopped", true);
+    say(running ? greet() : "stopped", true);
   });
   // One button: opens System Settings, then offers the restart that macOS may need to apply the grant.
   const perm = $("open-perm");
@@ -594,6 +618,7 @@ function bindUi() {
 async function init() {
   if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
   stage = new Stage($("stage"));
+  stage.onPoke = () => say(running ? "poke" : "stopped", true);
   buildTiles();
 
   // All listeners are registered and awaited before the first dashboard read, so no event is missed.
