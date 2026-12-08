@@ -20,7 +20,15 @@
           </div>
         </div>
         <div class="say"><span id="say"></span></div>
-        <div id="stage" class="stage"></div>
+        <div class="arena">
+          <div id="stage" class="stage"></div>
+          <div id="weapons" class="weapons" role="group" data-i18n-label="weapons">
+            <button type="button" data-weapon="hand" data-i18n-label="hand"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-hand"/></svg></button>
+            <button type="button" data-weapon="hammer" data-i18n-label="hammer"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-hammer"/></svg></button>
+            <button type="button" data-weapon="cap" data-i18n-label="cap"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-cap"/></svg></button>
+            <button type="button" data-weapon="fish" data-i18n-label="fish"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-fish"/></svg></button>
+          </div>
+        </div>
         <div class="controls">
           <span id="status" class="pill"></span>
           <button id="toggle" class="chip" type="button"></button>
@@ -31,7 +39,11 @@
       <main class="sheet">
         <!-- Dashboard -->
         <section id="dashboard" class="view dash">
-          <h1 class="page-title" data-i18n="openDashboard"></h1>
+          <div class="page-title tabs" role="tablist">
+            <button id="tab-typing" type="button" role="tab" aria-selected="true" aria-controls="page-typing" data-i18n="openDashboard"></button>
+            <button id="tab-hits" type="button" role="tab" aria-selected="false" aria-controls="page-hits" data-i18n="tabHits"></button>
+          </div>
+          <div id="page-typing" class="page" role="tabpanel" aria-labelledby="tab-typing">
           <div class="hero">
             <div id="lastkey" class="lastkey" aria-hidden="true"></div>
             <p class="label" data-i18n="keys"></p>
@@ -79,6 +91,27 @@
               <div class="chart" id="chart"></div>
               <div id="tip" class="tip" role="tooltip" hidden></div>
             </div>
+          </div>
+          </div>
+          <div id="page-hits" class="page" role="tabpanel" aria-labelledby="tab-hits" hidden>
+            <div class="hero">
+              <p class="label" data-i18n="hitsToday"></p>
+              <div class="big" data-today="hit">0</div>
+              <p class="sub" data-total="hit"></p>
+            </div>
+            <div class="tallies">
+              <div class="tally crit"><span data-i18n="crits"></span><b data-today="crit">0</b><small data-total="crit"></small></div>
+              <div class="tally combo"><span data-i18n="bestCombo"></span><b data-today="combo">0</b><small data-total="combo"></small></div>
+              <div class="tally ko"><span data-i18n="kos"></span><b data-today="ko">0</b><small data-total="ko"></small></div>
+              <div class="tally pet"><span data-i18n="pets"></span><b data-today="pet">0</b><small data-total="pet"></small></div>
+            </div>
+            <h2 data-i18n="weaponRank"></h2>
+            <ul id="weapon-rank" class="weapon-rank">
+              <li data-weapon="hand"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-hand"/></svg><span data-i18n="hand"></span><span class="bar"><i></i></span><b data-total="hand"></b><small><span data-i18n="today"></span> <span data-today="hand">0</span></small></li>
+              <li data-weapon="hammer"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-hammer"/></svg><span data-i18n="hammer"></span><span class="bar"><i></i></span><b data-total="hammer"></b><small><span data-i18n="today"></span> <span data-today="hammer">0</span></small></li>
+              <li data-weapon="cap"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-cap"/></svg><span data-i18n="cap"></span><span class="bar"><i></i></span><b data-total="cap"></b><small><span data-i18n="today"></span> <span data-today="cap">0</span></small></li>
+              <li data-weapon="fish"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-fish"/></svg><span data-i18n="fish"></span><span class="bar"><i></i></span><b data-total="fish"></b><small><span data-i18n="today"></span> <span data-today="fish">0</span></small></li>
+            </ul>
           </div>
         </section>
 
@@ -150,6 +183,14 @@
 
       </main>
     </div>
+
+    <!-- The weapons, drawn once and used by the picker and the records. -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="w-hand" viewBox="0 0 32 32"><path d="M9 15c-3-1-6 1-4.500 3.500L10 26h13V12a7 7 0 0 0-14 0z" fill="#ffe3c4" stroke="#c9825a" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 24h13v5H10z" fill="#ff6b35"/></symbol>
+      <symbol id="w-hammer" viewBox="0 0 32 32"><path d="M15 15l11 13" stroke="#ffb627" stroke-width="5" stroke-linecap="round"/><g transform="rotate(-40 13 11)"><rect x="3" y="5" width="20" height="12" rx="5" fill="#ff4d5e"/><rect x="3" y="5" width="5" height="12" rx="2.500" fill="#ffcf4a"/><rect x="18" y="5" width="5" height="12" rx="2.500" fill="#ffcf4a"/></g></symbol>
+      <symbol id="w-cap" viewBox="0 0 32 32"><rect x="4" y="7" width="24" height="21" rx="7" fill="#d9501f"/><rect x="7" y="4" width="18" height="19" rx="6" fill="#ff7a45"/><path d="M13 18l3-10 3 10m-5-3.500h4" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+      <symbol id="w-fish" viewBox="0 0 32 32"><path d="M20 16l10-8v16z" fill="#3f93d1"/><ellipse cx="13" cy="16" rx="11" ry="8" fill="#5fb4ec"/><path d="M3 18c4 8 16 8 20 0z" fill="#e8f7ff"/><circle cx="8" cy="14" r="2" fill="#1c2a3a"/></symbol>
+    </svg>
 
     <div id="toast" class="toast" role="status" aria-live="polite"><span class="toast-text"></span></div>
   </body>

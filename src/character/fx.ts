@@ -1,4 +1,4 @@
-// Small pooled particles: dust, sweat, stars, confetti and Zs.
+// Small pooled particles: dust, sweat, stars, confetti, hearts and Zs.
 import {
   InstancedMesh,
   Matrix4,
@@ -55,6 +55,24 @@ const still = (): Particle => ({
   floor: false,
   sway: 0,
 });
+
+/** A chubby five-pointed star of radius 1. */
+export function starGeometry() {
+  const st = new Outline();
+  for (let i = 0; i < 10; i++) {
+    const r = i % 2 ? 0.48 : 1,
+      a = (i * Math.PI) / 5 + Math.PI / 2;
+    st[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r);
+  }
+  return new ExtrudeGeometry(st, { depth: 0.2, bevelSize: 0.18, bevelThickness: 0.18, bevelSegments: 4, curveSegments: 2 });
+}
+function heartGeometry() {
+  const h = new Outline();
+  h.moveTo(0, -0.9);
+  h.bezierCurveTo(-1.5, 0.1, -0.8, 1.2, 0, 0.45);
+  h.bezierCurveTo(0.8, 1.2, 1.5, 0.1, 0, -0.9);
+  return new ExtrudeGeometry(h, { depth: 0.2, bevelSize: 0.16, bevelThickness: 0.2, bevelSegments: 5, curveSegments: 10 });
+}
 
 class Pool {
   private m: InstancedMesh;
@@ -126,6 +144,7 @@ export class Fx {
   private star: Pool;
   private conf: Pool;
   private zz: Pool;
+  private heart: Pool;
   private soul = new Group();
   private haunted = false;
   /** Reduced motion: no particles except the sleeping Zs. */
@@ -148,20 +167,15 @@ export class Fx {
       soft("#6fc8ff", { roughness: 0.1, clearcoat: 1, emissive: "#3aa8f0", emissiveIntensity: 0.25 }),
       32,
     );
-    const st = new Outline();
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 ? 0.48 : 1,
-        a = (i * Math.PI) / 5 + Math.PI / 2;
-      st[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r);
-    }
     this.star = new Pool(
       g,
-      new ExtrudeGeometry(st, { depth: 0.2, bevelSize: 0.18, bevelThickness: 0.18, bevelSegments: 4, curveSegments: 2 }),
+      starGeometry(),
       new MeshStandardMaterial({ color: "#fff", roughness: 0.4, emissive: "#ffb300", emissiveIntensity: 0.35 }),
       36,
     );
     this.conf = new Pool(g, geometry(shapes.confetti), new MeshStandardMaterial({ color: "#fff", roughness: 0.45 }), 110);
     this.zz = new Pool(g, geometry(shapes.z), soft("#2c8a5f"), 8);
+    this.heart = new Pool(g, heartGeometry(), soft("#ff5d84", { roughness: 0.3, clearcoat: 1, emissive: "#ff2d62", emissiveIntensity: 0.2 }), 16);
     const ink = new MeshStandardMaterial({ color: "#3b4a5c", roughness: 0.5 });
     const add = (geo: BufferGeometry, m: Material, x = 0, y = 0, z = 0, sx = 1, sy = 1) => {
       const o = new Mesh(geo, m);
@@ -286,6 +300,17 @@ export class Fx {
     this.zz.add({ p: p.clone(), v: V(0.22, 0.42, 0.1), life: 2.6, s: 0.8, grow: 0.9, sway: 0.25, rz: -0.15 });
   }
 
+  /** A tear squirted out of an eye towards side `s`. */
+  tear(p: Vector3, s: number) {
+    if (this.calm) return;
+    this.drop.add({ p: V(p.x, p.y, p.z + 0.08), v: V(s * (0.9 + Math.random() * 0.8), 0.7 + Math.random() * 0.7, 0.4), g: 7, life: 0.6, s: 0.5 + Math.random() * 0.3, rz: -s * 0.8 });
+  }
+
+  /** Floats up gently, so it also shows with reduced motion. */
+  love(p: Vector3) {
+    this.heart.add({ p: V(p.x + rnd(0.7), p.y + rnd(0.2), p.z + 0.45), v: V(rnd(0.3), 0.75 + Math.random() * 0.4, 0), life: 1.3, s: 0.11 + Math.random() * 0.07, sway: 0.5, rz: rnd(0.3) });
+  }
+
   party(n: number) {
     if (this.calm) return;
     const c = ["#f0622f", "#ffc63c", "#39b27c", "#8fdcbb", "#ffffff", "#ff8fb0"];
@@ -314,6 +339,6 @@ export class Fx {
     this.soul.visible = this.haunted;
     this.haunted = false;
     this.zz.step(dt);
-    return [this.puff, this.drop, this.star, this.conf].reduce((n, pool) => n + pool.step(dt), 0) > 0;
+    return [this.puff, this.drop, this.star, this.conf, this.heart].reduce((n, pool) => n + pool.step(dt), 0) > 0;
   }
 }

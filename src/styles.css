@@ -94,6 +94,7 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 }
 
 /* Character */
+.arena { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
 .stage.paused canvas, .stage.paused > .still { filter: saturate(0.75); }
 /* The canvas is larger than the stage, so confetti and dust are not cut off at its edge. */
@@ -107,6 +108,27 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 /* Where the keycap's front is in the rendered pictures; multiplied, so their light falls on the photo. */
 .still-face { position: absolute; left: 28.6%; top: 36.2%; width: 42.7%; height: 40%; border-radius: 24%; overflow: hidden; mix-blend-mode: multiply; }
 .still-face canvas { position: absolute; }
+/* The weapon picker, in the lower left corner of the stage. */
+.weapons { position: absolute; z-index: 3; left: -10px; bottom: -8px; display: flex; flex-direction: column; gap: 5px; }
+.weapons button { width: 32px; height: 32px; padding: 3px; border-radius: 50%; background: var(--chip-bg); box-shadow: var(--shadow); opacity: 0.75; }
+.weapons button svg { display: block; width: 100%; height: 100%; }
+.weapons button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2.5px var(--c-keys), var(--shadow); transform: scale(1.1); }
+.weapons button:hover { opacity: 1; }
+:root[data-view="onboarding"] .weapons { display: none; }
+
+/* Words that pop up over the stage: fat letters with a thick rim, like in a party game. */
+.pop { position: absolute; z-index: 4; transform: translate(-50%, -50%); pointer-events: none; white-space: nowrap; font-weight: 900; font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; color: #fff; -webkit-text-stroke: 7px #4a1d63; paint-order: stroke fill; filter: drop-shadow(0 4px 0 rgba(74, 29, 99, 0.35)); animation: pop 1s ease-out both; }
+.pop.crit { font-size: 40px; color: #ffd21a; -webkit-text-stroke: 10px #c9213a; rotate: -7deg; animation-name: pop-crit; }
+.pop.miss { font-size: 24px; color: #dff3ff; -webkit-text-stroke-color: #1f5f8f; }
+.pop.block { font-size: 24px; color: #fff; -webkit-text-stroke-color: #4d3f99; }
+.pop.ko { font-size: 46px; color: #ff5d5d; -webkit-text-stroke: 10px #fff; rotate: 6deg; animation-name: pop-crit; }
+.pop.combo { font-size: 27px; color: #ff8a3d; -webkit-text-stroke: 7px #fff; rotate: 8deg; }
+/* The cat strikes back: three claw marks across the whole stage. */
+.pop.claws { width: 170px; height: 170px; filter: none; background: url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><g fill='%23ff4d5e' stroke='%23fff' stroke-width='3' stroke-linejoin='round'><path d='M14 8Q44 34 52 82Q30 44 14 8z'/><path d='M40 4Q74 36 80 94Q56 44 40 4z'/><path d='M68 10Q92 34 96 74Q82 40 68 10z'/></g></svg>") center / contain no-repeat; animation: claws 0.6s ease-out both; }
+@keyframes pop { 0% { opacity: 0; scale: 0.3; } 15% { opacity: 1; scale: 1.25; } 30% { scale: 1; } 75% { opacity: 1; } 100% { opacity: 0; translate: 0 -22px; } }
+@keyframes pop-crit { 0% { opacity: 0; scale: 2.6; } 12% { opacity: 1; scale: 0.9; } 22% { scale: 1.12; } 32% { scale: 1; } 80% { opacity: 1; } 100% { opacity: 0; scale: 1.15; } }
+@keyframes claws { 0% { opacity: 0; translate: 40px -50px; scale: 0.6; } 25% { opacity: 1; translate: 0 0; scale: 1.1; } 70% { opacity: 1; } 100% { opacity: 0; } }
+
 .error { flex: none; color: var(--c-keys); font-size: 13px; line-height: 1.4; text-align: center; margin-top: 8px; white-space: pre-wrap; }
 
 /* Sheet */
@@ -128,6 +150,29 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 .form { margin: auto 0; }
 #settings { margin: 0; }
 .page-title { flex: none; font-size: 20px; margin: 0 0 12px; }
+.tabs { display: flex; gap: 16px; }
+.tabs button { padding: 0 0 3px; border-bottom: 3px solid transparent; font-size: inherit; font-weight: 800; line-height: 1.2; letter-spacing: -0.02em; color: var(--sub); opacity: 0.65; }
+.tabs button[aria-selected="true"] { color: var(--ink); opacity: 1; border-bottom-color: var(--c-keys); }
+.page { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+/* The second page: what happened between the two of you. */
+.tallies { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin: 6px 0 18px; }
+.tally { display: grid; padding: 12px 16px; border-radius: 20px; background: var(--card); border: 1px solid var(--track); border-bottom-width: 5px; --tint: var(--c-keys); }
+.tally.combo { --tint: var(--c-click); }
+.tally.ko { --tint: #8a6fd6; }
+.tally.pet { --tint: #ff5d84; }
+.tally > span { font-size: 13px; font-weight: 700; color: var(--sub); }
+.tally > b { font-size: 34px; font-weight: 800; line-height: 1.15; color: var(--tint); font-variant-numeric: tabular-nums; }
+.tally > small { font-size: 12px; font-weight: 700; color: var(--sub); font-variant-numeric: tabular-nums; }
+.tally.combo > b::before { content: "x"; font-size: 0.6em; margin-right: 1px; }
+.weapon-rank { flex: 1; min-height: 0; list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.weapon-rank li { flex: 1; max-height: 62px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; align-items: center; column-gap: 12px; padding: 0 14px; border-radius: 16px; background: var(--card); font-size: 14px; font-weight: 800; }
+.weapon-rank li.first { background: color-mix(in srgb, var(--c-keys) 14%, var(--card)); }
+.weapon-rank svg { grid-row: span 2; width: 34px; height: 34px; }
+.weapon-rank b { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.weapon-rank .bar { grid-column: 2; height: 6px; margin-top: 4px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.weapon-rank .bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--c-click), var(--c-keys)); transform-origin: left; transform: scaleX(0); }
+.weapon-rank small { grid-column: 3; text-align: right; font-size: 11px; font-weight: 700; color: var(--sub); }
 .label { font-size: 13px; font-weight: 700; color: var(--sub); }
 .big {
   font-size: clamp(56px, 6.4vw, 96px);
@@ -248,6 +293,13 @@ number-flow { --number-flow-mask-height: 0.15em; margin-block: calc(-2 * round(n
   .lower { gap: 8px; margin-top: 8px; }
   .lower h2 { margin-bottom: 5px; }
   .chart { min-height: 50px; }
+  .tallies { gap: 6px; margin: 2px 0 8px; }
+  .tally { padding: 5px 12px; border-radius: 14px; border-bottom-width: 3px; }
+  .tally > b { font-size: 24px; }
+  .weapon-rank { gap: 4px; }
+  .weapon-rank svg { width: 26px; height: 26px; }
+  .weapons { gap: 3px; }
+  .weapons button { width: 27px; height: 27px; }
 }
 
 /* Onboarding and settings */
@@ -307,4 +359,6 @@ number-flow { --number-flow-mask-height: 0.15em; margin-block: calc(-2 * round(n
   *, *::before, *::after { animation: none !important; transition: none !important; }
   /* A change of character is a plain fade then. */
   .stage canvas:not(.still canvas), .stage > .still { transition: opacity 0.25s !important; }
+  .pop { rotate: none; }
+  .pop.claws { opacity: 0.8; }
 }

@@ -1,6 +1,8 @@
 // The dashboard's character: shows the still picture at once, then the 3D stage when its meshes are ready.
 // Draws only while the window can be seen. Without WebGL, or after losing it, the still picture stays.
+import type { Report } from "./brawl";
 import { FACE, type CharId } from "./chars";
+import type { Weapon } from "./hit";
 import { cover, type Look } from "./look";
 import type { Character } from "./rig";
 import type { Shape } from "./sdf";
@@ -12,6 +14,8 @@ const FADE_MS = 250; // matches .stage in styles.css
 const MAX_KEYS = 8; // per report; more only happens after a stall
 const SHAKE = [10, 10, 3]; // limits of the key shake: px, px, degrees
 const RETRY_MS = [500, 5_000, 60_000]; // after a lost WebGL context
+const PET_MS = 450; // held this long without moving, a press is petting
+const PURR_MS = 400; // and goes on this often
 
 type Shapes = Record<string, Shape>;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -43,6 +47,11 @@ export class Stage {
     // Also fires when the window is covered completely (macOS) or minimised.
     document.addEventListener("visibilitychange", () => (document.hidden ? this.sleep() : this.wake()));
     new ResizeObserver(() => this.resize()).observe(host);
+    host.addEventListener("click", () => {
+      if (this.show) return;
+      this.still.squash();
+      this.onPoke?.();
+    });
   }
 
   /** The first call also starts loading the 3D stage, so only the character that is needed is built. */
@@ -123,6 +132,7 @@ export class Stage {
       const show = new Show(canvas, await props, calm.matches);
       canvas.addEventListener("webglcontextlost", () => this.lost(show), { once: true });
       this.bindPointer(canvas);
+      show.brawl.onReport = (r) => this.report(r);
       show.setRunning(this.running);
       await this.dress(show);
     } catch (e) {
@@ -231,27 +241,54 @@ export class Stage {
     this.on = null;
   }
 
+  /** What the character is hit with. */
+  weapon: Weapon = "hand";
+  /** Something happened between the user and the character. */
+  onReport?: (r: Report) => void;
+  /** The stage could not be hit: only the still picture is there. */
   onPoke?: () => void;
 
-  // A tap pokes the character, a drag turns the stage for as long as it is held.
+  // A tap hits the character, holding still pets it, a drag turns the stage for as long as it is held.
   private bindPointer(canvas: HTMLCanvasElement) {
     let from: number | null = null;
     let moved = false;
+    let hold = 0;
+    let petted = false;
+    const where = (e: PointerEvent) => {
+      const r = canvas.getBoundingClientRect();
+      return { px: e.clientX - r.x, py: e.clientY - r.y };
+    };
     canvas.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0) return;
       from = e.clientX;
-      moved = false;
+      moved = petted = false;
       canvas.setPointerCapture(e.pointerId);
+      const { px, py } = where(e);
+      const purr = (first: boolean) => {
+        if (!this.show?.locate(px, py)) return;
+        petted = true;
+        this.show.brawl.pet(first);
+        this.wake();
+        hold = window.setTimeout(() => purr(false), PURR_MS);
+      };
+      hold = window.setTimeout(() => purr(true), PET_MS);
     });
     canvas.addEventListener("pointermove", (e) => {
       if (from === null || !this.show) return;
       moved ||= Math.abs(e.clientX - from) > 5;
-      if (moved) this.show.orbitTo = (from - e.clientX) * 0.008;
+      if (moved) {
+        clearTimeout(hold);
+        this.show.orbitTo = (from - e.clientX) * 0.008;
+      }
       this.wake();
     });
-    const end = () => {
-      if (from !== null && !moved) {
-        this.stir(2.4);
-        this.onPoke?.();
+    const end = (e: PointerEvent) => {
+      clearTimeout(hold);
+      if (from !== null && !moved && !petted && e.type === "pointerup") {
+        const { px, py } = where(e);
+        const at = this.show?.locate(px, py);
+        if (at) this.show!.brawl.strike(this.weapon, at.x, at.y, px, py);
+        else this.stir(2.4);
       }
       from = null;
       if (this.show) this.show.orbitTo = 0;
@@ -259,6 +296,40 @@ export class Stage {
     };
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
+  }
+
+  // The words over the stage and the shake of a critical; the rest is up to the page.
+  private report(r: Report) {
+    if (r.type === "hit") {
+      const c = this.canvas!.getBoundingClientRect();
+      const h = this.host.getBoundingClientRect();
+      // Kept off the edges, so the word is not cut off.
+      const x = Math.max(48, Math.min(r.x + c.x - h.x, h.width - 48));
+      const y = Math.max(24, Math.min(r.y + c.y - h.y - 24, h.height - 24));
+      if (r.outcome === "miss") this.pop("MISS", "miss", x, y);
+      else if (r.outcome === "block") this.pop("BLOCK", "block", x, y);
+      else if (r.outcome === "counter") {
+        this.pop("", "claws", h.width / 2, h.height / 2);
+        if (!calm.matches) this.shake = [-9, 7, -2.5];
+      } else if (r.outcome === "crit") {
+        this.pop("CRITICAL!", "crit", h.width / 2, h.height * 0.2);
+        if (!calm.matches) this.shake = [16, -12, 4];
+      }
+      if (r.ko) this.pop("K.O.", "ko", h.width / 2, h.height * 0.42);
+      if (r.combo >= 2 && (r.outcome === "hit" || r.outcome === "crit")) this.pop(`x${r.combo}`, "combo", h.width - 36, h.height * 0.3);
+    }
+    this.onReport?.(r);
+  }
+
+  // One word of each kind at a time; it removes itself when its CSS animation is over.
+  private pop(text: string, kind: string, x: number, y: number) {
+    this.host.querySelector(`.pop.${kind}`)?.remove();
+    const el = Object.assign(document.createElement("div"), { className: `pop ${kind}`, textContent: text });
+    el.setAttribute("aria-hidden", "true");
+    el.style.left = `${x}px`;
+    el.style.top = `${y}px`;
+    this.host.append(el);
+    window.setTimeout(() => el.remove(), 1100);
   }
 
   private resize() {

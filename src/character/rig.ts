@@ -763,6 +763,18 @@ export class Character {
     return new Vector3().setFromMatrixPosition(this.frame(new Vector3(0, H, 0), m4()));
   }
 
+  /** Matrix on the surface of the face side at a point of the body, z pointing out of it. */
+  surface(x: number, y: number, out: Matrix4) {
+    const a = this.anchor(x, y, this.plain);
+    return this.frame(new Vector3().fromArray(a.p), out, a.n);
+  }
+
+  /** Where a hand is now; `s` -1 left, 1 right. */
+  hand(s: number) {
+    const l = this.limbs[s < 0 ? "armL" : "armR"];
+    return l.t.clone().applyMatrix4(this.bones[l.i + 1]);
+  }
+
   /** Forgets how the body moved, so that a newly placed character is not flung about. */
   settle() {
     this.prev = null;

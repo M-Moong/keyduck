@@ -180,16 +180,6 @@ export const LINES = {
     ["흥, 조금 잘 치네요. 냥.", "Hmph. Not bad. Meow."],
     ["간식 주면 더 잘 세요, 냥.", "I count better with treats. Meow."],
   ],
-  poke: [
-    ["앗, 간지러워요!", "Hey, that tickles!"],
-    ["말랑말랑하죠?", "Squishy, right?"],
-    ["불렀어요?", "Did you call me?"],
-    ["한 번 더 눌러도 돼요.", "You can do that again."],
-    ["저 말고 키보드를 눌러요!", "Press the keys, not me!"],
-    ["으앗, 깜짝이야!", "Eek, you scared me!"],
-    ["헤헤, 심심했어요?", "Hehe, bored?"],
-    ["볼 말고 배를 눌러 주세요.", "Belly, please, not the cheeks."],
-  ],
   stopped: [
     ["쉬는 중이에요. 재개를 눌러 주세요.", "Taking a break. Hit Resume when ready."],
     ["지금은 안 세고 있어요.", "I'm not counting right now."],
@@ -211,6 +201,181 @@ export const LINES = {
 } satisfies Record<string, Line[]>;
 
 export type Say = keyof typeof LINES;
+
+// Lines for being hit and petted: each character takes it its own way.
+export const HIT_LINES = {
+  duck: {
+    hit: [
+      ["안 아픈데요? 꽥!", "Didn't hurt. Quack!"],
+      ["에이, 간지러운 수준이죠.", "Pfft, that just tickled."],
+      ["뭐 지나갔어요?", "Did something touch me?"],
+      ["깃털 하나 안 빠졌거든요?", "Not one feather lost!"],
+      ["그 정도론 끄떡없어요.", "I can take way more."],
+    ],
+    crit: [
+      ["꽤애액!! 이건 반칙!", "QUAAACK! No fair!"],
+      ["아야야! 아, 안 아파요!", "Ow ow! I mean, no ow!"],
+      ["나 날았어요?! 꽥!", "Did I just fly?! Quack!"],
+      ["부리 돌아갔잖아요!", "You bent my beak!"],
+    ],
+    combo: [
+      ["아 진짜! 그만하라니까요!", "Seriously! Cut it out!"],
+      ["꽥꽥꽥! 화낼 거예요!", "Quack quack! I'm mad now!"],
+      ["한 대만 더 해 봐요, 흥!", "Try that once more. Hmph!"],
+      ["오리 화나면 무서워요!", "An angry duck is scary!"],
+    ],
+    ko: [
+      ["꽥… 이건 낮잠이에요…", "Quack… just a nap…"],
+      ["진 거 아니에요… 꽥…", "I didn't lose… quack…"],
+      ["눈앞에 오리가 셋…", "I see three ducks…"],
+    ],
+    up: [
+      ["봤죠? 멀쩡하다니까요!", "See? Totally fine!"],
+      ["일부러 누운 거예요, 꽥.", "I lay down on purpose."],
+      ["흥, 다시 일어났지롱!", "Ha, up again!"],
+    ],
+    typing: [
+      ["일하는 중이잖아요, 꽥!", "I'm working here, quack!"],
+      ["우, 우는 거 아니에요…", "I'm n-not crying…"],
+      ["그만 때려요, 오타 나요!", "Stop, I'll make typos!"],
+      ["눈에 땀 난 거예요, 흑.", "It's eye sweat. Sniff."],
+    ],
+    kotype: [
+      ["나 키보드 안 친다~ 꽥!", "I'm not typing~ Quack!"],
+      ["파업이에요, 파업!", "I'm on strike!"],
+      ["사과하기 전엔 안 쳐요.", "No apology, no typing."],
+      ["흥! 혼자 치세요.", "Hmph! Type it yourself."],
+    ],
+    dodge: [
+      ["메롱, 빗나갔지롱!", "Ha! Missed me!"],
+      ["느려요, 느려. 꽥!", "Too slow. Quack!"],
+      ["이게 바로 오리 스텝!", "Behold, the duck step!"],
+    ],
+    pet: [
+      ["흠흠, 이번만 봐줄게요.", "Ahem. I'll let it slide."],
+      ["거기 좋네… 아, 아니!", "Right there… I mean, no!"],
+      ["사과는 받아 줄게요, 꽥.", "Apology accepted. Quack."],
+    ],
+  },
+  dog: {
+    hit: [
+      ["또 해요? 또?", "Again? Again?"],
+      ["놀아주는 거예요? 멍!", "Are we playing? Woof!"],
+      ["헤헤, 저 잡아 봐요!", "Hehe, catch me!"],
+      ["신난다, 멍멍!", "So fun, woof woof!"],
+      ["한 번 더요, 한 번 더!", "One more, one more!"],
+    ],
+    crit: [
+      ["깨갱! 너무 세요…", "Yipe! Too hard…"],
+      ["멍?! 하늘을 날았어요…", "Woof?! I flew…"],
+      ["그건 좀 아팠어요…", "That one really hurt…"],
+      ["저 뭐 잘못했어요?", "Did I do something wrong?"],
+    ],
+    combo: [
+      ["이제 안 재밌어요, 힝…", "Not fun anymore…"],
+      ["살살 놀아요, 멍…", "Play gently, woof…"],
+      ["어지러워요오…", "I'm so dizzy…"],
+      ["저 미워하는 거 아니죠?", "You still like me, right?"],
+    ],
+    ko: [
+      ["멍… 별이 보여요…", "Woof… I see stars…"],
+      ["오늘 산책은 취소…", "No walk today…"],
+      ["깨꼬닥…", "Bleh…"],
+    ],
+    up: [
+      ["다 나았어요! 놀아요!", "All better! Let's play!"],
+      ["멍! 안 삐졌어요!", "Woof! Not upset!"],
+      ["그래도 좋아해요, 헤헤.", "I still love you. Hehe."],
+    ],
+    typing: [
+      ["흑, 치고 있잖아요…", "Sniff, I'm typing…"],
+      ["그만 때려요, 열심히 할게요!", "Please stop, I'll work hard!"],
+      ["울면서도 칠 수 있어요…", "I can type while crying…"],
+      ["때리면 오타 나요, 힝.", "Hits make typos. Whine."],
+    ],
+    kotype: [
+      ["흑흑… 그래도 칠게요…", "Sob… I'll still type…"],
+      ["누워서도 일할게요, 멍…", "Working lying down…"],
+      ["훌쩍… 세고는 있어요.", "Sniffle… still counting."],
+      ["한 발로라도 칠게요…", "One paw will do…"],
+    ],
+    dodge: [
+      ["헤헤, 이쪽이에요!", "Hehe, over here!"],
+      ["잡기 놀이다, 멍!", "Tag! Woof!"],
+      ["빙글! 못 맞혔죠?", "Spin! Missed, huh?"],
+    ],
+    pet: [
+      ["헤헤, 다 풀렸어요!", "Hehe, all forgiven!"],
+      ["거기요 거기! 멍!", "Yes, right there! Woof!"],
+      ["꼬리가 안 멈춰요!", "My tail won't stop!"],
+    ],
+  },
+  cat: {
+    hit: [
+      ["지금 쳤냥?", "Did you just hit me?"],
+      ["…다 기억해 둔다냥.", "…I'll remember that."],
+      ["손 치우라냥.", "Hands off. Meow."],
+      ["집사가 감히냥?", "How dare you, human?"],
+      ["흥, 하나도 안 놀랐다냥.", "Hmph. Not even startled."],
+    ],
+    crit: [
+      ["캬아악!! 선 넘었다냥!", "HISSS! Too far!"],
+      ["냐아아앙?!", "MEOWWW?!"],
+      ["아홉 목숨 중 하나 썼다냥.", "There goes one of my nine."],
+      ["털 다 헝클어졌다냥!", "You ruined my fur!"],
+    ],
+    combo: [
+      ["그만하라고 했다냥!", "I said stop!"],
+      ["발톱 꺼내기 전에 멈춰라냥.", "Stop before the claws come."],
+      ["간식으로도 안 풀린다냥.", "Treats won't fix this."],
+      ["빙빙 도는 건 너냥?", "Is it you that's spinning?"],
+    ],
+    ko: [
+      ["냥… 잠깐 식빵 굽는 중…", "Just… loafing a bit…"],
+      ["이건… 그냥 졸린 거다냥…", "Only… sleepy, that's all…"],
+      ["분하다냥…", "How humiliating…"],
+    ],
+    up: [
+      ["방심했을 뿐이다냥.", "I merely let my guard down."],
+      ["2라운드다냥.", "Round two."],
+      ["못 본 걸로 해라냥.", "You saw nothing."],
+    ],
+    typing: [
+      ["일하는데 건드리지 마라냥!", "Don't touch me at work!"],
+      ["눈에 털 들어간 거다냥.", "Just fur in my eye."],
+      ["그만 때려라냥, 치는 중이다!", "Stop it, I'm typing!"],
+      ["훌쩍… 안 울었다냥.", "Sniff… not crying."],
+    ],
+    kotype: [
+      ["들어와 봐라냥.", "Come at me."],
+      ["가드 올렸다냥.", "My guard is up."],
+      ["글러브 맛 좀 볼 테냥?", "Want a taste of these?"],
+      ["타자는 나중이다냥.", "Typing can wait."],
+    ],
+    dodge: [
+      ["느려 터졌다냥.", "Way too slow."],
+      ["어딜 치냥?", "Where are you aiming?"],
+      ["스치지도 않았다냥.", "Not even close."],
+    ],
+    // Only the cat blocks and strikes back.
+    block: [
+      ["막았다냥. 훗.", "Blocked. Heh."],
+      ["어림없다냥.", "Not a chance."],
+      ["가드는 완벽하다냥.", "My guard is perfect."],
+    ],
+    counter: [
+      ["냥펀치다냥!", "Take this, cat punch!"],
+      ["받은 건 갚는다냥!", "Right back at you!"],
+      ["앞발 매운맛이다냥!", "Taste my paw!"],
+    ],
+    pet: [
+      ["…한 번만 봐준다냥.", "…Just this once."],
+      ["골골… 따, 딱히 좋진 않다냥.", "Purr… n-not that I like it."],
+      ["턱 밑도 해라냥.", "Under the chin too."],
+    ],
+  },
+} satisfies Record<Day["character"], Record<string, Line[]>>;
+export type HitSay = keyof (typeof HIT_LINES)["cat"];
 
 export interface Day {
   hour: number;

@@ -1,0 +1,526 @@
+// Being hit and petted: the weapon's swing, how each character takes it, and what stays afterwards.
+// The rules are in hit.ts. Reactions lie on top of the running motion, so typing never stops for them.
+import { Matrix4, Mesh, MeshStandardMaterial, Vector3, type BufferGeometry, type Group, type Scene } from "three";
+import type { CharId } from "./chars";
+import { starGeometry, type Fx } from "./fx";
+import { Hits, WEAPONS, type Outcome, type Weapon } from "./hit";
+import type { Cue, MotionId } from "./motions";
+import type { Pose } from "./rig";
+import { clamp, lerp, smooth } from "./sdf";
+import type { Show } from "./show";
+import { glove, makeWeapon, plaster, swelling } from "./weapons";
+
+export type Report =
+  | { type: "hit"; outcome: Outcome; weapon: Weapon; combo: number; ko: boolean; typing: boolean; x: number; y: number }
+  | { type: "pet" }
+  | { type: "up" }
+  | { type: "sulk" };
+
+const SULK: Record<CharId, MotionId> = { dog: "cry", duck: "strike", cat: "guard" };
+const IMPACT: Record<Weapon, number> = { hand: 0.09, hammer: 0.13, cap: 0.16, fish: 0.13 }; // seconds of swing
+const AFTER = 0.34; // the weapon stays this long after it landed
+const FLIGHT = 1.15;
+const MARKS = 14; // seconds a bump or plaster stays
+const { sin, cos, abs, PI, max, min } = Math;
+const bump = (u: number) => sin(PI * clamp(u));
+
+interface Swing {
+  g: Group;
+  id: Weapon;
+  t: number;
+  from: number; // -1: comes from the left
+  at: Vector3;
+  land: (() => void) | null;
+}
+interface Reaction {
+  t: number;
+  push: number; // -1 or 1: where the blow sends the body
+  outcome: Outcome | "pet";
+  combo: number;
+}
+
+export class Brawl {
+  readonly hits = new Hits();
+  onReport?: (r: Report) => void;
+  calm = false;
+  freeze = 0;
+  private now = 0;
+  private swings: Swing[] = [];
+  private spare: Record<Weapon, Group[]>;
+  private react: Reaction | null = null;
+  private tears = 0; // seconds of crying left
+  private halo: Mesh[] = [];
+  private gloves = [glove(-1), glove(1)];
+  private gloved = 0; // seconds the gloves stay on after a block
+  private lump = swelling();
+  private patch = plaster();
+  private lumpLeft = 0;
+  private patchLeft = 0;
+  private lumpX = 0;
+  private patchAt = { x: 0, y: 0 };
+  private flew = false;
+
+  constructor(
+    private show: Show,
+    scene: Scene,
+    private fx: Fx,
+    key: BufferGeometry,
+  ) {
+    this.spare = Object.fromEntries(WEAPONS.map((w) => [w, [0, 1, 2].map(() => makeWeapon(w, key))])) as Record<Weapon, Group[]>;
+    const star = starGeometry();
+    const gold = new MeshStandardMaterial({ color: "#ffd24a", roughness: 0.4, emissive: "#ffb300", emissiveIntensity: 0.45 });
+    this.halo = [0, 1, 2, 3].map(() => new Mesh(star, gold));
+    this.patch.matrixAutoUpdate = false;
+    const all = [...Object.values(this.spare).flat(), ...this.halo, ...this.gloves, this.lump, this.patch];
+    for (const o of all) {
+      o.visible = false;
+      scene.add(o);
+    }
+  }
+
+  /** Something here still moves, so frames are worth drawing. */
+  get busy() {
+    return !!this.swings.length || !!this.react || this.tears > 0 || this.hits.down || this.hits.grudge || this.hits.daze > 0;
+  }
+
+  reset() {
+    this.hits.reset();
+    for (const s of this.swings) this.putAway(s);
+    this.swings = [];
+    this.react = null;
+    this.tears = this.freeze = this.gloved = this.lumpLeft = this.patchLeft = 0;
+  }
+
+  /** `x`, `y` as in Show.locate; `px`, `py` are only handed back for the words on screen. */
+  strike(weapon: Weapon, x: number, y: number, px: number, py: number) {
+    const { show } = this;
+    const ch = show.ch;
+    if (show.id === "sleep") show.home();
+    show.stir(0);
+    const who = ch.id as CharId;
+    const head = y > 0.35;
+    const r = this.hits.hit(this.now, who, head);
+    const from = abs(x) < 0.12 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(x);
+    const at = ch.bodyPoint(clamp((x + 1) / 2) * 1.5 - 0.75, 0.75 + max(-0.6, min(y, 1)) * 0.65, 1.05);
+    const g = this.spare[weapon].pop() ?? this.putAway(this.swings.splice(this.swings.findIndex((s) => s.id === weapon), 1)[0]);
+    this.spare[weapon] = this.spare[weapon].filter((o) => o !== g);
+    g.visible = true;
+    const typing = show.typing;
+    const land = () => {
+      this.react = { t: 0, push: -from, outcome: r.outcome, combo: r.combo };
+      if (r.outcome === "block" || r.outcome === "counter") this.gloved = this.hits.grudge ? 1.2 : 0;
+      if (r.outcome === "hit" || r.outcome === "crit") this.feel(weapon, -from, at, head, x, y, r.outcome === "crit", r.combo, typing);
+      else if (r.outcome === "miss") ch.kick("s", 2.5);
+      else if (r.outcome === "block") {
+        ch.kick("belly", 1.5);
+        this.fx.hit(at.x, at.y, at.z + 0.2, 4);
+      }
+      if (r.ko) show.play("down");
+      this.onReport?.({ type: "hit", weapon, typing, x: px, y: py, ...r });
+    };
+    this.swings.push({ g, id: weapon, t: 0, from, at, land });
+  }
+
+  private feel(weapon: Weapon, push: number, at: Vector3, head: boolean, x: number, y: number, crit: boolean, combo: number, typing: boolean) {
+    const ch = this.show.ch;
+    const k = (crit ? 1.4 : 1) * (this.calm ? 0.3 : 1);
+    if (weapon === "hand") {
+      ch.kick("bx", push * 7 * k);
+      ch.kick("tw", push * 3 * k);
+      ch.kick("belly", 1.5 * k);
+    } else if (weapon === "hammer") {
+      ch.kick("s", -8 * k);
+      ch.kick("belly", 3 * k);
+      ch.kick("rip", 1.5 * k);
+      this.fx.dust(at.x, at.y - 0.1, at.z, 6, 0.9);
+    } else if (weapon === "cap") {
+      ch.kick("bz", -6 * k);
+      ch.kick("bx", push * 3 * k);
+      ch.kick("rip", 2 * k);
+    } else {
+      ch.kick("bx", push * 10 * k);
+      ch.kick("tw", push * 7 * k);
+      ch.kick("rip", 3 * k);
+      this.fx.spray(at.x, at.y, at.z, push);
+    }
+    this.fx.hit(at.x, at.y, at.z + 0.15, crit ? 12 : 4);
+    if (typing) this.tears = 2.6;
+    if (crit || combo % 4 === 0) {
+      if (head) {
+        this.lumpLeft = MARKS;
+        this.lumpX = clamp(x, -0.6, 0.6);
+      } else {
+        this.patchLeft = MARKS;
+        this.patchAt = { x: clamp(x, -1, 1) * 0.55, y: 0.75 + clamp(y, -0.6, 0.4) * 0.5 };
+      }
+    }
+    if (crit) {
+      this.flew = false;
+      if (!this.calm) {
+        this.freeze = 0.14;
+        this.fx.hit(at.x, at.y, at.z + 0.4, 10);
+      }
+    }
+  }
+
+  /** Petting: all is forgiven. `first` of a long hold also counts. */
+  pet(first: boolean) {
+    const { show } = this;
+    if (show.id === "sleep") show.home();
+    show.stir(0);
+    this.hits.reset();
+    this.tears = this.lumpLeft = this.patchLeft = this.gloved = 0;
+    this.react = { t: 0, push: 0, outcome: "pet", combo: 0 };
+    const top = show.ch.headTop();
+    for (let i = 0; i < 3; i++) this.fx.love(top);
+    if (show.id === "down" || show.id === "cry" || show.id === "strike" || show.id === "guard") show.home();
+    if (first) this.onReport?.({ type: "pet" });
+  }
+
+  /** A key came in. While the grudge lasts, the character takes it its own way; true then. */
+  typed() {
+    const { show } = this;
+    if (!this.hits.grudge || show.away) return false;
+    if (show.id === "down" && show.age < 1.1) return true; // let the fall be seen first
+    const want = SULK[show.ch.id as CharId];
+    if (show.id !== want) {
+      show.play(want);
+      this.onReport?.({ type: "sulk" });
+    }
+    return true;
+  }
+
+  step(dt: number) {
+    this.now += dt;
+    const was = this.hits.step(this.now, dt);
+    if (was === "up") {
+      if (this.show.id === "down") this.show.play("getup");
+      this.onReport?.({ type: "up" });
+    } else if (was === "calm" && ["cry", "strike", "guard"].includes(this.show.id)) this.show.home();
+    this.tears -= dt;
+    this.gloved -= dt;
+    this.lumpLeft -= dt;
+    this.patchLeft -= dt;
+    if (this.react) {
+      this.react.t += dt;
+      if (this.react.t > (this.react.outcome === "crit" ? 2 : 1.4)) this.react = null;
+    }
+  }
+
+  /** Lays the dizziness and the latest blow over the pose of the running motion. */
+  pose(p: Pose, c: Cue) {
+    const who = c.ch.id as CharId;
+    const soft = this.calm ? 0.3 : 1;
+    const hurt = this.show.id === "down" || this.show.id === "cry" || this.show.id === "strike" || this.show.id === "guard";
+    const typing = this.show.typing;
+    const dizzy = this.hits.dizzy;
+    if (!hurt && (dizzy === "wobbly" || dizzy === "stars")) {
+      const k = (dizzy === "stars" ? 1 : 0.6) * soft;
+      p.roll += sin(this.now * 6) * 0.13 * k;
+      p.bx += sin(this.now * 6 - 0.8) * 0.22 * k;
+      p.x += sin(this.now * 3) * 0.16 * k;
+      p.bz += sin(this.now * 4.3) * 0.12 * k;
+      p.lid = max(p.lid, dizzy === "stars" ? 0.5 : 0.25);
+      p.lx = sin(this.now * 8) * (dizzy === "stars" ? 0.9 : 0.3);
+      p.ly = cos(this.now * 8) * (dizzy === "stars" ? 0.7 : 0);
+      p.mouth = max(p.mouth, 0.35);
+    }
+    const r = this.react;
+    if (r) this.takeIt(p, c, r, who, soft, hurt, typing);
+    if (this.tears > 0 && !hurt) {
+      // Crying, but the work goes on: only the face and a sniffle, never the hands or the keyboard.
+      const sob = sin(this.now * 17);
+      p.happy = 0;
+      p.brow = 1;
+      p.browA = -1;
+      p.lid = max(p.lid, 0.25);
+      p.mouth = 0.35 + abs(sob) * 0.3;
+      p.sq += sob * 0.02;
+      p.earL = min(p.earL, -0.5);
+      p.earR = min(p.earR, -0.5);
+      if (c.every(0.11)) for (const s of [-1, 1]) this.fx.tear(c.ch.bodyPoint(s * 0.45, 0.92, 0.85), s);
+    }
+  }
+
+  private takeIt(p: Pose, c: Cue, r: Reaction, who: CharId, soft: number, hurt: boolean, typing: boolean) {
+    const t = r.t,
+      d = r.push;
+    const fade = smooth(1.4, 0.9, t);
+    if (r.outcome === "pet") {
+      const k = smooth(0, 0.15, t) * fade;
+      if (k < 0.3) return;
+      p.happy = 1;
+      p.squint = p.ko = 0;
+      p.brow = 0;
+      p.mouth = who === "cat" ? 0 : 0.45;
+      p.bx += sin(t * 7) * 0.16 * k * soft;
+      p.sq += sin(t * (who === "cat" ? 26 : 9)) * 0.02 * k; // the cat purrs
+      p.wag = sin(t * (who === "dog" ? 22 : 6)) * (who === "dog" ? 1.4 : 0.6);
+      p.tailUp = 0.7;
+      p.earL = p.earR = who === "cat" ? 0.1 : 0.4 * k;
+      p.tongue = who === "dog" ? 1 : p.tongue;
+      return;
+    }
+    if (r.outcome === "miss") {
+      // Leans out of the way, looking pleased with itself.
+      const k = bump(t / 0.7);
+      shift(p, d * 0.85 * k * soft, 0);
+      p.bx += d * 0.5 * k * soft;
+      p.roll -= d * 0.2 * k * soft;
+      if (t < 0.9) {
+        p.happy = who === "dog" ? 1 : 0;
+        p.lid = who === "dog" ? 0 : 0.55;
+        p.lx = -d * 0.8;
+        p.mouth = who === "duck" ? 0.5 * bump((t - 0.3) / 0.5) : 0.15;
+        p.tongue = who === "cat" ? 0.6 : 0;
+      }
+      return;
+    }
+    if (r.outcome === "block" || r.outcome === "counter") {
+      // Gloves or paws up in front of the face; a counter shoots one out at the viewer.
+      const k = smooth(0, 0.07, t) * smooth(0.9, 0.6, t);
+      const swipe = r.outcome === "counter" ? bump((t - 0.12) / 0.42) : 0;
+      for (const s of [-1, 1]) {
+        const S = s < 0 ? "L" : "R";
+        const punch = s === -d ? swipe : 0;
+        p[`h${S}x`] = lerp(p[`h${S}x`], s * lerp(0.36, 0.1, punch), k);
+        p[`h${S}y`] = lerp(p[`h${S}y`], lerp(0.82, 1.0, punch), k);
+        p[`h${S}z`] = lerp(p[`h${S}z`], lerp(1.2, 2.4, punch), k);
+        p[`hb${S}`] = lerp(p[`hb${S}`], 1, k);
+      }
+      p.bz += (swipe * 0.45 - (1 - swipe) * 0.1) * k * soft;
+      if (k > 0.3) {
+        p.happy = 0;
+        p.brow = 1;
+        p.browA = 1;
+        p.lid = 0.35;
+        p.mouth = swipe * 0.8;
+        p.earL = p.earR = -0.8;
+      }
+      return;
+    }
+
+    const crit = r.outcome === "crit";
+    const strong = crit || r.combo >= 5;
+    const ow = t < (crit ? 0.5 : 0.28);
+    const flying = crit && !this.calm && t < FLIGHT;
+    // In the air the feet go with the body; set before any shift, or they would stay behind like rubber bands.
+    if (flying) p.fb = 1;
+    // Shoved to the other side and back.
+    const shove = smooth(0, 0.05, t) * smooth(crit ? 0.9 : 0.6, 0.05, t) * soft;
+    shift(p, d * 0.28 * shove, 0);
+    p.roll -= d * 0.2 * shove;
+    p.yaw += d * 0.3 * shove;
+    if (flying) {
+      // Off into the distance, spinning, and back again.
+      const u = t / FLIGHT;
+      const arc = sin(PI * u);
+      shift(p, d * 1.0 * arc, 1.3 * sin(PI * min(1, u * 1.15)));
+      p.z -= 2.8 * arc;
+      p.fz -= d * PI * 2 * smooth(0.02, 0.9, u);
+      if (!hurt && !typing) {
+        p.hLy = p.hRy = 1.4;
+        p.hLx = -1.25;
+        p.hRx = 1.25;
+        p.hbL = p.hbR = 1;
+      }
+    }
+    if (crit && !this.calm && !this.flew && t >= FLIGHT) {
+      this.flew = true;
+      c.fx.dust(p.x, 0, 0.3, 14, 1.4);
+      c.ch.kick("s", -5);
+      c.shake(0.08);
+    }
+    if (hurt) return;
+    if (ow || (crit && t < FLIGHT)) {
+      p.happy = 0;
+      p.squint = 1;
+      p.mouth = crit ? 1 : 0.75;
+      p.tongue = 0;
+      p.earL = p.earR = d * 0.3 - 0.2;
+      return;
+    }
+    if (t > 1.4 + (crit ? 0.6 : 0) || fade <= 0 || this.hits.dizzy === "stars" || this.tears > 0) return;
+    p.happy = 0;
+    if (who === "duck") {
+      if (!crit && r.combo < 3) {
+        // "Didn't hurt": chest out, chin up, eyes shut, one wing on the hip.
+        p.open = 0;
+        p.bz -= 0.26 * fade * soft;
+        p.sq += 0.06 * fade;
+        p.mouth = 0.2 * bump((t - 0.5) / 0.4);
+        p.tailUp = 0.8;
+        if (!typing) {
+          hand(p, -1, -1.05, 0.5, 0.35);
+          hand(p, 1, 1.05, 0.5, 0.35);
+        }
+      } else {
+        // Loses its temper: red, stamping and flapping.
+        const f = sin(this.now * 32);
+        p.hot = max(p.hot, 0.8 * fade);
+        p.brow = 1;
+        p.browA = 1;
+        p.mouth = 0.6 + f * 0.35;
+        p.tailUp = 1;
+        p.fRy += max(0, sin(this.now * 17)) * 0.18 * fade * soft;
+        if (!typing) {
+          hand(p, -1, -1.25, 0.8 + f * 0.45, 0.2);
+          hand(p, 1, 1.25, 0.8 + f * 0.45, 0.2);
+        }
+      }
+    } else if (who === "dog") {
+      if (!strong) {
+        // Thinks it is a game.
+        p.happy = 1;
+        p.mouth = 0.55;
+        p.tongue = 1;
+        p.wag = sin(this.now * 24) * 1.5;
+        p.earL = p.earR = 0.5;
+        p.tailUp = 0.5;
+        p.y += abs(sin(this.now * 11)) * 0.1 * fade * soft;
+        p.bz += 0.14 * fade * soft;
+      } else {
+        // Crestfallen: ears and tail down, looking up from below.
+        p.brow = 1;
+        p.browA = -1;
+        p.ly = 0.7;
+        p.open = 1.2;
+        p.mouth = 0.12;
+        p.earL = p.earR = -0.9;
+        p.tailUp = -1;
+        p.wag = 0;
+        p.bz += 0.28 * fade * soft;
+        p.sq -= 0.08 * fade;
+      }
+    } else {
+      // The cat glares straight at you with flat ears and a puffed tail.
+      p.brow = 1;
+      p.browA = 1;
+      p.lid = 0.55;
+      p.lx = p.ly = 0;
+      p.mouth = strong ? 0.4 : 0;
+      p.earL = p.earR = -1;
+      p.tailUp = 1;
+      p.wag = sin(this.now * 9) * 0.5;
+      p.yaw -= p.yaw * fade;
+      p.bz += 0.2 * fade * soft;
+    }
+  }
+
+  private putAway(s: Swing) {
+    s.g.visible = false;
+    if (!this.spare[s.id].includes(s.g)) this.spare[s.id].push(s.g);
+    return s.g;
+  }
+
+  /** Moves the weapons, stars, gloves and marks, after the character has its pose. */
+  after(dt: number) {
+    for (const s of [...this.swings]) {
+      s.t += dt;
+      const hit = IMPACT[s.id];
+      const k = clamp(s.t / hit),
+        u = max(0, s.t - hit);
+      move(s, k * k, u);
+      if (s.land && s.t >= hit) {
+        const land = s.land;
+        s.land = null;
+        land();
+      }
+      s.g.scale.setScalar(smooth(0, 0.03, s.t) * (1 - smooth(AFTER * 0.6, AFTER, u)) + 1e-3);
+      if (u >= AFTER) {
+        this.swings.splice(this.swings.indexOf(s), 1);
+        this.putAway(s);
+      }
+    }
+
+    const ch = this.show.ch;
+    const shown = ch.root.visible && !this.show.away;
+    const top = ch.headTop();
+    const stars = shown && (this.hits.dizzy === "stars" || this.hits.down || this.show.id === "cry");
+    this.halo.forEach((o, i) => {
+      o.visible = stars;
+      if (!stars) return;
+      const a = this.now * (this.calm ? 1 : 3.6) + (i * PI) / 2;
+      o.position.set(top.x + cos(a) * 0.72, top.y + 0.26 + sin(a * 2) * 0.05, top.z + sin(a) * 0.4);
+      o.rotation.y = -a;
+      o.rotation.z = a * 0.7;
+      o.scale.setScalar(0.12);
+    });
+
+    const gloves = shown && ch.id === "cat" && (this.show.id === "guard" || this.gloved > 0);
+    this.gloves.forEach((o, i) => {
+      o.visible = gloves;
+      if (gloves) o.position.copy(ch.hand(i ? 1 : -1));
+    });
+
+    this.lump.visible = shown && this.lumpLeft > 0;
+    if (this.lump.visible) {
+      // Pops up, throbs and goes down again.
+      const grow = smooth(0, 0.35, MARKS - this.lumpLeft) * smooth(0, 1.5, this.lumpLeft);
+      this.lump.position.copy(top);
+      this.lump.position.x += this.lumpX;
+      this.lump.position.y += 0.02;
+      this.lump.position.z += 0.15;
+      this.lump.scale.setScalar(grow * (1 + sin(this.now * 6) * 0.05));
+    }
+    this.patch.visible = shown && this.patchLeft > 0;
+    if (this.patch.visible) {
+      const k = smooth(0, 1, this.patchLeft);
+      ch.surface(this.patchAt.x, this.patchAt.y, this.patch.matrix);
+      this.patch.matrix.multiply(M.makeTranslation(0, 0, 0.045)).multiply(M.makeScale(k, k, k));
+      this.patch.matrixWorldNeedsUpdate = true;
+    }
+  }
+}
+
+const M = new Matrix4();
+
+// Moves the whole act: body, and whatever hands, feet and keyboard are placed on the stage rather than on the body.
+function shift(p: Pose, x: number, y: number) {
+  p.x += x;
+  p.y += y;
+  for (const s of ["L", "R"] as const) {
+    p[`h${s}x`] += x * (1 - p[`hb${s}`]);
+    p[`h${s}y`] += y * (1 - p[`hb${s}`]);
+    p[`f${s}x`] += x * (1 - p.fb);
+    p[`f${s}y`] += y * (1 - p.fb);
+  }
+  p.kx += x * 0.35;
+  p.ky += y * 0.5;
+}
+
+const hand = (p: Pose, s: number, x: number, y: number, z: number) => {
+  const S = s < 0 ? "L" : "R";
+  p[`h${S}x`] = x;
+  p[`h${S}y`] = y;
+  p[`h${S}z`] = z;
+  p[`hb${S}`] = 1;
+};
+
+// The path of one swing. k: 0 to 1 up to the landing, u: seconds since.
+function move(s: Swing, k: number, u: number) {
+  const { g, at, from } = s;
+  const flip = from < 0 ? PI : 0;
+  const back = 1 - Math.exp(-u * 9);
+  if (s.id === "hand") {
+    g.position.set(at.x + from * (1.3 * (1 - k) + 0.12 + back * 0.6), at.y + 0.15 * (1 - k), at.z + 0.3);
+    g.rotation.set(0, flip, 0.55 * (1 - k) + back * 0.35);
+  } else if (s.id === "hammer") {
+    // Swings down about the end of its handle.
+    const L = 1.0;
+    const a = 1.5 * (1 - k) + bump(u / 0.3) * 0.55;
+    g.position.set(at.x + from * L * (1 - cos(a)), at.y + 0.3 + L * sin(a), at.z + 0.15);
+    g.rotation.set(0, flip, -a);
+  } else if (s.id === "cap") {
+    // Thrown from in front; bounces off and falls.
+    const q = 1 - k;
+    g.position.set(at.x + from * (1.1 * q + 1.7 * u), at.y + 0.55 * sin(PI * k) - 0.35 * q + 2.4 * u - 9 * u * u, at.z + 2.6 * q + 0.12 + 1.1 * u);
+    g.rotation.set(k * 7 + u * 14, from * k * 3, u * 9);
+  } else {
+    // A slap about the tail it is held by, with a follow-through.
+    const L = 0.9;
+    const a = 1.55 * (1 - k) - back * 0.7;
+    g.position.set(at.x + from * (0.12 + L * (1 - cos(a))), at.y, at.z + 0.25 + L * sin(a));
+    g.rotation.set(0, from > 0 ? a : PI - a, 0);
+  }
+}

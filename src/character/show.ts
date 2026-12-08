@@ -1,5 +1,6 @@
 // Director: turns key presses into motions, blends between them and decides how often to draw.
 import { Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, Vector3 } from "three";
+import { Brawl } from "./brawl";
 import { Change } from "./change";
 import { CHARS, type CharId } from "./chars";
 import { Fx } from "./fx";
@@ -37,6 +38,8 @@ export class Show {
   now = 0;
   private kb: Keyboard;
   private fx: Fx;
+  readonly brawl: Brawl;
+  private running = true;
   private pose: Pose = { ...REST };
   private off = { ...REST };
   private rebase = false;
@@ -84,6 +87,8 @@ export class Show {
     this.cap.visible = false;
     this.capWord.visible = false;
     this.st.scene.add(this.cap, this.capWord);
+    this.brawl = new Brawl(this, this.st.scene, this.fx, geometry(props.key));
+    this.brawl.calm = calm;
     const c: Cue = {
       ch: null as unknown as Character, // set by the first character()
       kb: this.kb,
@@ -117,7 +122,8 @@ export class Show {
     ch.setWord(ch.id as CharId);
     this.st.scene.add(ch.root);
     this.lastStir = this.now;
-    if (this.id === "sleep") this.play("idle");
+    this.brawl.reset();
+    if (this.id === "sleep" || MOTIONS[this.id].group === "hurt") this.home();
     ch.kick("s", 4);
   }
 
@@ -126,7 +132,8 @@ export class Show {
     this.chosen = id;
     this.ch.setWord(id);
     this.change.leave();
-    if (this.id !== "rest" && this.id !== "idle") this.play("idle");
+    this.brawl.reset();
+    if (this.id !== "rest" && this.id !== "idle") this.home();
   }
 
   /** Nobody is on the stage but the keycap, or soon will be. */
@@ -148,10 +155,46 @@ export class Show {
   }
 
   setCalm(calm: boolean) {
-    this.calm = this.c.calm = this.fx.calm = calm;
+    this.calm = this.c.calm = this.fx.calm = this.brawl.calm = calm;
+  }
+
+  /** Back to what it does when left alone. */
+  home() {
+    this.play(this.running ? "idle" : "rest");
+  }
+
+  /** Seconds since the motion started. */
+  get age() {
+    return this.c.t;
+  }
+
+  /** Keys are coming in right now. */
+  get typing() {
+    return this.running && this.now - this.lastKey < 1.2;
+  }
+
+  /**
+   * Where a point of the canvas (CSS pixels) is on the character: x -1 to 1 across the body, y -1 to 1
+   * from its bottom to its top. Null when it is nowhere near it.
+   */
+  locate(px: number, py: number) {
+    if (this.change.phase !== "done") return null;
+    const { width, height } = this.frame;
+    const at = (x: number, y: number) => {
+      const v = this.ch.bodyPoint(0, 0.75, 0.5);
+      v.x += x;
+      v.y += y;
+      v.project(this.st.cam);
+      return [((v.x + 1) / 2) * width, ((1 - v.y) / 2) * height];
+    };
+    const [cx, cy] = at(0, 0);
+    const x = (px - cx) / (at(1, 0)[0] - cx);
+    const y = (cy - py) / (cy - at(0, 0.75)[1]);
+    return Math.abs(x) <= 1.35 && y <= 1.7 && y >= -1.5 ? { x, y } : null;
   }
 
   setRunning(on: boolean) {
+    this.running = on;
     this.due = [];
     this.mood.reset();
     if (on === (this.id === "rest")) this.play(on ? "idle" : "rest");
@@ -177,7 +220,7 @@ export class Show {
 
   /** `n` keys typed during the last `span` seconds: the first shows at once, the others spread over the next span. */
   keys(n: number, span: number) {
-    if (this.id === "rest") return;
+    if (!this.running) return;
     // Keys still waiting from the last report are late; show them now.
     for (const _ of this.due.splice(0)) this.press();
     this.press();
@@ -191,7 +234,8 @@ export class Show {
     const tier = this.mood.press(this.now);
     this.hopCap = 0;
     // The keycap just hops; the work goes on with the next key after the change.
-    if (!this.away && group !== "party" && (!WORKING.includes(group) || tier !== group || this.dwell > 7))
+    const beaten = this.brawl.typed();
+    if (!beaten && !this.away && group !== "party" && (!WORKING.includes(group) || tier !== group || this.dwell > 7))
       this.play(this.calm ? (tier === "slow" ? "hold" : "drum") : this.pick(tier));
     c.side = -c.side;
     c.hits++;
@@ -201,7 +245,7 @@ export class Show {
     c.rate = this.mood.rate(this.now);
     // Whatever is playing, the key goes down and the body jolts in this very frame.
     const m = MOTIONS[this.id];
-    this.kb.press(m.key?.(c));
+    if (!m.deaf) this.kb.press(m.key?.(c));
     m.hit?.(c);
     const k = tier === "fast" ? 1 : tier === "normal" ? 1.1 : 0.8;
     this.ch.kick("s", -1.1 * k);
@@ -252,7 +296,7 @@ export class Show {
     this.dwell += dt;
     if (m.dur && this.c.t > m.dur) {
       if (GIVEN_UP.includes(m.group)) this.mood.reset();
-      this.play("idle");
+      this.home();
     } else if (WORKING.includes(m.group) && next) {
       if (next === "idle") this.mood.tier = null;
       this.play(next === "idle" ? "idle" : this.calm ? "pant" : this.pick(next));
@@ -272,7 +316,13 @@ export class Show {
 
   step(dt: number) {
     const c = this.c;
+    // A critical hit stops time for a moment.
+    if (this.brawl.freeze > 0) {
+      this.brawl.freeze -= dt;
+      return;
+    }
     this.now += dt;
+    this.brawl.step(dt);
     while (this.due.length && this.due[0] <= this.now) {
       this.due.shift();
       this.press();
@@ -297,6 +347,7 @@ export class Show {
     }
     const group = MOTIONS[this.id].group;
     if (WORKING.includes(group) || group === "idle") wear(p, c, this.mood.tired);
+    this.brawl.pose(p, c);
     c.hitNow = false;
     this.blend(p, dt);
     this.pose = p;
@@ -304,6 +355,7 @@ export class Show {
     this.ch.apply(p, dt);
     this.place(p);
     this.kb.apply(p, dt);
+    this.brawl.after(dt);
     this.alive = this.fx.step(dt);
     this.shadows(p);
     this.tall += ((MOTIONS[this.id].tall ?? 0) - this.tall) * ease(dt, 7);
@@ -451,7 +503,7 @@ export class Show {
   /** Frames per second worth drawing now. */
   want() {
     const resting = this.id === "idle" || this.id === "sleep" || this.id === "rest";
-    const busy = this.alive || this.face || this.change.phase !== "done" || this.fid || !resting || this.now - this.lastKey < 2.5 || this.c.t < 1.5;
+    const busy = this.alive || this.brawl.busy || this.face || this.change.phase !== "done" || this.fid || !resting || this.now - this.lastKey < 2.5 || this.c.t < 1.5;
     if (busy || this.kb.busy() || Math.abs(this.orbit - this.orbitTo) > 0.002) return 60;
     return this.calm ? 4 : this.id === "idle" ? 30 : 20;
   }

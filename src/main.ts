@@ -3,13 +3,15 @@ import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import type { Key, Lang } from "./i18n";
 import { $, anim, count, DEFAULTS, distance, fmt, roll, wheelTurns, compare, hourRange, keyLabel, MILESTONE, renderProgress, setText, state, stepLabel, t, translate, type Settings, type Shown, type TopKey } from "./shared";
+import type { Report } from "./character/brawl";
 import type { CharId } from "./character/chars";
+import { WEAPONS, type Weapon } from "./character/hit";
 import { lookOf } from "./character/look";
 import { Bag } from "./character/mood";
 import { Stage } from "./character/stage";
 import { STILLS } from "./character/still";
 import { PictureError, savePicture } from "./picture";
-import { greetings, LINES, occasions, type Line, type Say } from "./says";
+import { greetings, HIT_LINES, LINES, occasions, type HitSay, type Line, type Say } from "./says";
 
 interface HourKeys {
   keys: number;
@@ -52,6 +54,11 @@ interface Counts {
   top: TopKey[];
 }
 
+interface HitStats {
+  today: Record<string, number>;
+  total: Record<string, number>;
+}
+
 const root = document.documentElement;
 const VIEWS: View[] = ["onboarding", "dashboard", "settings"];
 const IDLE_MS = 6000;
@@ -75,6 +82,9 @@ let idleTimer = 0;
 let lastSay = 0;
 let currentSay: { line: Line; goal: number } | null = null;
 const bags: Partial<Record<Say, Bag<Line>>> = {};
+const hitBags: Record<string, Bag<Line>> = {};
+let hitStats: HitStats = { today: {}, total: {} };
+let sulkAt = 0;
 let lastActive = 0;
 let activeSince = 0; // since the last real break
 const saidAt: Partial<Record<Say, number>> = {};
@@ -116,12 +126,104 @@ function say(cats: Say | Say[], force = false, goal = (Math.floor(counts.keys / 
   const cat = ready[(Math.random() * ready.length) | 0];
   lastSay = now;
   saidAt[cat] = now;
-  currentSay = { line: (bags[cat] ??= new Bag<Line>(LINES[cat])).next(), goal };
+  bubble({ line: (bags[cat] ??= new Bag<Line>(LINES[cat])).next(), goal });
+}
+
+function bubble(said: { line: Line; goal: number }) {
+  currentSay = said;
   const el = $("say");
   const next = sayText(currentSay);
   if (el.textContent === next) return;
   el.textContent = next;
   anim(el, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], 300);
+}
+
+// Being hit or petted is always answered, in the character's own way.
+function sayHit(cat: HitSay) {
+  const who = settings.character;
+  const own: Partial<Record<HitSay, Line[]>> = HIT_LINES[who];
+  lastSay = Date.now();
+  bubble({ line: (hitBags[who + cat] ??= new Bag<Line>(own[cat] ?? HIT_LINES[who].dodge)).next(), goal: 0 });
+}
+
+function onReport(r: Report) {
+  if (r.type === "up") return sayHit("up");
+  if (r.type === "sulk") {
+    if (Date.now() - sulkAt < 3500) return;
+    sulkAt = Date.now();
+    return sayHit("kotype");
+  }
+  if (r.type === "pet") {
+    sayHit("pet");
+    return void record(["pet"], 0);
+  }
+  if (r.outcome !== "hit" && r.outcome !== "crit") return sayHit(r.outcome === "miss" ? "dodge" : r.outcome);
+  sayHit(r.ko ? "ko" : r.typing ? "typing" : r.outcome === "crit" ? "crit" : r.combo >= 5 ? "combo" : "hit");
+  void record(["hit", r.weapon, ...(r.outcome === "crit" ? ["crit"] : []), ...(r.ko ? ["ko"] : [])], r.combo);
+}
+
+async function record(kinds: string[], combo: number) {
+  try {
+    hitStats = await invoke<HitStats>("add_hit", { kinds, combo });
+    renderHits();
+  } catch (e) {
+    showError(String(e));
+  }
+}
+
+async function loadHits() {
+  try {
+    hitStats = await invoke<HitStats>("get_hits");
+    renderHits();
+  } catch (e) {
+    showError(String(e));
+  }
+}
+
+function renderHits() {
+  const { today, total } = hitStats;
+  for (const el of document.querySelectorAll<HTMLElement>("[data-today]")) el.textContent = fmt(today[el.dataset.today!] ?? 0);
+  for (const el of document.querySelectorAll<HTMLElement>("[data-total]")) el.textContent = t(el.dataset.total === "combo" ? "bestEver" : "allTime", { n: fmt(total[el.dataset.total!] ?? 0) });
+  const most = Math.max(1, ...WEAPONS.map((w) => total[w] ?? 0));
+  const ranked = [...WEAPONS].sort((a, b) => (total[b] ?? 0) - (total[a] ?? 0));
+  ranked.forEach((w, i) => {
+    const row = document.querySelector<HTMLElement>(`#weapon-rank [data-weapon="${w}"]`)!;
+    row.style.order = String(i);
+    row.classList.toggle("first", i === 0 && !!total[w]);
+    row.querySelector<HTMLElement>(".bar i")!.style.transform = `scaleX(${(total[w] ?? 0) / most})`;
+  });
+}
+
+function showTab(hits: boolean) {
+  $("page-typing").hidden = hits;
+  $("page-hits").hidden = !hits;
+  $("tab-typing").setAttribute("aria-selected", String(!hits));
+  $("tab-hits").setAttribute("aria-selected", String(hits));
+  if (hits) void loadHits();
+}
+
+const WEAPON_KEY = "weapon"; // remembered in this window only
+function chooseWeapon(w: Weapon) {
+  stage.weapon = w;
+  document.querySelectorAll<HTMLElement>("#weapons button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.weapon === w)));
+  try {
+    localStorage.setItem(WEAPON_KEY, w);
+  } catch {
+    // no storage: the choice lasts until the window closes
+  }
+}
+
+function bindHits() {
+  document.querySelectorAll<HTMLButtonElement>("#weapons button").forEach((b) => b.addEventListener("click", () => chooseWeapon(b.dataset.weapon as Weapon)));
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(WEAPON_KEY);
+  } catch {
+    // keep the bare hand
+  }
+  chooseWeapon(WEAPONS.find((w) => w === saved) ?? "hand");
+  $("tab-typing").addEventListener("click", () => showTab(false));
+  $("tab-hits").addEventListener("click", () => showTab(true));
 }
 
 function clock() {
@@ -367,6 +469,7 @@ function renderAll() {
   renderNumbers();
   renderChart();
   renderSettings();
+  renderHits();
 }
 
 function applyLang(l: Lang) {
@@ -628,8 +731,10 @@ function bindUi() {
 async function init() {
   if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
   stage = new Stage($("stage"));
-  stage.onPoke = () => say(running ? "poke" : "stopped", true);
+  stage.onReport = onReport;
+  stage.onPoke = () => (running ? sayHit("hit") : say("stopped", true));
   buildTiles();
+  bindHits();
 
   // All listeners are registered and awaited before the first dashboard read, so no event is missed.
   try {

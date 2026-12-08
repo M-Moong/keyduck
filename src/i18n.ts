@@ -78,6 +78,21 @@ const en = {
   updateInstall: "Install",
   updateBusy: "Installing…",
   updateFailed: "Update failed. Try again.",
+  tabHits: "Hit records",
+  hitsToday: "Hits today",
+  allTime: "All time {n}",
+  bestEver: "Best ever {n}",
+  today: "Today",
+  crits: "Criticals",
+  bestCombo: "Best combo",
+  kos: "KOs",
+  pets: "Pats",
+  weaponRank: "Favorite weapons",
+  weapons: "Weapon",
+  hand: "Bare hand",
+  hammer: "Squeaky hammer",
+  cap: "Keycap toss",
+  fish: "Giant fish",
 };
 
 export type Key = keyof typeof en;
@@ -160,6 +175,21 @@ const ko: Record<Key, string> = {
   updateInstall: "설치",
   updateBusy: "설치하는 중…",
   updateFailed: "업데이트에 실패했어요. 다시 눌러 주세요.",
+  tabHits: "때리기 기록",
+  hitsToday: "오늘 때린 횟수",
+  allTime: "누적 {n}",
+  bestEver: "역대 {n}",
+  today: "오늘",
+  crits: "크리티컬",
+  bestCombo: "최고 콤보",
+  kos: "KO",
+  pets: "쓰다듬기",
+  weaponRank: "많이 쓴 무기",
+  weapons: "무기",
+  hand: "맨손",
+  hammer: "뿅망치",
+  cap: "키캡 던지기",
+  fish: "대왕 생선",
 };
 
 export const DICT: Record<Lang, Record<Key, string>> = { en, ko };

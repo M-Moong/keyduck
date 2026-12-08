@@ -8,7 +8,7 @@ import { KB } from "./props";
 import { LEG, type Character, type Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 
-export type Group = "idle" | "paused" | "slow" | "normal" | "fast" | "pant" | "collapse" | "party" | "greet";
+export type Group = "idle" | "paused" | "slow" | "normal" | "fast" | "pant" | "collapse" | "party" | "greet" | "hurt";
 export interface Cue {
   ch: Character;
   kb: Keyboard;
@@ -35,6 +35,7 @@ export interface Motion {
   on?: boolean; // stands on the keyboard
   tall?: number; // needs more headroom in the picture
   dur?: number;
+  deaf?: boolean; // keys do not go down on the keyboard
   fn(p: Pose, c: Cue): void;
   key?(c: Cue): number; // which key goes down
   hit?(c: Cue): void;
@@ -1653,6 +1654,133 @@ const defs = {
         p.earR = 0.5 * k;
         p.wag = sin(t * 5) * 0.7;
       }
+    },
+  },
+
+  // ───────── beaten (see hit.ts)
+  down: {
+    group: "hurt",
+    deaf: true,
+    fn(p, c) {
+      // Topples sideways like a tree and lies there with crossed eyes while its soul peeks out.
+      const th = fall(c.t, 0.05, 0.42) * 1.52;
+      topple(p, th, "roll", -1);
+      p.x = 0.6 * smooth(0, 1.5, th);
+      p.ko = 1;
+      p.mouth = 0.75 + sin(c.t * 5) * 0.1;
+      p.tongue = 1;
+      p.sq = sin(c.t * 4) * 0.025;
+      p.earL = p.earR = -0.8;
+      p.kz = 1.7;
+      // Legs twitch now and then.
+      const twitch = bump((c.t % 1.1) / 0.25) * (c.t % 1.1 < 0.25 ? 1 : 0);
+      p.fRy += twitch * 0.14;
+      p.fRx += twitch * 0.1;
+      hand(p, "L", -1.15, 0.5, 0.3, 1);
+      hand(p, "R", 1.2, 0.75 + twitch * 0.1, 0.25, 1);
+      if (c.pass(0.43, c.t)) crash(c, -0.4, 0.2, 0.8);
+      const up = smooth(0.7, 1.5, c.t) * smooth(3, 2.5, c.t);
+      if (up) c.fx.ghost(vec.set(-0.75 + sin(c.t * 3) * 0.08, 1.2 + up * 0.7, 0.3), up * 0.8, sin(c.t * 3) * 0.2, 1);
+    },
+  },
+  getup: {
+    group: "hurt",
+    deaf: true,
+    dur: 0.8,
+    fn(p, c) {
+      const j = clamp(c.t / 0.55);
+      const up = c.calm ? 0 : 4 * j * (1 - j) * 0.7;
+      stand(p, up);
+      p.sq = up * 0.3 - bump((c.t - 0.55) / 0.2) * (c.t > 0.55 ? 0.22 : 0);
+      p.brow = 1;
+      p.browA = 0.8;
+      p.open = 1.15;
+      p.mouth = 0.6;
+      p.earL = p.earR = up;
+      hand(p, "L", -1.15, 0.4 + up * 1.8, 0.2, 1);
+      hand(p, "R", 1.15, 0.4 + up * 1.8, 0.2, 1);
+      if (c.pass(0.55, c.t)) c.fx.dust(0, 0, 0.3, 9, 1);
+    },
+  },
+  // The puppy stays down and types on, sniffling.
+  cry: {
+    group: "hurt",
+    fn(p, c) {
+      const s = strike(c.ht);
+      const sob = sin(c.t * 9) * smooth(0.2, 0.7, sin(c.t * 2.1));
+      topple(p, 1.45, "roll", -1);
+      p.x = 0.62;
+      p.bx = 0.45 + sob * 0.03;
+      p.sq = sob * 0.035 - s * 0.04;
+      p.kz = 1.55;
+      p.kx = 0.05;
+      hand(p, "L", 0.1 + (c.hits % 3) * 0.18, 0.4 + (1 - s) * 0.22, 1.45);
+      hand(p, "R", 0.8, 0.5, 0.7, 1);
+      p.brow = 1;
+      p.browA = -1;
+      p.lid = 0.3;
+      p.ly = -0.4;
+      p.mouth = 0.25 + abs(sob) * 0.35;
+      p.earL = p.earR = -0.7;
+      p.tailUp = -0.8;
+      if (c.every(0.22)) c.fx.tear(c.ch.bodyPoint(-0.45, 0.85, 0.85), -1);
+    },
+    key: (c) => [6, 7, 8][c.hits % 3],
+  },
+  // The duck pushes the keyboard away, turns its back and folds its wings: on strike.
+  strike: {
+    group: "hurt",
+    deaf: true,
+    fn(p, c) {
+      const k = smooth(0.05, 0.55, c.t);
+      const glance = bump(((c.t % 3.2) - 2.1) / 0.8);
+      const toss = bump(((c.t % 3.2) - 0.7) / 0.45);
+      p.yaw = (PI * 0.86 - glance * 0.75) * k;
+      p.fLx = lerp(-0.42, 0.44, k);
+      p.fRx = lerp(0.42, -0.44, k);
+      p.fLz = p.fRz = 0.05 * (1 - 2 * k);
+      p.fLw = p.yaw - 0.2;
+      p.fRw = p.yaw + 0.2;
+      p.fRy = max(0, sin(c.t * 9)) * 0.09 * (1 - glance);
+      p.bz = -0.12 - toss * 0.2;
+      p.sq = sin(c.t * 2) * 0.02 + toss * 0.07;
+      hand(p, "L", -0.2, 0.62, 0.98, k);
+      hand(p, "R", 0.2, 0.5, 1.02, k);
+      p.open = glance > 0.4 ? 1 : 0;
+      p.lid = 0.45;
+      p.brow = 1;
+      p.browA = 0.8;
+      p.mouth = toss * 0.7;
+      p.tailUp = 0.9;
+      p.wag = sin(c.t * 14) * toss;
+      p.kx = 1.1 * k;
+      p.kz = lerp(1.42, 1.5, k);
+      p.kw = 0.55 * k;
+    },
+  },
+  // The cat leaves the keyboard where it is and puts its gloves up. brawl.ts draws the gloves.
+  guard: {
+    group: "hurt",
+    deaf: true,
+    fn(p, c) {
+      const b = abs(sin(c.t * 7.5));
+      const jab = strike(c.ht, 0.06, 0.22);
+      stand(p, b * 0.07);
+      p.sq = b * 0.05 - 0.06;
+      p.x = sin(c.t * 3.75) * 0.14;
+      p.bx = sin(c.t * 3.75) * -0.1;
+      p.bz = 0.12;
+      p.kz = 1.75;
+      const j = c.side < 0 ? jab : 0,
+        r = c.side > 0 ? jab : 0;
+      hand(p, "L", -0.62 + j * 0.25, 0.72 + sin(c.t * 7.5) * 0.06, 1.2 + j * 0.8, 1);
+      hand(p, "R", 0.62 - r * 0.25, 0.72 - sin(c.t * 7.5) * 0.06, 1.2 + r * 0.8, 1);
+      p.brow = 1;
+      p.browA = 1;
+      p.lid = 0.4;
+      p.earL = p.earR = -0.8;
+      p.tailUp = 1;
+      p.wag = sin(c.t * 5);
     },
   },
 
