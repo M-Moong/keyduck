@@ -4,6 +4,7 @@
 // opened (click "Open System Settings"), grant (permission granted after 1.5s),
 // milestone (fire a milestone), typing (simulate fast typing), page=settings,
 // char=duck|dog|cat, pic (an own picture is set),
+// demo (a plausible working day for the README pictures; window.__mock.type(n) then presses n keys),
 // race (paused at launch; tracking-changed(true) arrives while the first get_dashboard is still in flight).
 type Handler = (event: { event: string; id: number; payload: unknown }) => void;
 
@@ -40,19 +41,37 @@ export function installMock(params: URLSearchParams) {
       zero ? 0 : Math.round(260 * Math.max(0, Math.sin((h - 5) / 3.2)) + (h * 37) % 90),
     ),
   };
+  if (params.has("demo")) {
+    const ko = params.get("lang") === "ko";
+    const day = [640, 1180, 1320, 310, 1050, 1490, 870]; // 9 AM to the 3 PM hour
+    Object.assign(dash, {
+      keys: day.reduce((a, b) => a + b),
+      left_clicks: 1043,
+      right_clicks: 186,
+      middle_clicks: 27,
+      move_m: 412.7,
+      wheel_turns: 86.4,
+      top_keys: [
+        { key: "Space", count: 1021 },
+        { key: ko ? "KeyD" : "KeyE", count: 744 },
+        { key: "Backspace", count: 512 },
+      ],
+      hourly: Array.from({ length: 24 }, (_, h) => day[h - 9] ?? 0),
+    });
+  }
   // 9시: recorded before the update (no ranking). 14시: the upgrade hour (partial). Others: complete.
   const hourKeys = () =>
     dash.hourly.map((keys, h) => ({
       keys,
       top:
-        !keys || h < 10
+        !keys || (h < 10 && !params.has("demo"))
           ? []
           : [
               { key: "Backspace", count: Math.ceil(keys / 5) },
               { key: "Space", count: Math.ceil(keys / 8) },
               { key: "KeyE", count: Math.ceil(keys / 12) },
             ],
-      unranked: h < 10 ? keys : h === 14 ? Math.ceil(keys / 3) : 0,
+      unranked: params.has("demo") ? 0 : h < 10 ? keys : h === 14 ? Math.ceil(keys / 3) : 0,
     }));
   if (params.has("big")) Object.assign(dash, { keys: 123456, left_clicks: 123456, right_clicks: 0, middle_clicks: 0, move_m: 123456.7, wheel_turns: 12345 });
   let permission = scenario === "denied" ? "denied" : "granted";
@@ -130,6 +149,16 @@ export function installMock(params: URLSearchParams) {
           return new Promise((resolve) => setTimeout(() => resolve(snap), 150));
         }
         return Promise.resolve(fn(args));
+      },
+    },
+  });
+
+  Object.assign(window, {
+    __mock: {
+      type(n: number) {
+        dash.keys += n;
+        dash.hourly[new Date().getHours()] += n;
+        emitCounts();
       },
     },
   });
