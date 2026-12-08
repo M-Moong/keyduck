@@ -179,7 +179,7 @@ Not in the app. Keyduck shows today only.
 Holding a key down counts once. On macOS, Shift, Control, Option, Command and Caps Lock are not counted. On Windows they are part of the total but not of the key ranking. Function keys and the number pad may count toward the total without appearing in the ranking.
 
 **Why are wheel turns and distance only estimates?**
-Mice and trackpads differ, and the system does not report real turns or centimetres. On Windows, a high-resolution wheel that reports less than one notch at a time is not counted.
+Mice and trackpads differ, and the system does not report real turns or centimetres.
 
 **How do I uninstall?**
 Quit, delete the app (on Windows, uninstall it from Settings), then delete the data folder above.

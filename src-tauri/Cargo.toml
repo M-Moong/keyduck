@@ -34,4 +34,4 @@ core-graphics = "0.25.0"
 objc2-app-kit = { version = "0.3.2", features = ["NSWorkspace"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-rdev = "0.5.3"
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }

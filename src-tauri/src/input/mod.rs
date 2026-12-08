@@ -6,6 +6,9 @@ mod macos;
 #[cfg(target_os = "macos")]
 pub use macos::{permission_granted, request_permission, start, Listener};
 
+#[cfg(any(target_os = "windows", test))]
+mod win_hook;
+
 #[cfg(target_os = "windows")]
 mod windows;
 #[cfg(target_os = "windows")]
