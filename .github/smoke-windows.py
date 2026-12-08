@@ -218,35 +218,31 @@ def click_at(x, y, right=False):
     mouse(0x0010 if right else 0x0004)
 
 
-def click_button(hwnd, name):
-    """Finds a button of the web page through UI Automation, scrolls to it and clicks it with the mouse."""
-    script = (
-        "Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes;"
-        f"$root=[System.Windows.Automation.AutomationElement]::FromHandle([IntPtr]{hwnd});"
-        "$c=New-Object System.Windows.Automation.PropertyCondition("
-        f"[System.Windows.Automation.AutomationElement]::NameProperty,'{name}');"
-        "foreach($try in 1..10){$e=$root.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$c);"
-        "if($e){break};Start-Sleep 1};"
-        "if($e){try{$e.GetCurrentPattern([System.Windows.Automation.ScrollItemPattern]::Pattern).ScrollIntoView()}catch{};"
-        "Start-Sleep 1;$r=$e.Current.BoundingRectangle;"
-        "'{0} {1}' -f [int]($r.X+$r.Width/2),[int]($r.Y+$r.Height/2)}"
-    )
-    at = subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, text=True).stdout.split()
-    if len(at) == 2:
-        click_at(*map(int, at))
-    check(len(at) == 2, f"the button '{name}' is on screen")
+def in_window(hwnd):
+    """Top-left corner and size of the page inside the window, in screen pixels (the runner is at 100%)."""
+    corner, size = wintypes.POINT(), wintypes.RECT()
+    user32.ClientToScreen(wintypes.HWND(hwnd), ctypes.byref(corner))
+    user32.GetClientRect(wintypes.HWND(hwnd), ctypes.byref(size))
+    return corner.x, corner.y, size.right, size.bottom
 
 
 def settings_and_toast(window):
     focus(window)
-    click_button(window, "Settings")
+    x, y, width, height = in_window(window)
+    scene = max(270, width * 0.36)  # the left column, with the gear at its top right
+    click_at(x + scene - 36, y + 34)
     time.sleep(2)
     shot("5-settings")
+    user32.SetCursorPos(int(x + (scene + width) / 2), y + height // 2)
+    for _ in range(10):
+        mouse(0x0800, data=-120)
+    time.sleep(2)
+    shot("6-settings-end")
     before = set(windows_of(app.pid))
-    click_button(window, "Send test notification")
-    check(wait(lambda: set(windows_of(app.pid)) - before, 10), "the test toast appears")
+    click_at(x + width - 130, y + height - 58)  # "Send test notification", the last row
+    check(wait(lambda: set(windows_of(app.pid)) - before, 10), "settings: the test toast appears")
     time.sleep(1.5)
-    shot("6-toast")
+    shot("7-toast")
     print("toast window:", [windows_of(app.pid)[w] for w in set(windows_of(app.pid)) - before])
 
 
@@ -295,13 +291,20 @@ def tray():
     print(f"tray icon at {rect.left},{rect.top},{rect.right},{rect.bottom}")
     user32.SetCursorPos(int(x), int(y))
     time.sleep(1)
-    shot("7-tray")
+    shot("8-tray")
 
     before = set(windows_of(app.pid))
     click_at(x, y)
-    check(wait(lambda: set(windows_of(app.pid)) - before, 10), "left click on the tray icon opens the panel")
+    seen, end = [], time.time() + 5
+    while time.time() < end:  # watched closely: a panel that closes at once would be missed otherwise
+        now = (sorted(set(windows_of(app.pid)) - before), title(user32.GetForegroundWindow()))
+        if not seen or seen[-1][1:] != now:
+            seen.append((round(5 - end + time.time(), 2), *now))
+        time.sleep(0.01)
+    print("after the left click (seconds, new windows, foreground):", seen)
+    check(set(windows_of(app.pid)) - before, "left click on the tray icon opens the panel")
     time.sleep(2)
-    shot("8-panel")
+    shot("9-panel")
     print("panel window:", [windows_of(app.pid)[w] for w in set(windows_of(app.pid)) - before])
     tap(0x1B)
     check(wait(lambda: not set(windows_of(app.pid)) - before, 10), "Esc closes the panel")
@@ -311,7 +314,7 @@ def tray():
     menu = lambda: user32.IsWindowVisible(user32.FindWindowW("#32768", None))
     check(wait(menu, 10), "right click on the tray icon opens the menu")
     time.sleep(1)
-    shot("9-menu")
+    shot("10-menu")
     saved = counts()[0]
     # Typed and quit within about a second: only saving on Quit can keep all of them.
     for _ in range(20):
