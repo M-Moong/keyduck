@@ -610,6 +610,8 @@ pub fn run() {
             }
         })
         .setup(|app| {
+            #[cfg(target_os = "macos")]
+            input::watch_input_source(); // setup runs on the main thread, which these calls need
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let conn = db::open(dir.join("desktrace.sqlite"))?;

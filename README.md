@@ -63,7 +63,7 @@ Keyduck is not signed with a paid Apple or Microsoft certificate, so the first l
 - **Clicks**, split into left, right and wheel button.
 - **Wheel turns.** This is an estimate. Scrolling on a trackpad counts too.
 - **Mouse moved**, also an estimate, compared with a football field (or, if you really travel, Seoul to Busan).
-- **Most pressed today:** your top three keys.
+- **Most pressed today:** your top three keys. A letter key typed in Korean and in English counts apart (ㅇ and D).
 - **Counting / Pause** under the character. The character says a few words now and then. Click it to make it wobble, drag it to turn it.
 
 Numbers start again at midnight. The window follows your system's light or dark appearance.
@@ -151,6 +151,7 @@ In **Settings**, click **Choose picture**, then adjust **Size**, **Left and righ
 
 - Saved: **per-key totals per hour, on this computer only**, together with the hourly totals of key presses, clicks, mouse distance and wheel turns, the time counting first started each day, your settings and your picture.
 - **Never saved: the text you type, the order of keys or the exact time of any key press.**
+- To count Korean and English letters apart, Keyduck checks whether the input is in Korean or English at the moment a letter key is pressed. It needs no extra permission, never reads the characters, and the result is only part of the key's name in the hourly totals. If it cannot tell, the key counts as before (D ㅇ).
 - **Nothing is sent over the network.**
 
 The data is in one folder. Quit Keyduck and delete the folder to erase everything:

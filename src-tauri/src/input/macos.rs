@@ -1,23 +1,27 @@
 //! macOS backend: listen-only CGEventTap. rdev is not used here because its keyboard
 //! path calls TIS (keyboard layout) APIs off the main queue, which aborts on recent macOS.
 //! Keys are read by macOS virtual keycode, which names a physical position (ANSI layout), so Korean and
-//! English input count the same key once. Only a per-key counter is kept; keycodes are never stored or logged.
+//! English input are the same keycode; the current input source says which of the two a letter is counted as.
+//! Only a per-key counter is kept; keycodes are never stored or logged.
 
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use core_foundation::base::TCFType;
+use core_foundation::array::{CFArray, CFArrayRef};
+use core_foundation::base::{CFRelease, CFTypeRef, TCFType};
+use core_foundation::boolean::{CFBoolean, CFBooleanRef};
 use core_foundation::mach_port::CFMachPortRef;
 use core_foundation::runloop::{kCFRunLoopCommonModes, kCFRunLoopDefaultMode, CFRunLoop};
+use core_foundation::string::{CFString, CFStringRef};
 use core_graphics::event::{
     CGEvent, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType,
     CallbackResult, EventField,
 };
 
-use crate::stats::{scroll_turns, Button, InputEvent, Pending};
+use crate::stats::{in_language, scroll_turns, Button, InputEvent, Pending};
 
 #[link(name = "CoreGraphics", kind = "framework")]
 extern "C" {
@@ -31,6 +35,91 @@ const SCROLL_MOMENTUM_PHASE: u32 = 123;
 
 pub const PERMISSION_MSG: &str = "Input Monitoring permission is required. Open System Settings > Privacy & Security > Input Monitoring, allow Keyduck, then restart the app.";
 
+
+// Text Input Sources (HIToolbox/TextInputSources.h). Needs no permission, but only works on the main thread.
+#[link(name = "Carbon", kind = "framework")]
+extern "C" {
+    static kTISNotifySelectedKeyboardInputSourceChanged: CFStringRef;
+    static kTISPropertyInputSourceID: CFStringRef;
+    static kTISPropertyInputSourceLanguages: CFStringRef;
+    static kTISPropertyInputSourceIsASCIICapable: CFStringRef;
+    fn TISCopyCurrentKeyboardInputSource() -> CFTypeRef;
+    fn TISGetInputSourceProperty(source: CFTypeRef, key: CFStringRef) -> CFTypeRef;
+}
+
+#[link(name = "CoreFoundation", kind = "framework")]
+extern "C" {
+    fn CFNotificationCenterGetDistributedCenter() -> CFTypeRef;
+    fn CFNotificationCenterAddObserver(
+        center: CFTypeRef,
+        observer: CFTypeRef,
+        callback: extern "C" fn(CFTypeRef, CFTypeRef, CFStringRef, CFTypeRef, CFTypeRef),
+        name: CFStringRef,
+        object: CFTypeRef,
+        suspension_behavior: isize,
+    );
+}
+
+/// The current input language, kept ready so the tap callback never asks the system: 0 unknown, 1 English, 2 Korean.
+static LANGUAGE: AtomicU8 = AtomicU8::new(0);
+
+/// `Some(true)` for Hangul, `Some(false)` for Latin letters, `None` when neither can be told.
+fn korean(id: &str, language: &str, ascii: bool) -> Option<bool> {
+    if language == "ko" && !ascii {
+        // Letters are shown by their two-set (dubeolsik) places, so other Korean layouts stay unknown.
+        let id = id.to_ascii_lowercase();
+        (id.contains("2set") || id.ends_with("han2")).then_some(true)
+    } else {
+        ascii.then_some(false)
+    }
+}
+
+/// Main thread only.
+fn read_input_source() {
+    let language = unsafe {
+        let source = TISCopyCurrentKeyboardInputSource();
+        if source.is_null() {
+            None
+        } else {
+            let property = |key| TISGetInputSourceProperty(source, key);
+            let id = property(kTISPropertyInputSourceID);
+            let languages = property(kTISPropertyInputSourceLanguages);
+            let ascii = property(kTISPropertyInputSourceIsASCIICapable);
+            let id = (!id.is_null()).then(|| CFString::wrap_under_get_rule(id as CFStringRef).to_string());
+            let first = (!languages.is_null())
+                .then(|| CFArray::<CFString>::wrap_under_get_rule(languages as CFArrayRef))
+                .and_then(|a| a.get(0).map(|s| s.to_string()));
+            let result = korean(
+                id.as_deref().unwrap_or(""),
+                first.as_deref().unwrap_or(""),
+                !ascii.is_null() && bool::from(CFBoolean::wrap_under_get_rule(ascii as CFBooleanRef)),
+            );
+            CFRelease(source);
+            result
+        }
+    };
+    LANGUAGE.store(language.map_or(0, |korean| 1 + korean as u8), Ordering::Relaxed);
+}
+
+extern "C" fn input_source_changed(_: CFTypeRef, _: CFTypeRef, _: CFStringRef, _: CFTypeRef, _: CFTypeRef) {
+    read_input_source();
+}
+
+/// Follows the input source for as long as the app runs. Call once, on the main thread.
+pub fn watch_input_source() {
+    const DELIVER_IMMEDIATELY: isize = 4; // also while the app is in the background
+    unsafe {
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDistributedCenter(),
+            std::ptr::null(),
+            input_source_changed,
+            kTISNotifySelectedKeyboardInputSourceChanged,
+            std::ptr::null(),
+            DELIVER_IMMEDIATELY,
+        );
+    }
+    read_input_source();
+}
 
 pub struct Listener {
     stop: Arc<AtomicBool>,
@@ -150,6 +239,14 @@ mod tests {
     use crate::stats::key_index;
 
     #[test]
+    fn input_sources_are_korean_english_or_unknown() {
+        assert_eq!(korean("com.apple.inputmethod.Korean.2SetKorean", "ko", false), Some(true));
+        assert_eq!(korean("com.apple.inputmethod.Korean.3SetKorean", "ko", false), None);
+        assert_eq!(korean("com.apple.keylayout.ABC", "en", true), Some(false));
+        assert_eq!(korean("com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese", "ja", false), None);
+    }
+
+    #[test]
     fn mapped_keys_are_ranked_names() {
         assert_eq!(mac_key_name(0x00), Some("KeyA"));
         assert_eq!(mac_key_name(0x31), Some("Space"));
@@ -171,7 +268,11 @@ fn to_input_event(etype: CGEventType, event: &CGEvent) -> Option<InputEvent> {
                 None
             } else {
                 let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
-                Some(InputEvent::Key(mac_key_name(code as u16)))
+                let language = match LANGUAGE.load(Ordering::Relaxed) {
+                    0 => None,
+                    n => Some(n == 2),
+                };
+                Some(InputEvent::Key(mac_key_name(code as u16).map(|name| in_language(name, language))))
             }
         }
         CGEventType::LeftMouseDown => Some(InputEvent::Click(Button::Left)),

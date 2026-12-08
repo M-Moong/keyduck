@@ -170,6 +170,26 @@ function inject(shader: Program, u: Record<string, IUniform>, colours: boolean, 
     );
 }
 
+const WORD_COLOR: Record<CharId, string> = { duck: "#a85a00", dog: "#b5672f", cat: "#5d5399" };
+const wordMaps: Partial<Record<CharId, CanvasTexture>> = {};
+/** The word on top of a head. */
+export function word(id: CharId) {
+  let map = wordMaps[id];
+  if (!map) {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 256;
+    const x = cv.getContext("2d")!;
+    x.fillStyle = "#fff";
+    x.font = '800 170px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+    x.textAlign = "center";
+    x.textBaseline = "middle";
+    x.fillText(CHARS[id].legend, 128, 138);
+    map = wordMaps[id] = new CanvasTexture(cv);
+    map.anisotropy = 8;
+  }
+  return { map, color: WORD_COLOR[id] };
+}
+
 const ink = (c: string) => new MeshPhysicalMaterial({ color: c, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 });
 const tube = (pts: P3[], r: number) =>
   new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3().fromArray(p))), 24, r, 10, false);
@@ -572,25 +592,23 @@ export class Character {
     return m;
   }
 
-  legend!: Mesh;
+  legend!: Mesh<BufferGeometry, MeshStandardMaterial>;
+
+  /** Writes another character's word on the head: the chosen one's, while this one leaves. */
+  setWord(id: CharId) {
+    const { map, color } = word(id);
+    this.legend.material.map = this.legend.material.alphaMap = map;
+    this.legend.material.color.set(color);
+  }
 
   private makeLegend() {
-    const cv = document.createElement("canvas");
-    cv.width = cv.height = 256;
-    const x = cv.getContext("2d")!;
-    x.fillStyle = "#fff";
-    x.font = '800 170px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
-    x.textAlign = "center";
-    x.textBaseline = "middle";
-    x.fillText(this.c.legend, 128, 138);
-    const t = new CanvasTexture(cv);
-    t.anisotropy = 8;
+    const { map, color } = word(this.id);
     this.legend = this.skinPatch(
       this.shapes.legend,
       new MeshStandardMaterial({
-        color: this.id === "dog" ? "#b5672f" : this.id === "cat" ? "#5d5399" : "#a85a00",
-        alphaMap: t,
-        map: t,
+        color,
+        alphaMap: map,
+        map,
         transparent: true,
         roughness: 0.6,
         polygonOffset: true,

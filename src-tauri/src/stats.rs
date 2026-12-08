@@ -13,18 +13,39 @@ pub enum Button {
 }
 
 /// W3C KeyboardEvent.code names of the keys that are ranked. Sorted, for binary search.
+/// A letter pressed with a known input language is saved as "KeyD.en" or "KeyD.ko"; plain "KeyD" is one
+/// whose language is unknown, including everything saved before languages were told apart.
 pub const KEY_CODES: &[&str] = &[
     "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp", "Backquote", "Backslash", "Backspace",
     "BracketLeft", "BracketRight", "Comma", "Delete", "Digit0", "Digit1", "Digit2", "Digit3", "Digit4",
     "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "End", "Enter", "Equal", "Escape", "Home", "KeyA",
-    "KeyB", "KeyC", "KeyD", "KeyE", "KeyF", "KeyG", "KeyH", "KeyI", "KeyJ", "KeyK", "KeyL", "KeyM",
-    "KeyN", "KeyO", "KeyP", "KeyQ", "KeyR", "KeyS", "KeyT", "KeyU", "KeyV", "KeyW", "KeyX", "KeyY",
-    "KeyZ", "Minus", "PageDown", "PageUp", "Period", "Quote", "Semicolon", "Slash", "Space", "Tab",
+    "KeyA.en", "KeyA.ko", "KeyB", "KeyB.en", "KeyB.ko", "KeyC", "KeyC.en", "KeyC.ko", "KeyD", "KeyD.en",
+    "KeyD.ko", "KeyE", "KeyE.en", "KeyE.ko", "KeyF", "KeyF.en", "KeyF.ko", "KeyG", "KeyG.en", "KeyG.ko",
+    "KeyH", "KeyH.en", "KeyH.ko", "KeyI", "KeyI.en", "KeyI.ko", "KeyJ", "KeyJ.en", "KeyJ.ko", "KeyK",
+    "KeyK.en", "KeyK.ko", "KeyL", "KeyL.en", "KeyL.ko", "KeyM", "KeyM.en", "KeyM.ko", "KeyN", "KeyN.en",
+    "KeyN.ko", "KeyO", "KeyO.en", "KeyO.ko", "KeyP", "KeyP.en", "KeyP.ko", "KeyQ", "KeyQ.en", "KeyQ.ko",
+    "KeyR", "KeyR.en", "KeyR.ko", "KeyS", "KeyS.en", "KeyS.ko", "KeyT", "KeyT.en", "KeyT.ko", "KeyU",
+    "KeyU.en", "KeyU.ko", "KeyV", "KeyV.en", "KeyV.ko", "KeyW", "KeyW.en", "KeyW.ko", "KeyX", "KeyX.en",
+    "KeyX.ko", "KeyY", "KeyY.en", "KeyY.ko", "KeyZ", "KeyZ.en", "KeyZ.ko", "Minus", "PageDown",
+    "PageUp", "Period", "Quote", "Semicolon", "Slash", "Space", "Tab",
 ];
 pub const N_KEYS: usize = KEY_CODES.len();
 
 pub fn key_index(code: &str) -> Option<usize> {
     KEY_CODES.binary_search(&code).ok()
+}
+
+/// The name to count a press under. Only letter keys are told apart by input language.
+pub fn in_language(name: &'static str, korean: Option<bool>) -> &'static str {
+    match (korean, key_index(name)) {
+        // The two language names follow their letter in KEY_CODES.
+        (Some(korean), Some(i)) if is_letter(name) => KEY_CODES[i + 1 + korean as usize],
+        _ => name,
+    }
+}
+
+pub fn is_letter(name: &str) -> bool {
+    name.len() == 4 && name.starts_with("Key")
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -109,8 +130,8 @@ impl Pending {
         let r = Ordering::Relaxed;
         match ev {
             InputEvent::Key(code) => {
-                if let Some(i) = code.and_then(key_index) {
-                    self.by_key[i].fetch_add(1, r);
+                if let Some(code) = code {
+                    self.rank(code);
                 }
                 self.typed.fetch_add(1, r);
                 self.keys.fetch_add(1, r)
@@ -121,6 +142,13 @@ impl Pending {
             InputEvent::MouseMove { dx, dy } => self.move_micro.fetch_add((dx.hypot(dy) * 1e6) as u64, r),
             InputEvent::Wheel { turns } => self.wheel_micro.fetch_add((turns * 1e6) as u64, r),
         };
+    }
+
+    /// Adds to a key's ranking only; the total is counted by `apply`.
+    pub fn rank(&self, code: &str) {
+        if let Some(i) = key_index(code) {
+            self.by_key[i].fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     pub fn typed(&self) -> u64 {
@@ -310,6 +338,26 @@ mod tests {
     #[test]
     fn key_codes_are_sorted_and_unique() {
         assert!(KEY_CODES.windows(2).all(|w| w[0] < w[1]));
+    }
+
+    #[test]
+    fn only_letters_split_by_input_language_and_the_total_does_not_change() {
+        for c in 'A'..='Z' {
+            let name = KEY_CODES[key_index(&format!("Key{c}")).unwrap()];
+            assert_eq!(in_language(name, Some(false)), format!("Key{c}.en"));
+            assert_eq!(in_language(name, Some(true)), format!("Key{c}.ko"));
+            assert_eq!(in_language(name, None), name);
+        }
+        for name in ["Space", "Digit1", "Enter", "Semicolon"] {
+            assert_eq!(in_language(name, Some(true)), name);
+        }
+        let p = Pending::default();
+        for korean in [Some(true), Some(true), Some(false), None] {
+            p.apply(InputEvent::Key(Some(in_language("KeyD", korean))));
+        }
+        let d = p.take();
+        let n = |k| d.by_key.0[key_index(k).unwrap()];
+        assert_eq!((d.keys, n("KeyD.ko"), n("KeyD.en"), n("KeyD")), (4, 2, 1, 1));
     }
 
     #[test]

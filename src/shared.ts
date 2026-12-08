@@ -157,8 +157,12 @@ export function hourRange(h: number): string {
 
 // Key name for a KeyboardEvent.code value, in the app language.
 export function keyLabel(code: string): string {
-  const letter = /^Key([A-Z])$/.exec(code)?.[1];
-  if (letter) return state.lang === "ko" ? `${letter} ${KO_LETTERS[letter]}` : letter;
+  // "KeyD.ko" and "KeyD.en" were typed in a known input language; plain "KeyD" was not.
+  const [, letter, typed] = /^Key([A-Z])(?:\.(en|ko))?$/.exec(code) ?? [];
+  if (letter) {
+    if (typed) return typed === "ko" ? KO_LETTERS[letter] : letter;
+    return state.lang === "ko" ? `${letter} ${KO_LETTERS[letter]}` : letter;
+  }
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(code)?.[1];
   if (digit) return digit;
   const names = KEY_NAMES[code];

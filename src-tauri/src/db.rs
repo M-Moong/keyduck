@@ -279,6 +279,25 @@ mod tests {
     }
 
     #[test]
+    fn records_from_before_input_languages_keep_their_name_beside_new_ones() {
+        let conn = open(":memory:").unwrap();
+        conn.execute_batch(
+            "INSERT INTO key_daily VALUES ('2026-12-07', 'KeyD', 5);
+             INSERT INTO key_hourly VALUES ('2026-12-07', 9, 'KeyD', 5);",
+        )
+        .unwrap();
+        let mut d = Delta { keys: 3, ..Default::default() };
+        d.by_key.0[key_index("KeyD.ko").unwrap()] = 2;
+        d.by_key.0[key_index("KeyD.en").unwrap()] = 1;
+        add(&conn, "2026-12-07", 9, &d).unwrap();
+        let mut keys = day_keys(&conn, "2026-12-07").unwrap();
+        keys.sort();
+        let expected = [("KeyD", 5), ("KeyD.en", 1), ("KeyD.ko", 2)];
+        assert_eq!(keys, expected.map(|(k, n)| (k.to_string(), n)));
+        assert_eq!(day_hour_keys(&conn, "2026-12-07").unwrap().len(), 3);
+    }
+
+    #[test]
     fn hour_and_midnight_boundaries_keep_rankings_apart() {
         let conn = open(":memory:").unwrap();
         let mut d = Delta { keys: 1, ..Default::default() };

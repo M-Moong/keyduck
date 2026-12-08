@@ -54,7 +54,7 @@ export function installMock(params: URLSearchParams) {
       wheel_turns: 86.4,
       top_keys: [
         { key: "Space", count: 1021 },
-        { key: ko ? "KeyD" : "KeyE", count: 744 },
+        { key: ko ? "KeyD.ko" : "KeyE.en", count: 744 },
         { key: "Backspace", count: 512 },
       ],
       hourly: Array.from({ length: 24 }, (_, h) => day[h - 9] ?? 0),

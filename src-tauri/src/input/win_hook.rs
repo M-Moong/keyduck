@@ -68,6 +68,17 @@ impl Hook {
     }
 }
 
+/// `Some(true)` for Hangul, `Some(false)` for Latin letters, `None` when it cannot be told.
+/// `langid` is the focused window's layout, `conversion` what its IME answered.
+pub fn korean(langid: u16, conversion: Option<usize>) -> Option<bool> {
+    const IME_CMODE_NATIVE: usize = 1;
+    match langid & 0x3FF {
+        0x12 => conversion.map(|mode| mode & IME_CMODE_NATIVE != 0),
+        0 | 0x04 | 0x11 => None, // no layout, Chinese, Japanese
+        _ => Some(false),
+    }
+}
+
 /// Scan code (set 1) to W3C KeyboardEvent.code, for the keys that are ranked.
 fn key_name(scan: u32, extended: bool) -> Option<&'static str> {
     if extended {
@@ -118,6 +129,16 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn layout_and_ime_mode_give_the_input_language() {
+        assert_eq!(korean(0x0412, Some(1)), Some(true));
+        assert_eq!(korean(0x0412, Some(0)), Some(false));
+        assert_eq!(korean(0x0412, None), None, "the IME did not answer");
+        assert_eq!(korean(0x0409, None), Some(false));
+        assert_eq!(korean(0x0411, Some(1)), None);
+        assert_eq!(korean(0, None), None);
     }
 
     #[test]
