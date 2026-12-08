@@ -169,10 +169,10 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 .weapon-rank li { flex: 1; max-height: 62px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; align-items: center; column-gap: 12px; padding: 0 14px; border-radius: 16px; background: var(--card); font-size: 14px; font-weight: 800; }
 .weapon-rank li.first { background: color-mix(in srgb, var(--c-keys) 14%, var(--card)); }
 .weapon-rank svg { grid-row: span 2; width: 34px; height: 34px; }
-.weapon-rank b { font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
+.weapon-rank b { grid-area: 1 / 3; font-size: 13px; text-align: right; font-variant-numeric: tabular-nums; }
 .weapon-rank .bar { grid-column: 2; height: 6px; margin-top: 4px; border-radius: 3px; background: var(--track); overflow: hidden; }
 .weapon-rank .bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, var(--c-click), var(--c-keys)); transform-origin: left; transform: scaleX(0); }
-.weapon-rank small { grid-column: 3; text-align: right; font-size: 11px; font-weight: 700; color: var(--sub); }
+.weapon-rank small { grid-area: 2 / 3; text-align: right; font-size: 11px; font-weight: 700; color: var(--sub); }
 .label { font-size: 13px; font-weight: 700; color: var(--sub); }
 .big {
   font-size: clamp(56px, 6.4vw, 96px);

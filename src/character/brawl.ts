@@ -315,7 +315,7 @@ export class Brawl {
       // Off into the distance, spinning, and back again.
       const u = t / FLIGHT;
       const arc = sin(PI * u);
-      shift(p, d * 1.0 * arc, 1.3 * sin(PI * min(1, u * 1.15)));
+      shift(p, d * 0.4 * arc, 1.3 * sin(PI * min(1, u * 1.15)));
       p.z -= 2.8 * arc;
       p.fz -= d * PI * 2 * smooth(0.02, 0.9, u);
       if (!hurt && !typing) {

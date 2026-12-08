@@ -312,7 +312,7 @@ export class Stage {
         this.pop("", "claws", h.width / 2, h.height / 2);
         if (!calm.matches) this.shake = [-9, 7, -2.5];
       } else if (r.outcome === "crit") {
-        this.pop("CRITICAL!", "crit", h.width / 2, h.height * 0.2);
+        this.pop("CRITICAL!", "crit", h.width / 2, h.height * 0.08);
         if (!calm.matches) this.shake = [16, -12, 4];
       }
       if (r.ko) this.pop("K.O.", "ko", h.width / 2, h.height * 0.42);
