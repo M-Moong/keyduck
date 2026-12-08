@@ -60,6 +60,7 @@ interface Roller {
   el: NumberFlow;
   raw: number;
   text: string;
+  at: number; // when the shown number last changed
 }
 const rollers = new Map<string, Roller>();
 
@@ -78,14 +79,17 @@ export function roll(id: string, raw: number, n: Shown, animate: boolean): strin
     el.transformTiming = el.spinTiming = ROLL;
     el.opacityTiming = { duration: 100, easing: "ease-out" };
     $(id).replaceChildren(el);
-    r = { el, raw, text: "" };
+    r = { el, raw, text: "", at: 0 };
     rollers.set(id, r);
     animate = false;
   }
-  const rolling = animate && raw >= r.raw && !document.hidden;
+  // Rolling digits cost ~12 ms of main thread per update; under fast typing they would overlap anyway, so only roll after a pause.
+  const now = performance.now();
+  const rolling = animate && raw >= r.raw && !document.hidden && now - r.at > 250;
   r.raw = raw;
   if (text === r.text) return text;
   r.text = text;
+  r.at = now;
   r.el.animated = rolling;
   r.el.locales = loc();
   r.el.format = numberFormat(n);
