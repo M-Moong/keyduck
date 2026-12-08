@@ -43,6 +43,7 @@ extern "C" {
     static kTISPropertyInputSourceID: CFStringRef;
     static kTISPropertyInputSourceLanguages: CFStringRef;
     static kTISPropertyInputSourceIsASCIICapable: CFStringRef;
+    fn IsSecureEventInputEnabled() -> u8;
     fn TISCopyCurrentKeyboardInputSource() -> CFTypeRef;
     fn TISGetInputSourceProperty(source: CFTypeRef, key: CFStringRef) -> CFTypeRef;
 }
@@ -119,6 +120,11 @@ pub fn watch_input_source() {
         );
     }
     read_input_source();
+}
+
+/// A password field or the like has asked macOS to keep typing private.
+pub fn secure_input() -> bool {
+    unsafe { IsSecureEventInputEnabled() != 0 }
 }
 
 pub struct Listener {

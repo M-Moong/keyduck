@@ -398,7 +398,23 @@ function noteKeys(n: number) {
   if (kps >= FAST_KPS) say("fast");
 }
 
+let lastKeyTimer = 0;
+// One keycap for the latest key only; its text leaves the page about a second after typing stops.
+function showLastKey(code: string | null) {
+  const el = $("lastkey");
+  clearTimeout(lastKeyTimer);
+  el.classList.remove("out");
+  el.textContent = code && !document.hidden ? keyLabel(code) : "";
+  if (!el.textContent) return;
+  anim(el, [{ opacity: 0.5, transform: "translateY(3px) scale(0.92)" }, { opacity: 1, transform: "none" }], 120);
+  lastKeyTimer = window.setTimeout(() => {
+    el.classList.add("out");
+    lastKeyTimer = window.setTimeout(() => showLastKey(null), 200);
+  }, 1000);
+}
+
 function setRunning(next: boolean) {
+  if (!next) showLastKey(null);
   trackingSeq++;
   running = next;
   renderStatus();
@@ -569,6 +585,7 @@ function bindUi() {
   }
   document.addEventListener("visibilitychange", () => {
     root.toggleAttribute("data-paused", document.hidden);
+    if (document.hidden) showLastKey(null);
     flushMilestone();
   });
   window.addEventListener("focus", flushMilestone);
@@ -583,6 +600,7 @@ async function init() {
   try {
     await Promise.all([
       listen<CountsPayload>("counts-updated", (e) => onCounts(e.payload)),
+      listen<string>("last-key", (e) => showLastKey(e.payload)),
       listen<{ keys: number }>("milestone", (e) => {
         if (document.hidden || !document.hasFocus()) pendingMilestone = e.payload.keys;
         else playMilestone(e.payload.keys);

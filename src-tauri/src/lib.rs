@@ -338,10 +338,12 @@ const BEAT: Duration = Duration::from_millis(250);
 const VISIBLE_EVERY: Duration = Duration::from_millis(100);
 
 fn counts_on_screen(app: &AppHandle) -> bool {
-    ["main", panel::LABEL]
-        .iter()
-        .filter_map(|label| app.get_webview_window(label))
-        .any(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+    ["main", panel::LABEL].iter().any(|label| on_screen(app, label))
+}
+
+fn on_screen(app: &AppHandle, label: &str) -> bool {
+    app.get_webview_window(label)
+        .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
 }
 
 /// Sends changed counts and fires milestones every 100ms while a window is visible, every beat otherwise.
@@ -433,6 +435,14 @@ fn spawn_ticker(app: AppHandle) {
                 } else {
                     // The first read after a resume is always sent: it clears a start error in the window.
                     last_sent = None;
+                }
+
+                // Taken on every pass, so an old key never shows up later. It has its own event name, which only
+                // the dashboard listens for, and goes nowhere else.
+                if let Some(key) = state.pending.take_last() {
+                    if running && on_screen(&app, "main") && !input::secure_input() {
+                        let _ = app.emit_to("main", "last-key", key);
+                    }
                 }
 
                 if beat && tick % 8 == 0 {

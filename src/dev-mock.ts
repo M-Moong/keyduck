@@ -167,6 +167,9 @@ export function installMock(params: URLSearchParams) {
 
   Object.assign(window, {
     __mock: {
+      key(code: string) {
+        emit("last-key", code);
+      },
       type(n: number) {
         dash.keys += n;
         dash.hourly[new Date().getHours()] += n;

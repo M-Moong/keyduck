@@ -38,6 +38,11 @@ pub fn permission_granted() -> bool {
 
 pub fn request_permission() {}
 
+/// Windows has no system-wide secure input state to ask.
+pub fn secure_input() -> bool {
+    false
+}
+
 pub struct Listener;
 
 /// Runs on every event, also while paused, so a key released then is not left "held".

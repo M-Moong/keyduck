@@ -141,6 +141,10 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.hero { position: relative; }
+.lastkey { position: absolute; right: 0; top: 14px; width: 118px; height: 58px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--track); border-bottom-width: 5px; border-radius: 12px; font-size: 19px; font-weight: 800; color: var(--ink); white-space: nowrap; pointer-events: none; }
+.lastkey:empty { visibility: hidden; }
+.lastkey.out { opacity: 0; transition: opacity 0.2s; }
 .since { font-size: 13px; font-weight: 700; color: var(--sub); margin-top: 4px; }
 .sub { font-size: 14px; color: var(--sub); margin: 4px 0 10px; font-variant-numeric: tabular-nums; }
 .progress { height: 8px; border-radius: 99px; background: var(--track); overflow: hidden; }

@@ -1,7 +1,8 @@
 //! Pure counting and aggregation. Stores totals only: per-key counters live in memory until saved
-//! as per-day and per-hour totals, and only top three rankings are ever read back out.
+//! as per-day and per-hour totals, and only top three rankings are ever read back out,
+//! plus the last key pressed, which stays in memory until the dashboard takes it.
 
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use serde::Serialize;
 
@@ -108,6 +109,8 @@ pub struct Pending {
     move_micro: AtomicU64,
     wheel_micro: AtomicU64,
     by_key: [AtomicU64; N_KEYS],
+    /// Index in KEY_CODES plus one of the latest ranked press; 0 when there is none. Never saved.
+    last: AtomicUsize,
 }
 
 impl Default for Pending {
@@ -121,6 +124,7 @@ impl Default for Pending {
             move_micro: AtomicU64::new(0),
             wheel_micro: AtomicU64::new(0),
             by_key: std::array::from_fn(|_| AtomicU64::new(0)),
+            last: AtomicUsize::new(0),
         }
     }
 }
@@ -148,7 +152,13 @@ impl Pending {
     pub fn rank(&self, code: &str) {
         if let Some(i) = key_index(code) {
             self.by_key[i].fetch_add(1, Ordering::Relaxed);
+            self.last.store(i + 1, Ordering::Relaxed);
         }
+    }
+
+    /// The latest ranked key since the previous call, and forgets it.
+    pub fn take_last(&self) -> Option<&'static str> {
+        self.last.swap(0, Ordering::Relaxed).checked_sub(1).map(|i| KEY_CODES[i])
     }
 
     pub fn typed(&self) -> u64 {
@@ -358,6 +368,16 @@ mod tests {
         let d = p.take();
         let n = |k| d.by_key.0[key_index(k).unwrap()];
         assert_eq!((d.keys, n("KeyD.ko"), n("KeyD.en"), n("KeyD")), (4, 2, 1, 1));
+    }
+
+    #[test]
+    fn the_last_key_is_given_once_and_unranked_keys_leave_it() {
+        let p = Pending::default();
+        p.apply(InputEvent::Key(Some("Space")));
+        p.apply(InputEvent::Key(Some("KeyD.ko")));
+        p.apply(InputEvent::Key(None));
+        assert_eq!(p.take_last(), Some("KeyD.ko"));
+        assert_eq!(p.take_last(), None);
     }
 
     #[test]
