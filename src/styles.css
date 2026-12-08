@@ -223,10 +223,20 @@ number-flow { --number-flow-mask-height: 0.15em; margin-block: calc(-2 * round(n
 .hour.now .hourbar { opacity: 1; background: var(--c-keys); }
 .hour.now .hourlbl { color: var(--c-keys); font-weight: 800; }
 /* Sits above the chart; `left` is clamped in script so the first and last hours are not cut off. */
-.tip { position: absolute; z-index: 2; width: 190px; background: var(--ink); color: var(--sheet); border-radius: 12px; padding: 10px 12px; font-size: 12px; line-height: 1.5; pointer-events: none; box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.35); font-variant-numeric: tabular-nums; }
-.tip b { display: block; font-size: 13px; }
-.tip ol { margin: 4px 0 0; padding-left: 18px; font-weight: 700; }
-.tip small { display: block; margin-top: 4px; font-size: 11px; opacity: 0.8; }
+.tip { position: absolute; z-index: 2; width: 216px; background: var(--chip-bg); color: var(--ink); border: 1px solid var(--line); border-radius: 18px; padding: 12px 14px; font-size: 12px; line-height: 1.4; pointer-events: none; box-shadow: 0 16px 34px -12px rgba(0, 0, 0, 0.35); font-variant-numeric: tabular-nums; }
+.tip-hour { color: var(--sub); font-weight: 600; }
+.tip b { display: block; font-size: 16px; font-weight: 800; letter-spacing: -0.01em; }
+.tip ol { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.tip li { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; column-gap: 8px; --medal: #f6b81f; --shine: #ffe58a; --rim: #c98a05; --digit: #5e3c00; }
+.tip li:nth-child(2) { --medal: #b9c4cd; --shine: #f1f5f8; --rim: #8593a0; --digit: #34414c; }
+.tip li:nth-child(3) { --medal: #d98d55; --shine: #f7c79f; --rim: #a65f2c; --digit: #4d2406; }
+.tip li i { grid-column: 2 / -1; height: 4px; margin-top: 3px; border-radius: 2px; background: var(--medal); transform-origin: left; }
+.tip-key { font-size: 14px; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tip-count { color: var(--sub); font-weight: 700; }
+/* Medal: a disc with the rank on it, hanging from two ribbon tails. */
+.medal { position: relative; z-index: 0; grid-row: span 2; width: 22px; height: 22px; margin-top: 7px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 800; line-height: 1; color: var(--digit); background: radial-gradient(circle at 35% 28%, var(--shine), var(--medal) 62%); box-shadow: inset 0 0 0 1.5px var(--rim); }
+.medal::before { content: ""; position: absolute; z-index: -1; left: 3px; top: -8px; width: 16px; height: 12px; background: linear-gradient(90deg, var(--c-keys) 50%, var(--c-dist) 50%); clip-path: polygon(0 0, 38% 0, 50% 45%, 62% 0, 100% 0, 70% 100%, 30% 100%); }
+.tip small { display: block; margin-top: 8px; font-size: 11px; color: var(--sub); }
 
 /* A window made to fit a low screen (see fit_main_window): tighter rows, and the chart takes what is left. */
 @media (max-height: 660px) {

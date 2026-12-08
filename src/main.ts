@@ -194,14 +194,23 @@ function renderTip() {
   const h = hovered ?? focused;
   const tip = $("tip");
   cols.forEach((col, i) => col.classList.toggle("open", i === h));
+  const opening = tip.hidden && h !== null;
   tip.hidden = h === null;
   if (h === null) return;
   const d = hourKeys[h] ?? { keys: 0, top: [], unranked: 0 };
-  const el = (tag: string, text: string) => Object.assign(document.createElement(tag), { textContent: text });
-  const parts: HTMLElement[] = [el("b", hourRange(h)), el("div", t("hourKeys", { n: fmt(d.keys) }))];
+  const el = (tag: string, text: string, className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
+  const parts: HTMLElement[] = [el("div", hourRange(h), "tip-hour"), el("b", t("hourKeys", { n: fmt(d.keys) }))];
   if (d.top.length) {
     const list = document.createElement("ol");
-    list.append(...d.top.map((k) => el("li", `${keyLabel(k.key)} · ${t("pressCount", { n: fmt(k.count) })}`)));
+    list.append(
+      ...d.top.map((k, i) => {
+        const row = document.createElement("li");
+        const bar = el("i", "");
+        bar.style.transform = `scaleX(${k.count / d.top[0].count})`;
+        row.append(el("span", String(i + 1), "medal"), el("span", keyLabel(k.key), "tip-key"), el("span", t("pressCount", { n: fmt(k.count) }), "tip-count"), bar);
+        return row;
+      }),
+    );
     parts.push(list);
     if (d.unranked) parts.push(el("small", t("hourPartial", { n: fmt(d.unranked) })));
   } else if (d.keys) parts.push(el("small", t("hourNoRank")));
@@ -213,6 +222,7 @@ function renderTip() {
   const left = col.offsetLeft + col.offsetWidth / 2 - tip.offsetWidth / 2;
   tip.style.left = `${Math.max(0, Math.min(left, box.clientWidth - tip.offsetWidth))}px`;
   tip.style.bottom = `${box.clientHeight - chart.offsetTop + 4}px`;
+  if (opening) anim(tip, [{ opacity: 0, transform: "translateY(6px) scale(0.97)" }, { opacity: 1, transform: "none" }], 140);
 }
 
 function buildChart() {
