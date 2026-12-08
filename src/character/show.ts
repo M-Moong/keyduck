@@ -1,5 +1,5 @@
 // Director: turns key presses into motions, blends between them and decides how often to draw.
-import { CanvasTexture, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, PlaneGeometry, SRGBColorSpace, Vector3 } from "three";
+import { CanvasTexture, Mesh, MeshPhysicalMaterial, SRGBColorSpace, Sprite, SpriteMaterial, Vector3 } from "three";
 import { Change } from "./change";
 import { CHARS, type CharId } from "./chars";
 import { Fx } from "./fx";
@@ -30,9 +30,9 @@ export interface Frame {
   box: { x: number; y: number; width: number; height: number };
 }
 
-// The light top of the spinning keycap, with the character's word on it.
-function capTops() {
-  const tops = {} as Record<CharId, MeshBasicMaterial>;
+// The word of the chosen character during a change. A sprite always faces the viewer, so it never spins.
+function words() {
+  const all = {} as Record<CharId, SpriteMaterial>;
   for (const id of Object.keys(CHARS) as CharId[]) {
     const c = document.createElement("canvas");
     c.width = c.height = 128;
@@ -48,9 +48,9 @@ function capTops() {
     x.fillText(CHARS[id].legend, 64, 69);
     const map = new CanvasTexture(c);
     map.colorSpace = SRGBColorSpace;
-    tops[id] = new MeshBasicMaterial({ map, transparent: true, depthWrite: false });
+    all[id] = new SpriteMaterial({ map, depthTest: false, depthWrite: false });
   }
-  return tops;
+  return all;
 }
 
 export class Show {
@@ -72,8 +72,8 @@ export class Show {
   private bags: Partial<Record<Group, Bag<MotionId>>> = {};
   private change = new Change<Character>();
   private cap: Mesh<BufferGeometry, MeshPhysicalMaterial>;
-  private tops = capTops();
-  private top = new Mesh(new PlaneGeometry(0.22, 0.22), this.tops.duck);
+  private words = words();
+  private word = new Sprite(this.words.duck);
   private turn = 0; // of the character or its keycap on the spot
   private spin = 0; // how fast, in radians per second
   private land = 0; // the turn at which a new character stops
@@ -104,10 +104,9 @@ export class Show {
     this.cap = new Mesh(geometry(props.key), new MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 0.4, clearcoatRoughness: 0.3 }));
     this.cap.castShadow = true;
     this.cap.visible = false;
-    this.top.rotation.x = -Math.PI / 2;
-    this.top.position.y = 0.186;
-    this.cap.add(this.top);
-    this.st.scene.add(this.cap);
+    this.word.visible = false;
+    this.word.scale.setScalar(0.75);
+    this.st.scene.add(this.cap, this.word);
     const c: Cue = {
       ch: null as unknown as Character, // set by the first character()
       kb: this.kb,
@@ -145,7 +144,8 @@ export class Show {
   }
 
   /** Another character was chosen: the one on the stage turns into a spinning keycap until `arrive`. */
-  leave() {
+  leave(id: CharId) {
+    this.word.material = this.words[id];
     this.change.leave();
     if (this.id !== "rest" && this.id !== "idle") this.play("idle");
   }
@@ -156,6 +156,7 @@ export class Show {
   }
 
   arrive(ch: Character) {
+    this.word.material = this.words[ch.id as CharId];
     this.change.arrive(ch);
   }
 
@@ -384,15 +385,18 @@ export class Show {
     const S = Math.sin(a);
     root.position.set(p.x - w * (C * p.x + S * p.z), 0, p.z - w * (C * p.z - S * p.x));
     root.visible = phase !== "cap";
+    // The word on the body would turn with it.
+    this.ch.legend.visible = phase === "done" && !this.face;
     const { cap } = this;
     const k = phase === "cap" ? 1 : phase === "done" ? 0 : Math.min(1, Math.max(0, 1 - size) * 1.4);
     cap.visible = k > 0.01;
+    const hop = Math.sin(Math.PI * Math.min(this.hopCap / 0.16, 1)) * 0.28;
+    this.word.visible = phase !== "done";
+    this.word.position.set(p.x, 0.75 + hop, p.z);
     if (!cap.visible) return;
     if (phase === "out") {
       cap.material.color.set(CHARS[this.ch.id].colors.base);
-      this.top.material = this.tops[this.ch.id];
     }
-    const hop = Math.sin(Math.PI * Math.min(this.hopCap / 0.16, 1)) * 0.28;
     // Leans towards the viewer and wobbles like a spinning top, so that it reads as a keycap.
     cap.position.set(p.x, 0.3 * k + hop, p.z);
     cap.rotation.set(0.85 + Math.sin(a * 0.5) * 0.1, a, 0);

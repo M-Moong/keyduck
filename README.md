@@ -38,8 +38,8 @@ Download from the [latest release](https://github.com/M-Moong/keyduck/releases/l
 
 1. Open the `.dmg` and drag **Keyduck** into **Applications**.
 2. Open Keyduck.
-3. macOS asks for **Input Monitoring**. Keyduck cannot count without it. Click **Open System Settings** in the app, or go to **System Settings → Privacy & Security → Input Monitoring**, and turn on **Keyduck**.
-4. If the app still says it is waiting, click **Restart the app**. Counting starts by itself.
+3. Click **Open System Settings** in the app and turn on **Keyduck** under **Input Monitoring**. Keyduck cannot count without it.
+4. Counting starts by itself. If the screen stays, click **Turned it on? Restart the app**.
 
 **Windows** (64-bit)
 

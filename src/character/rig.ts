@@ -572,6 +572,8 @@ export class Character {
     return m;
   }
 
+  legend!: Mesh;
+
   private makeLegend() {
     const cv = document.createElement("canvas");
     cv.width = cv.height = 256;
@@ -583,7 +585,7 @@ export class Character {
     x.fillText(this.c.legend, 128, 138);
     const t = new CanvasTexture(cv);
     t.anisotropy = 8;
-    this.skinPatch(
+    this.legend = this.skinPatch(
       this.shapes.legend,
       new MeshStandardMaterial({
         color: this.id === "dog" ? "#b5672f" : this.id === "cat" ? "#5d5399" : "#a85a00",

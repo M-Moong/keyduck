@@ -59,6 +59,7 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 .controls { position: relative; z-index: 1; flex: none; display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; height: 36px; }
 :root[data-view="onboarding"] #status, :root[data-view="onboarding"] #toggle, :root[data-view="onboarding"] #open-settings,
 :root[data-view="settings"] #toggle, :root[data-view="settings"] #open-settings { display: none; }
+:root[data-view="onboarding"] .say { visibility: hidden; }
 :root[data-view="onboarding"] .controls, :root[data-view="settings"] .controls { visibility: hidden; }
 :root:not([data-view="settings"]) #back { display: none; }
 
@@ -238,11 +239,6 @@ number-flow { --number-flow-mask-height: 0.15em; margin-block: calc(-2 * round(n
 /* Onboarding and settings */
 .lead { font-size: 15px; line-height: 1.55; }
 .privacy { font-size: 13px; color: var(--sub); margin: 10px 0 18px; line-height: 1.5; }
-.restart { display: grid; gap: 8px; margin-top: 10px; }
-.restart p { font-size: 13px; }
-.waiting { display: flex; align-items: center; gap: 8px; color: var(--sub); font-size: 13px; margin-top: 16px; }
-.pulse { width: 8px; height: 8px; border-radius: 50%; background: var(--c-keys); animation: breathe 1.4s ease-in-out infinite; }
-@keyframes breathe { 50% { transform: scale(1.5); opacity: 0.5; } }
 .row-set { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--card); border-radius: 16px; padding: 16px; margin-top: 10px; font-size: 15px; font-weight: 600; }
 #test-notif, #update { background: var(--track); }
 .seg { display: inline-flex; background: var(--track); border-radius: 11px; padding: 3px; }

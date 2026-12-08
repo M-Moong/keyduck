@@ -158,7 +158,7 @@ export class Stage {
     const soft = !calm.matches;
     if (this.show === show && this.on !== id) {
       this.on = id;
-      if (soft) show.leave();
+      if (soft) show.leave(id);
       this.wake();
     }
     let ch: Character;

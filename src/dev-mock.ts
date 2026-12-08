@@ -1,7 +1,7 @@
 // Dev-only: fakes the Tauri IPC so the UI can be opened in a plain browser.
 // main.ts loads this under `import.meta.env.DEV` only, so it never reaches the production bundle.
 // Query params: mock=active|zero|stopped|denied, theme=light|dark, lang=ko|en,
-// opened (click "Open System Settings"), grant (permission granted after 1.5s),
+// grant (permission granted after 1.5s),
 // milestone (fire a milestone), typing (simulate fast typing), page=settings,
 // char=duck|dog|cat, pic (an own picture is set),
 // update=latest|available (otherwise the check fails, as with no readable release),
@@ -182,7 +182,6 @@ export function installMock(params: URLSearchParams) {
     document.head.append(style);
     Element.prototype.animate = () => ({ cancel() {}, finished: Promise.resolve(), onfinish: null }) as unknown as Animation;
   }
-  if (params.has("opened")) document.getElementById("restart-block")!.hidden = false;
   if (params.has("grant"))
     setTimeout(() => {
       permission = "granted";

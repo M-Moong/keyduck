@@ -512,6 +512,8 @@ fn restart_app(app: AppHandle) {
 
 #[tauri::command]
 fn open_permission_settings() -> Result<(), String> {
+    // Puts the app in the Input Monitoring list; asked here so no system prompt appears before the reason.
+    input::request_permission();
     #[cfg(target_os = "macos")]
     std::process::Command::new("open")
         .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")
@@ -659,9 +661,6 @@ pub fn run() {
             show_name(app.handle(), &language);
             refresh_menu(app.handle(), &language);
 
-            if !input::permission_granted() {
-                input::request_permission();
-            }
             toast::create(app.handle())?;
             app.manage(toast::Generation::default());
             app.manage(update::Pending::default());

@@ -39,7 +39,7 @@ interface CountsPayload {
 }
 type Permission = "granted" | "denied";
 type View = "onboarding" | "dashboard" | "settings";
-type Say = "start" | "zero" | "fast" | "idle" | "near" | "goal" | "stopped" | "onb" | "settings";
+type Say = "start" | "zero" | "fast" | "idle" | "near" | "goal" | "stopped" | "settings";
 interface Counts {
   keys: number;
   left: number;
@@ -59,7 +59,6 @@ const SAY: Record<Say, Key> = {
   near: "sayNear",
   goal: "sayGoal",
   stopped: "sayStopped",
-  onb: "sayOnb",
   settings: "saySettings",
 };
 
@@ -481,8 +480,9 @@ function flushMilestone() {
 function applyPermission(p: Permission) {
   if (p === "denied") {
     if (view !== "onboarding") {
+      $("open-perm").dataset.i18n = "openSettings";
+      setText("open-perm", t("openSettings"));
       showView("onboarding");
-      say("onb", true);
     }
   } else if (view === "onboarding") {
     void loadDashboard();
@@ -508,19 +508,15 @@ function bindUi() {
     showView("dashboard");
     say(running ? "start" : "stopped", true);
   });
-  $("open-perm").addEventListener("click", async () => {
+  // One button: opens System Settings, then offers the restart that macOS may need to apply the grant.
+  const perm = $("open-perm");
+  perm.addEventListener("click", async () => {
     showError("");
     try {
+      if (perm.dataset.i18n === "restartBtn") return await invoke("restart_app");
       await invoke("open_permission_settings");
-      $("restart-block").hidden = false;
-    } catch (e) {
-      showError(String(e));
-    }
-  });
-  $("restart").addEventListener("click", async () => {
-    showError("");
-    try {
-      await invoke("restart_app");
+      perm.dataset.i18n = "restartBtn";
+      setText("open-perm", t("restartBtn"));
     } catch (e) {
       showError(String(e));
     }
@@ -630,7 +626,6 @@ async function init() {
   }
   if (perm === "denied") {
     showView("onboarding");
-    say("onb", true);
   } else {
     await loadDashboard();
     showView("dashboard");
