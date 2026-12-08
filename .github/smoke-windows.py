@@ -89,7 +89,7 @@ def shot(name):
                     "$b=[System.Windows.Forms.SystemInformation]::VirtualScreen;"
                     "$i=New-Object System.Drawing.Bitmap $b.Width,$b.Height;"
                     "[System.Drawing.Graphics]::FromImage($i).CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size);"
-                    f"$i.Save('{path}')"], check=False)
+                    f"$i.Save('{path}')"], check=False, timeout=30)
 
 
 def typed(label):
@@ -228,21 +228,16 @@ def in_window(hwnd):
 
 def settings_and_toast(window):
     focus(window)
-    x, y, width, height = in_window(window)
+    x, y, width, _ = in_window(window)
     scene = max(270, width * 0.36)  # the left column, with the gear at its top right
     click_at(x + scene - 36, y + 34)
     time.sleep(2)
     shot("5-settings")
-    user32.SetCursorPos(int(x + (scene + width) / 2), y + height // 2)
-    for _ in range(10):
-        mouse(0x0800, data=-120)
-    time.sleep(2)
-    shot("6-settings-end")
     before = set(windows_of(app.pid))
-    click_at(x + width - 130, y + height - 58)  # "Send test notification", the last row
+    click_at(x + width - 124, y + 521)  # "Send test notification", the last row (English, 880 px wide)
     check(wait(lambda: set(windows_of(app.pid)) - before, 10), "settings: the test toast appears")
     time.sleep(1.5)
-    shot("7-toast")
+    shot("6-toast")
     print("toast window:", [windows_of(app.pid)[w] for w in set(windows_of(app.pid)) - before])
 
 
@@ -291,7 +286,7 @@ def tray():
     print(f"tray icon at {rect.left},{rect.top},{rect.right},{rect.bottom}")
     user32.SetCursorPos(int(x), int(y))
     time.sleep(1)
-    shot("8-tray")
+    shot("7-tray")
 
     before = set(windows_of(app.pid))
     click_at(x, y)
@@ -304,7 +299,7 @@ def tray():
     print("after the left click (seconds, new windows, foreground):", seen)
     check(set(windows_of(app.pid)) - before, "left click on the tray icon opens the panel")
     time.sleep(2)
-    shot("9-panel")
+    shot("8-panel")
     print("panel window:", [windows_of(app.pid)[w] for w in set(windows_of(app.pid)) - before])
     tap(0x1B)
     check(wait(lambda: not set(windows_of(app.pid)) - before, 10), "Esc closes the panel")
@@ -314,14 +309,14 @@ def tray():
     menu = lambda: user32.IsWindowVisible(user32.FindWindowW("#32768", None))
     check(wait(menu, 10), "right click on the tray icon opens the menu")
     time.sleep(1)
-    shot("10-menu")
+    shot("9-menu")
     saved = counts()[0]
     # Typed and quit within about a second: only saving on Quit can keep all of them.
     for _ in range(20):
         tap(0x5A)
     tap(0x26, flags=1)  # Up goes to the last item, Quit
     tap(0x0D)
-    check(wait(lambda: app.poll() is not None, 20), "Quit in the menu ends the app")
+    check(wait(lambda: app.poll() is not None, 10), "Quit in the menu ends the app")
     time.sleep(1)
     check(counts()[0] - saved >= 20, f"Quit saves what was just typed (got {counts()[0] - saved} of 20 or more)")
 
@@ -337,9 +332,11 @@ def fits(window):
 
 app = subprocess.Popen([EXE])
 try:
-    check(wait(lambda: os.path.exists(DB), 60), "the database file appears")
-    check(wait(lambda: main_window(app.pid), 60), "the dashboard window appears")
-    time.sleep(15)
+    check(wait(lambda: os.path.exists(DB), 20), "the database file appears")
+    check(wait(lambda: main_window(app.pid), 20), "the dashboard window appears")
+    if not main_window(app.pid):
+        sys.exit("no dashboard window")
+    time.sleep(5)
     check(app.poll() is None, "the process stays alive")
     shot("1-start")
     window = main_window(app.pid)
@@ -370,7 +367,7 @@ try:
     user32.PostMessageW(window, 0x0010, 0, 0)  # WM_CLOSE: the window only hides
     check(wait(lambda: not main_window(app.pid), 10) and app.poll() is None, "closing hides the window and keeps running")
     second = subprocess.Popen([EXE])
-    check(wait(lambda: second.poll() is not None, 30), "a second start exits")
+    check(wait(lambda: second.poll() is not None, 10), "a second start exits")
     check(wait(lambda: main_window(app.pid), 10), "and shows the window of the first")
     check(app.poll() is None, "which is still running")
     time.sleep(3)
