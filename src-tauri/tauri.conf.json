@@ -38,7 +38,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "ZFc1MGNuVnpkR1ZrSUdOdmJXMWxiblE2SUcxcGJtbHphV2R1SUhCMVlteHBZeUJyWlhrNklEZzFSalpHUVVaRlF6WkRSRGxHUVRrS1VsZFRjRzQ0TTBjdmRuSXlhRmx0VTJZeWNUTTRUM0JGVFhKb1FrbEhhbWQ1VGpKNVpVbzNObEpPVlVKc2IxQmFabmdyVWpSclUwY0s=",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDg1RjZGQUZFQzZDRDlGQTkKUldTcG44M0cvdnIyaFltU2YycTM4T3BFTXJoQklHamd5TjJ5ZUo3NlJOVUJsb1BaZngrUjRrU0cK",
       "endpoints": [
         "https://github.com/M-Moong/keyduck/releases/latest/download/latest.json"
       ]
