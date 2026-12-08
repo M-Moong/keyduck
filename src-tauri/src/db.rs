@@ -1,5 +1,6 @@
 //! Per-hour totals in local SQLite. Daily numbers are sums over a day's hourly rows.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use chrono::{DateTime, Local, NaiveDate, Timelike};
@@ -36,6 +37,12 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
         CREATE TABLE IF NOT EXISTS day_meta (
             date TEXT PRIMARY KEY,
             tracking_since TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS hit_daily (
+            date TEXT NOT NULL,
+            kind TEXT NOT NULL,
+            count INTEGER NOT NULL,
+            PRIMARY KEY (date, kind)
         );
         CREATE TABLE IF NOT EXISTS settings (
             key TEXT PRIMARY KEY,
@@ -192,6 +199,39 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
     rows.collect()
 }
 
+/// What the character's hit records count: each is a number of times, except "combo", which keeps the longest.
+pub const HIT_KINDS: [&str; 8] = ["hit", "crit", "ko", "pet", "hand", "hammer", "cap", "fish"];
+
+/// One hit or pat: every name in `kinds` goes up by one.
+pub fn add_hit(conn: &Connection, date: &str, kinds: &[String], combo: u32) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    for kind in kinds.iter().filter(|k| HIT_KINDS.contains(&k.as_str())) {
+        tx.execute(
+            "INSERT INTO hit_daily (date, kind, count) VALUES (?1, ?2, 1)
+             ON CONFLICT (date, kind) DO UPDATE SET count = count + 1",
+            params![date, kind],
+        )?;
+    }
+    if combo > 0 {
+        tx.execute(
+            "INSERT INTO hit_daily (date, kind, count) VALUES (?1, 'combo', ?2)
+             ON CONFLICT (date, kind) DO UPDATE SET count = max(count, excluded.count)",
+            params![date, combo],
+        )?;
+    }
+    tx.commit()
+}
+
+/// Hit records of one day, or of all days with `None`.
+pub fn hit_counts(conn: &Connection, date: Option<&str>) -> Result<BTreeMap<String, u64>> {
+    let mut stmt = conn.prepare(
+        "SELECT kind, CASE kind WHEN 'combo' THEN MAX(count) ELSE SUM(count) END
+         FROM hit_daily WHERE ?1 IS NULL OR date = ?1 GROUP BY kind",
+    )?;
+    let rows = stmt.query_map([date], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)? as u64)))?;
+    rows.collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -330,6 +370,36 @@ mod tests {
         let s = midnight_iso("2026-12-08");
         let t = DateTime::parse_from_rfc3339(&s).unwrap();
         assert_eq!(t.format("%Y-%m-%d %H:%M:%S").to_string(), "2026-12-08 00:00:00");
+    }
+
+    #[test]
+    fn hit_records_start_empty_beside_old_data_and_keep_the_best_combo() {
+        let path = std::env::temp_dir().join(format!("desktrace-hits-{}.sqlite", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        {
+            // A 1.0.0 database: everything but the hit table, with counts in it.
+            let old = open(&path).unwrap();
+            old.execute_batch("DROP TABLE hit_daily;").unwrap();
+            add(&old, "2026-12-07", 9, &Delta { keys: 5, ..Default::default() }).unwrap();
+        }
+        let names = |kinds: &[&str]| kinds.iter().map(|k| k.to_string()).collect::<Vec<_>>();
+        {
+            let conn = open(&path).unwrap();
+            assert!(hit_counts(&conn, None).unwrap().is_empty());
+            add_hit(&conn, "2026-12-07", &names(&["hit", "hammer", "crit"]), 7).unwrap();
+            add_hit(&conn, "2026-12-08", &names(&["hit", "hand", "nonsense"]), 3).unwrap();
+            add_hit(&conn, "2026-12-08", &names(&["pet"]), 0).unwrap();
+        }
+        let conn = open(&path).unwrap();
+        assert_eq!(day_rows(&conn, "2026-12-07").unwrap()[0].1.keys, 5);
+        let total = hit_counts(&conn, None).unwrap();
+        assert_eq!((total["hit"], total["combo"], total["pet"], total["hammer"]), (2, 7, 1, 1));
+        assert!(!total.contains_key("nonsense"));
+        let today = hit_counts(&conn, Some("2026-12-08")).unwrap();
+        assert_eq!((today["hit"], today["combo"]), (1, 3));
+        assert!(!today.contains_key("crit"));
+        drop(conn);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[test]

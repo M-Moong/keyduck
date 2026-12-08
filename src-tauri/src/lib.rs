@@ -10,6 +10,7 @@ mod tracker;
 mod tray_pose;
 mod update;
 
+use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -483,6 +484,32 @@ async fn get_dashboard(state: State<'_, AppState>) -> Result<Dashboard, String> 
     })
 }
 
+#[derive(Serialize)]
+struct HitStats {
+    today: BTreeMap<String, u64>,
+    total: BTreeMap<String, u64>,
+}
+
+fn hit_stats(conn: &Connection) -> Result<HitStats, String> {
+    let err = |e: rusqlite::Error| e.to_string();
+    Ok(HitStats {
+        today: db::hit_counts(conn, Some(&db::local_now().0)).map_err(err)?,
+        total: db::hit_counts(conn, None).map_err(err)?,
+    })
+}
+
+#[tauri::command]
+async fn get_hits(state: State<'_, AppState>) -> Result<HitStats, String> {
+    hit_stats(&state.db.lock().unwrap())
+}
+
+#[tauri::command]
+async fn add_hit(state: State<'_, AppState>, kinds: Vec<String>, combo: u32) -> Result<HitStats, String> {
+    let conn = state.db.lock().unwrap();
+    db::add_hit(&conn, &db::local_now().0, &kinds, combo).map_err(|e| e.to_string())?;
+    hit_stats(&conn)
+}
+
 #[tauri::command]
 fn send_test_notification(app: AppHandle) -> Result<(), String> {
     toast::show(&app, 0, true)
@@ -700,7 +727,9 @@ pub fn run() {
             update::check_update,
             update::install_update,
             open_main,
-            hide_panel
+            hide_panel,
+            get_hits,
+            add_hit
         ])
         .build(tauri::generate_context!())
         .expect("error while running Keyduck")
