@@ -1,8 +1,9 @@
 name: Release
 
-# A tag such as v1.0.0 makes a draft release with the .dmg and .exe only. The update files wait in the
-# run artifact "pages" and go to GitHub Pages from pages.yml once the release is published. Started by hand, it only builds: the installers
-# are attached to the workflow run.
+# A push to main releases the version in src-tauri/Cargo.toml when it has no published release yet:
+# test, build, check the Windows installer, then tag vX.Y.Z, publish the release (the .dmg and .exe only, notes from
+# CHANGELOG.md) and put the update files on GitHub Pages. Any failure stops it before anything is published.
+# Started by hand, it only builds: the installers are attached to the workflow run.
 #
 # macOS: the two CPUs are compiled at the same time in their own jobs (mac-binary) next to the tests
 # (mac-test); then the mac job joins them into one universal app and packs it.
@@ -11,7 +12,7 @@ name: Release
 # on main to warm it. The app itself is always compiled again; only dependencies come from the cache.
 on:
   push:
-    tags: ["v*"]
+    branches: [main]
   workflow_dispatch:
     inputs:
       windows_only:
@@ -22,9 +23,37 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
+  # Is there a version to release? Yes when src-tauri/Cargo.toml names one with no published release.
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      release: ${{ steps.v.outputs.release }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: v
+        run: |
+          tag="v$(sed -n 's/^version = "\(.*\)"$/\1/p' src-tauri/Cargo.toml | head -1)"
+          release=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ "$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" != false ]; then
+            release=true
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "$tag: release=$release"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
   mac-test:
-    if: ${{ !inputs.windows_only }}
+    needs: version
+    if: ${{ !inputs.windows_only && (needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch') }}
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,15 +64,6 @@ jobs:
         with:
           workspaces: src-tauri
           cache-on-failure: true
-      - name: Check that the tag is the app version
-        if: github.ref_type == 'tag'
-        shell: bash
-        run: |
-          version=$(cargo metadata --no-deps --format-version 1 --manifest-path src-tauri/Cargo.toml | jq -r '.packages[0].version')
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match the app version $version in src-tauri/Cargo.toml"
-            exit 1
-          fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12
@@ -58,7 +78,8 @@ jobs:
         working-directory: src-tauri
 
   mac-binary:
-    if: ${{ !inputs.windows_only }}
+    needs: version
+    if: ${{ !inputs.windows_only && (needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch') }}
     strategy:
       fail-fast: false
       matrix:
@@ -126,7 +147,7 @@ jobs:
           PREBUILT: "1"
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      # One flat folder: upload-artifact keeps the folders below the paths' common parent, and the draft job reads installers/*.
+      # One flat folder: upload-artifact keeps the folders below the paths' common parent, and the release job reads installers/*.
       - name: Collect the release files
         run: |
           mkdir release-files
@@ -139,6 +160,8 @@ jobs:
           if-no-files-found: error
 
   windows:
+    needs: version
+    if: ${{ needs.version.outputs.release == 'true' || github.event_name == 'workflow_dispatch' }}
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -157,15 +180,6 @@ jobs:
         run: |
           echo CARGO_PROFILE_RELEASE_LTO=off >> "$GITHUB_ENV"
           echo CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16 >> "$GITHUB_ENV"
-      - name: Check that the tag is the app version
-        if: github.ref_type == 'tag'
-        shell: bash
-        run: |
-          version=$(cargo metadata --no-deps --format-version 1 --manifest-path src-tauri/Cargo.toml | jq -r '.packages[0].version')
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::tag $GITHUB_REF_NAME does not match the app version $version in src-tauri/Cargo.toml"
-            exit 1
-          fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12
@@ -184,7 +198,7 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-      # One flat folder: upload-artifact keeps the folders below the paths' common parent, and the draft job reads installers/*.
+      # One flat folder: upload-artifact keeps the folders below the paths' common parent, and the release job reads installers/*.
       - name: Collect the release files
         shell: bash
         run: |
@@ -210,44 +224,82 @@ jobs:
           name: windows-smoke-pictures
           path: smoke
 
-  draft:
-    if: github.event_name == 'push'
-    needs: [mac, windows]
+  release:
+    if: github.event_name == 'push' && needs.version.outputs.release == 'true'
+    needs: [version, mac, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      TAG: ${{ needs.version.outputs.tag }}
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: installers
           pattern: '{macos,windows}'
           merge-multiple: true
       # latest.json is what the app's updater reads. One universal macOS file serves both Mac CPUs.
-      # The Mac update bundle and latest.json go to GitHub Pages (pages.yml, after the release is
+      # The Mac update bundle and latest.json go to GitHub Pages (the pages job, after the release is
       # published); the Windows update file is the installer itself, taken from the release.
       # pages/ is kept as a run artifact, not a release file.
       - name: Write latest.json
         run: |
           pages="https://m-moong.github.io/keyduck"
-          rel="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
-          mkdir -p "pages/$GITHUB_REF_NAME"
+          rel="https://github.com/$GITHUB_REPOSITORY/releases/download/$TAG"
+          mkdir -p "pages/$TAG"
           mac=$(basename installers/*.app.tar.gz)
           win=$(basename installers/*.exe)
-          cp "installers/$mac" "installers/$mac.sig" "pages/$GITHUB_REF_NAME/"
-          jq -n --arg v "${GITHUB_REF_NAME#v}" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg mu "$pages/$GITHUB_REF_NAME/$mac" --arg ms "$(cat "installers/$mac.sig")" \
+          cp "installers/$mac" "installers/$mac.sig" "pages/$TAG/"
+          jq -n --arg v "${TAG#v}" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --arg mu "$pages/$TAG/$mac" --arg ms "$(cat "installers/$mac.sig")" \
             --arg wu "$rel/$win" --arg ws "$(cat "installers/$win.sig")" \
             '{version: $v, notes: "See CHANGELOG.md.", pub_date: $d, platforms: {
               "darwin-aarch64": {url: $mu, signature: $ms},
               "darwin-x86_64": {url: $mu, signature: $ms},
               "windows-x86_64": {url: $wu, signature: $ws}}}' > pages/latest.json
-          cp "installers/$win.sig" "pages/$GITHUB_REF_NAME/"
+          cp "installers/$win.sig" "pages/$TAG/"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pages
           path: pages
           if-no-files-found: error
-      # The release gets only the two installers.
-      - run: gh release create "$GITHUB_REF_NAME" installers/*.dmg installers/*.exe --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Keyduck $GITHUB_REF_NAME" --notes "See CHANGELOG.md."
+      # The release gets only the two installers. A draft or tag left by an earlier failed try is replaced,
+      # so the tag always points at the commit that was built.
+      - name: Publish the release
+        run: |
+          awk -v h="## $TAG" 'index($0, h) == 1 {f = 1; next} /^## v/ {f = 0} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "See CHANGELOG.md." > notes.md
+          if [ "$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null)" = true ]; then
+            gh release delete "$TAG" --repo "$GITHUB_REPOSITORY" --yes
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG" >/dev/null 2>&1; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/tags/$TAG"
+          fi
+          gh release create "$TAG" installers/*.dmg installers/*.exe --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" --latest --title "Keyduck $TAG" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
+
+  # Only after the release is out, so nobody is offered a version without a release.
+  pages:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: pages
+          path: pages
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: pages
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
