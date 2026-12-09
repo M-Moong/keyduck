@@ -212,6 +212,28 @@ pub fn add_hit(conn: &Connection, date: &str, kinds: &[String], combo: u32) -> R
     tx.commit()
 }
 
+/// A full rage gauge: "boom" or "tired". Returns how many of either the day has had, this one included.
+pub fn add_blow(conn: &Connection, date: &str, kind: &str) -> Result<u64> {
+    conn.execute(
+        "INSERT INTO hit_daily (date, kind, count) VALUES (?1, ?2, 1)
+         ON CONFLICT (date, kind) DO UPDATE SET count = count + 1",
+        params![date, kind],
+    )?;
+    conn.query_row("SELECT SUM(count) FROM hit_daily WHERE date = ?1 AND kind IN ('boom', 'tired')", [date], |r| {
+        r.get::<_, i64>(0).map(|n| n as u64)
+    })
+}
+
+/// A visit to the doctor.
+pub fn add_visit(conn: &Connection, date: &str) -> Result<()> {
+    conn.execute(
+        "INSERT INTO hit_daily (date, kind, count) VALUES (?1, 'hospital', 1)
+         ON CONFLICT (date, kind) DO UPDATE SET count = count + 1",
+        [date],
+    )?;
+    Ok(())
+}
+
 /// Hit records of one day, or of all days with `None`.
 pub fn hit_counts(conn: &Connection, date: Option<&str>) -> Result<BTreeMap<String, u64>> {
     let mut stmt = conn.prepare(
@@ -383,6 +405,19 @@ mod tests {
         assert!(!today.contains_key("crit"));
         drop(conn);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn blows_are_counted_by_day_beside_the_hit_records() {
+        let conn = open(":memory:").unwrap();
+        add_hit(&conn, "2026-12-07", &["hit".to_string()], 4).unwrap();
+        assert_eq!(add_blow(&conn, "2026-12-07", "boom").unwrap(), 1);
+        assert_eq!(add_blow(&conn, "2026-12-07", "tired").unwrap(), 2);
+        assert_eq!(add_blow(&conn, "2026-12-07", "boom").unwrap(), 3);
+        add_visit(&conn, "2026-12-07").unwrap();
+        assert_eq!(add_blow(&conn, "2026-12-08", "tired").unwrap(), 1);
+        let total = hit_counts(&conn, None).unwrap();
+        assert_eq!((total["boom"], total["tired"], total["hospital"], total["hit"], total["combo"]), (2, 2, 1, 1, 4));
     }
 
     #[test]

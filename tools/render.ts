@@ -317,7 +317,46 @@ function bar({ breath = 0, key = -1, shut = false, pant }: Bar, px: number, colo
   }
   return c.toDataURL();
 }
+// The gauge filled in a rush: the keyboard bursts into a spiky star, keys flying.
+function boom(i: number, px: number, colour: string, keys?: string) {
+  const c = document.createElement("canvas");
+  c.width = c.height = px;
+  const x = c.getContext("2d")!;
+  x.scale(px / 18, px / 18);
+  const star = (r: number) => {
+    x.beginPath();
+    for (let k = 0; k < 16; k++) {
+      const a = (k + i * 0.7) * (Math.PI / 8);
+      const q = k % 2 ? r * 0.6 : r;
+      x.lineTo(9 + Math.cos(a) * q, 9.5 + Math.sin(a) * q);
+    }
+    x.closePath();
+    x.fill();
+  };
+  x.fillStyle = colour;
+  star(i ? 7.6 : 6.4);
+  for (const [a, b] of [[1.5, 1.5], [14.5, 2], [1, 13.5], [14.8, 14]]) x.fillRect(a + (9 - a) * (i ? 0 : 0.18), b + (9 - b) * (i ? 0 : 0.18), 2.4, 2.4);
+  x.globalCompositeOperation = "destination-out";
+  for (const e of [6.9, 11.1]) {
+    x.beginPath();
+    x.arc(e, 8.6, 1.1, 0, 7);
+    x.fill();
+  }
+  x.beginPath();
+  x.ellipse(9, 12, 1.9, 1.4, 0, 0, 7);
+  x.fill();
+  if (keys) {
+    x.globalCompositeOperation = "destination-over";
+    x.fillStyle = keys;
+    star(4.5);
+  }
+  return c.toDataURL();
+}
 function tray() {
+  for (const i of [0, 1]) {
+    pictures[`tray/mac/boom${i}.png`] = boom(i, 36, "#000");
+    pictures[`tray/win/boom${i}.png`] = boom(i, 32, "#23855d", "#fff6e6");
+  }
   const frames: Record<string, Bar> = { paused: { breath: -1, shut: true }, blink: { shut: true } };
   for (let i = 0; i < 4; i++) {
     frames[`breath${i}`] = { breath: (i * 2) / 3 - 1 };

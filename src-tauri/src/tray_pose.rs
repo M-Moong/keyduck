@@ -3,6 +3,8 @@
 
 use std::time::Duration;
 
+use crate::rage::{View, REST};
+
 const fn ms(n: u64) -> Duration {
     Duration::from_millis(n)
 }
@@ -16,19 +18,33 @@ const BLINK_EVERY: Duration = ms(4300);
 const BLINK_FOR: Duration = ms(150);
 const PANT_STEP: Duration = ms(120);
 const WRECK_STEP: Duration = ms(280);
-/// Same rules as the character on the dashboard (mood.ts). Tiredness counts in seconds of fast typing.
-const FAST: f64 = 6.0;
-const NORMAL: f64 = 3.0;
-const PANT_AT: f64 = 10.0;
-const WRECK_AT: f64 = 20.0;
-const MAX_TIRED: f64 = 32.0;
-const BREAK: Duration = ms(1500);
+const BOOM_STEP: Duration = ms(140);
+/// The blow-up itself; after it comes the rest.
+const BOOM_FOR: Duration = ms(1200);
+/// Stopped while this hot (percent), it pants instead of breathing. Same steps as on the dashboard (mood.ts).
+const WARM: u8 = 30;
+const HOT: u8 = 60;
+const BOILING: u8 = 85;
 const PANT_AFTER: Duration = ms(700);
-const WRECK_AFTER: Duration = ms(1000);
-const PANT_FOR: Duration = Duration::from_secs(8);
-const WRECK_FOR: Duration = Duration::from_secs(10);
-/// How long the typing rate looks back.
-const RATE_WINDOW: f64 = 0.5;
+
+/// 0 to 3: how red the keyboard is.
+pub fn level(heat: u8) -> u8 {
+    [WARM, HOT, BOILING].iter().filter(|at| heat >= **at).count() as u8
+}
+
+/// Turns the dark parts of a frame red; the light keys of the coloured Windows frames stay.
+pub fn redden(rgba: &mut [u8], level: u8) {
+    let to: [u8; 3] = match level {
+        1 => [214, 112, 70],
+        2 => [229, 78, 48],
+        _ => [240, 30, 30],
+    };
+    for p in rgba.chunks_exact_mut(4) {
+        if u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]) < 480 {
+            p[..3].copy_from_slice(&to);
+        }
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pose {
@@ -41,43 +57,50 @@ pub enum Pose {
     Blink,
     /// One of four keys is down.
     Tap(u8),
-    /// Out of breath after a long rush, tongue out.
+    /// Out of breath: stopped while hot. Tongue out.
     Pant(u8),
-    /// Given up after a very long one: a smoking puddle.
+    /// Resting after a full gauge: a smoking puddle.
     Wreck(u8),
+    /// The gauge filled in a rush.
+    Boom(u8),
 }
 
 /// All times are measured from one fixed start.
 #[derive(Default)]
 pub struct Keyboard {
     seen: Option<u64>,
-    last: Duration,
     /// Presses not shown yet. At most one waits, so the keys rest as soon as the typing does.
     queue: u64,
     tap: Option<Duration>,
     key: u8,
     last_key: Option<Duration>,
-    rate: f64,
-    tired: f64,
-    /// Since when it is out of breath, and whether it has given up completely.
-    out: Option<(Duration, bool)>,
 }
 
 impl Keyboard {
     /// `typed` is the number of keys pressed since launch. Returns the pose and how long it may be shown at most.
-    pub fn step(&mut self, now: Duration, typed: u64, running: bool, reduce_motion: bool) -> (Pose, Duration) {
+    pub fn step(&mut self, now: Duration, typed: u64, running: bool, reduce_motion: bool, rage: &View) -> (Pose, Duration) {
         let new = typed - self.seen.replace(typed).unwrap_or(typed);
-        let dt = now - self.last;
-        self.last = now;
         if !running || reduce_motion {
-            *self = Keyboard { seen: self.seen, last: now, ..Default::default() };
-            return (if running { Pose::Still } else { Pose::Paused }, ms(250));
+            *self = Keyboard { seen: self.seen, ..Default::default() };
+            let pose = match (running, rage.rest) {
+                (false, _) => Pose::Paused,
+                (true, Some(_)) => Pose::Wreck(0),
+                (true, None) => Pose::Still,
+            };
+            return (pose, ms(250));
         }
-
-        self.tire(now, dt, new);
+        // A resting keyboard does not type.
+        if let Some(rest) = rage.rest {
+            *self = Keyboard { seen: self.seen, ..Default::default() };
+            let t = REST.saturating_sub(ms(rage.left));
+            return if rest.boom && t < BOOM_FOR {
+                (Pose::Boom(nth(t, BOOM_STEP, 2) as u8), ms(50))
+            } else {
+                (Pose::Wreck(nth(t, WRECK_STEP, 4) as u8), ms(70))
+            };
+        }
         if new > 0 {
             self.last_key = Some(now);
-            self.out = None;
             self.queue = (self.queue + new).min(2);
         }
         if self.tap.is_some_and(|t| now - t >= TAP_STEP * 2) {
@@ -93,50 +116,14 @@ impl Keyboard {
             let down = now - start < TAP_STEP;
             return (if down { Pose::Tap(self.key) } else { Pose::Breath(1) }, TAP_STEP);
         }
-        if let Some((start, wreck)) = self.out {
-            let t = now - start;
-            if t < if wreck { WRECK_FOR } else { PANT_FOR } {
-                return if wreck {
-                    (Pose::Wreck(nth(t, WRECK_STEP, 4) as u8), ms(70))
-                } else {
-                    (Pose::Pant(nth(t, PANT_STEP, 4) as u8), ms(60))
-                };
-            }
-            self.out = None;
-            self.tired = 0.0;
-        }
         let idle = now - self.last_key.unwrap_or_default();
+        if rage.heat >= HOT && idle >= PANT_AFTER {
+            return (Pose::Pant(nth(idle, PANT_STEP, 4) as u8), ms(60));
+        }
         if idle.as_millis() % BLINK_EVERY.as_millis() >= (BLINK_EVERY - BLINK_FOR).as_millis() {
             return (Pose::Blink, ms(100));
         }
         (Pose::Breath(BREATH[(nth(idle, BREATH_STEP, 6) + 1) % 6]), ms(if idle < ms(1000) { 50 } else { 100 }))
-    }
-
-    fn tire(&mut self, now: Duration, dt: Duration, new: u64) {
-        let dt_s = dt.as_secs_f64();
-        if dt_s > 0.0 {
-            let keep = (-dt_s / RATE_WINDOW).exp();
-            self.rate = self.rate * keep + new as f64 / dt_s * (1.0 - keep);
-        }
-        let Some(quiet) = self.last_key.map(|t| now - t) else { return };
-        let effort = if quiet > BREAK {
-            -1.0
-        } else if quiet > ms(500) {
-            0.0
-        } else if self.rate > FAST {
-            1.0
-        } else if self.rate > NORMAL {
-            0.5
-        } else {
-            0.0
-        };
-        self.tired = (self.tired + effort * dt_s).clamp(0.0, MAX_TIRED);
-        if new == 0 && self.out.is_none() {
-            let wreck = self.tired >= WRECK_AT;
-            if quiet >= if wreck { WRECK_AFTER } else { PANT_AFTER } && self.tired >= PANT_AT {
-                self.out = Some((now, wreck));
-            }
-        }
     }
 }
 
@@ -178,6 +165,8 @@ pub fn frame(pose: Pose) -> &'static [u8] {
         Pose::Wreck(1) => png!("wreck1"),
         Pose::Wreck(2) => png!("wreck2"),
         Pose::Wreck(_) => png!("wreck3"),
+        Pose::Boom(0) => png!("boom0"),
+        Pose::Boom(_) => png!("boom1"),
     }
 }
 
@@ -197,13 +186,16 @@ pub fn reduce_motion() -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rage::Rage;
+
+    const COOL: View = View { heat: 0, rest: None, left: 0 };
 
     /// Runs a keyboard from `from` to `to` ms, as the app does, with `typed(ms)` keys so far. Returns (ms, pose).
     fn run(k: &mut Keyboard, from: u64, to: u64, typed: impl Fn(u64) -> u64) -> Vec<(u64, Pose)> {
         let mut out = Vec::new();
         let mut t = from;
         while t < to {
-            let (pose, wait) = k.step(ms(t), typed(t), true, false);
+            let (pose, wait) = k.step(ms(t), typed(t), true, false, &COOL);
             out.push((t, pose));
             t += wait.as_millis() as u64;
         }
@@ -220,17 +212,17 @@ mod tests {
     #[test]
     fn paused_closes_eyes_whatever_else() {
         let mut k = Keyboard::default();
-        assert_eq!(k.step(ms(0), 0, false, false).0, Pose::Paused);
-        assert_eq!(k.step(ms(100), 9, false, true).0, Pose::Paused);
+        assert_eq!(k.step(ms(0), 0, false, false, &COOL).0, Pose::Paused);
+        assert_eq!(k.step(ms(100), 9, false, true, &COOL).0, Pose::Paused);
         // Keys from before the pause do not play after it.
-        assert!(matches!(k.step(ms(200), 9, true, false).0, Pose::Breath(_)));
+        assert!(matches!(k.step(ms(200), 9, true, false, &COOL).0, Pose::Breath(_)));
     }
 
     #[test]
     fn reduced_motion_holds_still_while_typing() {
         let mut k = Keyboard::default();
         for i in 0..40 {
-            assert_eq!(k.step(ms(i * 50), i, true, true).0, Pose::Still);
+            assert_eq!(k.step(ms(i * 50), i, true, true, &COOL).0, Pose::Still);
         }
     }
 
@@ -263,54 +255,40 @@ mod tests {
     }
 
     #[test]
-    fn pants_after_a_long_rush_until_it_has_calmed_down() {
+    fn pants_only_when_stopped_hot_and_a_key_ends_it_at_once() {
+        let hot = View { heat: 70, ..COOL };
         let mut k = Keyboard::default();
-        run(&mut k, 0, 12_000, |t| t / 100);
-        let after = run(&mut k, 12_000, 24_000, |_| 120);
-        let pant: Vec<u64> = after.iter().filter(|(_, p)| matches!(p, Pose::Pant(_))).map(|(t, _)| *t).collect();
-        assert!((12_600..13_000).contains(&pant[0]), "starts at {}", pant[0]);
-        assert!((20_400..21_000).contains(pant.last().unwrap()), "ends at {:?}", pant.last());
+        k.step(ms(0), 0, true, false, &hot);
+        assert!(matches!(k.step(ms(50), 1, true, false, &hot).0, Pose::Tap(_)));
+        assert!(matches!(k.step(ms(2000), 1, true, false, &hot).0, Pose::Pant(_)));
+        assert!(matches!(k.step(ms(2100), 2, true, false, &hot).0, Pose::Tap(_)));
+        assert!(!matches!(k.step(ms(5000), 2, true, false, &COOL).0, Pose::Pant(_)));
     }
 
     #[test]
-    fn typing_ends_the_panting_at_once() {
+    fn a_full_gauge_bursts_then_rests_whatever_is_typed() {
+        let mut rage = Rage::default();
+        rage.step(ms(0), 0, true);
+        assert!(rage.step(ms(1), 500, true));
         let mut k = Keyboard::default();
-        run(&mut k, 0, 12_000, |t| t / 100);
-        assert!(matches!(run(&mut k, 12_000, 14_000, |_| 120).last().unwrap().1, Pose::Pant(_)));
-        assert!(matches!(k.step(ms(14_000), 121, true, false).0, Pose::Tap(_)));
-        assert!(run(&mut k, 14_050, 14_600, |_| 121).iter().all(|(_, p)| !matches!(p, Pose::Pant(_))));
+        let mut at = |t: u64| k.step(ms(t), t, true, false, &rage.view(ms(t))).0;
+        let boom = rage.view(ms(1)).rest.unwrap().boom;
+        assert_eq!(matches!(at(100), Pose::Boom(_)), boom);
+        assert!(matches!(at(5000), Pose::Wreck(_)));
+        assert!(matches!(at(19_000), Pose::Wreck(_)));
     }
 
     #[test]
-    fn gives_up_after_a_very_long_rush_and_one_key_ends_it() {
-        // Fast for 23 s, or ordinary typing at 5 keys a second for 46 s.
-        for (until, gap) in [(23_000, 100), (46_000, 200)] {
-            let mut k = Keyboard::default();
-            run(&mut k, 0, until, |t| t / gap);
-            let typed = until / gap;
-            let after = run(&mut k, until, until + 4000, |_| typed);
-            assert!(after.iter().all(|(_, p)| !matches!(p, Pose::Pant(_))));
-            assert!(matches!(after.last().unwrap().1, Pose::Wreck(_)), "{:?} after {until} ms", after.last());
-            assert!(matches!(k.step(ms(until + 4000), typed + 1, true, false).0, Pose::Tap(_)));
-            // Left alone it recovers.
-            let end = run(&mut k, until + 4050, until + 22_000, |_| typed + 1);
-            assert!(matches!(end.last().unwrap().1, Pose::Breath(_) | Pose::Blink));
-        }
-    }
-
-    #[test]
-    fn short_or_slow_typing_does_not_tire() {
-        for (until, gap) in [(6_000, 100), (30_000, 400)] {
-            let mut k = Keyboard::default();
-            run(&mut k, 0, until, |t| t / gap);
-            let after = run(&mut k, until, until + 5000, |_| until / gap);
-            assert!(after.iter().all(|(_, p)| !matches!(p, Pose::Pant(_))), "pants after {until} ms, one key per {gap} ms");
-        }
+    fn reddens_the_dark_parts_by_level() {
+        assert_eq!([0, 29, 30, 60, 85, 100].map(level), [0, 0, 1, 2, 3, 3]);
+        let mut px = [0, 0, 0, 128, 255, 246, 230, 255];
+        redden(&mut px, 3);
+        assert_eq!(px, [240, 30, 30, 128, 255, 246, 230, 255]);
     }
 
     #[test]
     fn every_pose_has_a_frame() {
-        let many = (0..4).flat_map(|i| [Pose::Breath(i), Pose::Tap(i), Pose::Pant(i), Pose::Wreck(i)]);
+        let many = (0..4).flat_map(|i| [Pose::Breath(i), Pose::Tap(i), Pose::Pant(i), Pose::Wreck(i), Pose::Boom(i)]);
         for p in many.chain([Pose::Paused, Pose::Still, Pose::Blink]) {
             assert!(frame(p).starts_with(b"\x89PNG"));
         }

@@ -4,6 +4,7 @@ mod native;
 mod panel;
 mod picture;
 mod placement;
+mod rage;
 mod stats;
 mod toast;
 mod tracker;
@@ -35,6 +36,9 @@ pub struct AppState {
     tracker: Mutex<Option<tracker::Tracker>>,
     /// Counting should run: set at launch and by Start, cleared by Pause.
     wanted: AtomicBool,
+    rage: Mutex<rage::Rage>,
+    /// What the rage gauge measures time from.
+    launched: Instant,
 }
 
 pub struct TrayItems {
@@ -306,13 +310,35 @@ fn fit_main_window(app: &AppHandle) {
     let _ = w.set_position(tauri::PhysicalPosition::new(fit.x, fit.y));
 }
 
+fn rage_step(state: &AppState, typed: u64, running: bool) -> rage::View {
+    let now = state.launched.elapsed();
+    let mut gauge = state.rage.lock().unwrap();
+    if gauge.step(now, typed, running) {
+        if let Err(e) = record_blow(&state.db.lock().unwrap(), &mut gauge, now) {
+            eprintln!("failed to record the blow-up: {e}");
+        }
+    }
+    gauge.view(now)
+}
+
+fn record_blow(conn: &Connection, gauge: &mut rage::Rage, now: Duration) -> rusqlite::Result<()> {
+    let Some(rest) = gauge.view(now).rest else { return Ok(()) };
+    let date = db::local_now().0;
+    let nth = db::add_blow(conn, &date, if rest.boom { "boom" } else { "tired" })?;
+    if gauge.counted(nth).is_some_and(|r| r.hospital) {
+        db::add_visit(conn, &date)?;
+    }
+    Ok(())
+}
+
 /// Moves the menu bar keyboard. Reads only the in-memory key counter, never the database.
 fn spawn_tray(app: AppHandle) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
-        let start = Instant::now();
+        let start = state.launched;
+        let mut told: Option<(u8, Option<rage::Rest>)> = None;
         let mut keyboard = tray_pose::Keyboard::default();
-        let mut shown: Option<Pose> = None;
+        let mut shown: Option<(Pose, u8)> = None;
         let mut reduce_motion = tray_pose::reduce_motion();
         let mut checked = start;
         loop {
@@ -321,12 +347,28 @@ fn spawn_tray(app: AppHandle) {
                 checked = Instant::now();
             }
             let running = state.tracker.lock().unwrap().is_some();
-            let (pose, wait) = keyboard.step(start.elapsed(), state.pending.typed(), running, reduce_motion);
-            if shown != Some(pose) {
+            let typed = state.pending.typed();
+            // The gauge moves here, so that it also does while every window is hidden.
+            let view = rage_step(&state, typed, running);
+            if told != Some((view.heat, view.rest)) {
+                told = Some((view.heat, view.rest));
+                let _ = app.emit("rage", view);
+            }
+            let (pose, wait) = keyboard.step(start.elapsed(), typed, running, reduce_motion, &view);
+            let heat = if running { tray_pose::level(view.heat) } else { 0 };
+            if shown != Some((pose, heat)) {
                 if let (Some(tray), Ok(icon)) = (app.tray_by_id("tray"), Image::from_bytes(tray_pose::frame(pose))) {
-                    let _ = tray.set_icon_templated(Some(icon));
+                    // Red cannot be a template image: those are drawn in the menu bar's own colour.
+                    let _ = if heat == 0 {
+                        tray.set_icon_templated(Some(icon))
+                    } else {
+                        let mut rgba = icon.rgba().to_vec();
+                        tray_pose::redden(&mut rgba, heat);
+                        let red = Image::new_owned(rgba, icon.width(), icon.height());
+                        tray.set_icon(Some(red))
+                    };
                 }
-                shown = Some(pose);
+                shown = Some((pose, heat));
             }
             std::thread::sleep(wait);
         }
@@ -501,9 +543,23 @@ async fn get_hits(state: State<'_, AppState>) -> Result<HitStats, String> {
 
 #[tauri::command]
 async fn add_hit(state: State<'_, AppState>, kinds: Vec<String>, combo: u32) -> Result<HitStats, String> {
+    // A patient cannot be hit. Locked in the same order as in rage_step: gauge, then database.
+    let patient = state.rage.lock().unwrap().resting() && kinds.iter().any(|k| k == "hit");
     let conn = state.db.lock().unwrap();
-    db::add_hit(&conn, &db::local_now().0, &kinds, combo).map_err(|e| e.to_string())?;
+    if !patient {
+        db::add_hit(&conn, &db::local_now().0, &kinds, combo).map_err(|e| e.to_string())?;
+    }
     hit_stats(&conn)
+}
+
+#[tauri::command]
+fn get_rage(state: State<'_, AppState>) -> rage::View {
+    state.rage.lock().unwrap().view(state.launched.elapsed())
+}
+
+#[tauri::command]
+fn pet_rage(state: State<'_, AppState>) {
+    state.rage.lock().unwrap().pet(state.launched.elapsed());
 }
 
 #[tauri::command]
@@ -655,6 +711,8 @@ pub fn run() {
                 pending: Arc::new(Pending::default()),
                 tracker: Mutex::new(None),
                 wanted: AtomicBool::new(true),
+                rage: Mutex::default(),
+                launched: Instant::now(),
             });
 
             // Texts are written by refresh_menu below, in the app language.
@@ -725,7 +783,9 @@ pub fn run() {
             open_main,
             hide_panel,
             get_hits,
-            add_hit
+            add_hit,
+            get_rage,
+            pet_rage
         ])
         .build(tauri::generate_context!())
         .expect("error while running Keyduck")
@@ -758,6 +818,23 @@ mod tests {
             menu_labels("en", &total, false),
             ["Keys: 12,345", "Clicks: 6", "Mouse: 0.0 m", "Wheel: 4.2 turns", "Resume", "Open dashboard", "Settings", "Quit"]
         );
+    }
+
+    /// Gauge and records together, as rage_step uses them: the third blow of the day is a visit.
+    #[test]
+    fn the_third_full_gauge_of_a_day_is_recorded_as_a_hospital_visit() {
+        let conn = db::open(":memory:").unwrap();
+        let mut gauge = rage::Rage::default();
+        gauge.step(Duration::ZERO, 0, true);
+        for i in 1..=3u64 {
+            let now = Duration::from_secs(i * 30);
+            gauge.step(now, (i - 1) * 500, true);
+            assert!(gauge.step(now, i * 500, true));
+            record_blow(&conn, &mut gauge, now).unwrap();
+            assert_eq!(gauge.view(now).rest.unwrap().hospital, i == 3);
+        }
+        let total = db::hit_counts(&conn, None).unwrap();
+        assert_eq!((total["boom"] + total.get("tired").copied().unwrap_or(0), total["hospital"]), (3, 1));
     }
 
     #[test]
