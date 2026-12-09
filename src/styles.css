@@ -328,6 +328,93 @@ number-flow { --number-flow-mask-height: 0.15em; margin-block: calc(-2 * round(n
   .weapons button { width: 27px; height: 27px; }
 }
 
+/* Layout "hud": the stage fills the window and the numbers float over it as glass cards, like a game's HUD.
+   Only the dashboard changes; settings and onboarding keep the normal two-column page. */
+.hours-toggle { display: none; }
+:root[data-layout="hud"][data-view="dashboard"] {
+  --hud-top: 96px; --hud-bottom: 120px; --hud-side: max(200px, 22vw);
+  --glass: color-mix(in srgb, var(--sheet) 70%, transparent);
+  --glass-line: color-mix(in srgb, var(--sheet) 55%, transparent);
+}
+:root[data-layout="hud"][data-view="dashboard"] .app { display: block; position: relative; }
+:root[data-layout="hud"][data-view="dashboard"] .scene { position: absolute; inset: 0; padding: 0; background: radial-gradient(ellipse 60% 55% at 50% 52%, color-mix(in srgb, var(--mint) 55%, #fff) 0%, var(--mint) 70%, color-mix(in srgb, var(--mint) 80%, #2c8a5f) 100%); }
+:root[data-layout="hud"][data-view="dashboard"] .topbar { position: absolute; z-index: 4; left: 16px; right: 16px; top: 16px; }
+:root[data-layout="hud"][data-view="dashboard"] .controls { position: absolute; z-index: 4; top: 16px; right: 62px; margin: 0; }
+:root[data-layout="hud"][data-view="dashboard"] .say { position: absolute; z-index: 3; left: 0; right: 0; top: 66px; margin: 0; pointer-events: none; }
+:root[data-layout="hud"][data-view="dashboard"] .say span { max-width: min(300px, 90%); }
+:root[data-layout="hud"][data-view="dashboard"] .error { position: absolute; z-index: 4; left: 16px; right: 16px; top: 120px; }
+:root[data-layout="hud"][data-view="dashboard"] .arena { position: absolute; inset: 0; }
+:root[data-layout="hud"][data-view="dashboard"] .stage { position: absolute; inset: var(--hud-top) var(--hud-side) var(--hud-bottom); }
+:root[data-layout="hud"][data-view="dashboard"] .stage canvas:not(.still canvas) { inset: calc(-1 * var(--hud-top)) calc(-1 * var(--hud-side)) calc(-1 * var(--hud-bottom)); width: calc(100% + 2 * var(--hud-side)); height: calc(100% + var(--hud-top) + var(--hud-bottom)); }
+:root[data-layout="hud"][data-view="dashboard"] .weapons { left: 14px; bottom: 14px; }
+:root[data-layout="hud"][data-view="dashboard"] .kit { right: 14px; bottom: 14px; }
+:root[data-layout="hud"][data-view="dashboard"] .healbar { bottom: 112px; }
+:root[data-layout="hud"][data-view="dashboard"] .sheet { position: absolute; inset: 0; z-index: 2; padding: 0; overflow: visible; background: none; border-radius: 0; pointer-events: none; }
+:root[data-layout="hud"][data-view="dashboard"] .sheet > * { pointer-events: none; }
+:root[data-layout="hud"][data-view="dashboard"] :is(.dash, #page-typing, .lower) { display: contents; }
+:root[data-layout="hud"][data-view="dashboard"] :is(#page-typing > .hero, .top, .stat, .hourly, #page-hits, .tabs) {
+  pointer-events: auto;
+  background: var(--glass);
+  border: 1px solid var(--glass-line);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  animation: hud-in 0.55s cubic-bezier(0.2, 1.2, 0.3, 1) backwards;
+}
+@keyframes hud-in { from { opacity: 0; transform: translateY(14px) scale(0.94); } }
+/* Top centre: the tabs and the hours button. */
+:root[data-layout="hud"][data-view="dashboard"] .tabs { position: absolute; z-index: 4; top: 14px; left: 50%; translate: -50% 0; margin: 0; gap: 4px; padding: 4px; border-radius: 999px; font-size: 14px; }
+:root[data-layout="hud"][data-view="dashboard"] .tabs button { padding: 5px 13px; border: 0; border-radius: 999px; white-space: nowrap; }
+:root[data-layout="hud"][data-view="dashboard"] .tabs button[aria-selected="true"] { background: var(--c-keys); color: #fff; }
+:root[data-layout="hud"][data-view="dashboard"] .tabs .hours-toggle { display: block; margin-left: 4px; box-shadow: inset 0 0 0 1.5px var(--line); }
+:root[data-layout="hud"][data-view="dashboard"] .tabs .hours-toggle[aria-expanded="true"], :root[data-layout="hud"][data-view="dashboard"] .tabs:hover .hours-toggle:hover { background: var(--card); opacity: 1; }
+:root[data-layout="hud"][data-view="dashboard"] .tabs:has(#tab-hits[aria-selected="true"]) .hours-toggle { display: none; }
+/* Top left: today's presses and the milestone bar. */
+:root[data-layout="hud"][data-view="dashboard"] #page-typing > .hero { position: absolute; left: 16px; top: 66px; width: 252px; padding: 10px 14px 12px; border-radius: 20px; animation-delay: 0.05s; }
+:root[data-layout="hud"][data-view="dashboard"] .big { font-size: 46px; margin-top: 0; }
+:root[data-layout="hud"][data-view="dashboard"] #page-typing > .hero .sub { margin: 2px 0 8px; font-size: 12px; }
+:root[data-layout="hud"][data-view="dashboard"] .progress { height: 10px; box-shadow: inset 0 0 0 1px var(--glass-line); }
+:root[data-layout="hud"][data-view="dashboard"] .fill { box-shadow: 0 0 10px var(--c-keys); }
+:root[data-layout="hud"][data-view="dashboard"] .lastkey { top: 8px; right: 10px; width: 64px; height: 40px; }
+/* Top right: the three most pressed keys, one under the other. */
+:root[data-layout="hud"][data-view="dashboard"] .top { position: absolute; right: 16px; top: 66px; width: 196px; padding: 10px 12px 12px; border-radius: 20px; animation-delay: 0.12s; }
+:root[data-layout="hud"][data-view="dashboard"] .top h2 { margin-bottom: 6px; }
+:root[data-layout="hud"][data-view="dashboard"] .toplist { grid-template-columns: 1fr; gap: 5px; }
+/* Bottom: clicks, wheel and distance, between the weapons and the first-aid kit. */
+:root[data-layout="hud"][data-view="dashboard"] .stats { position: absolute; left: 64px; right: 64px; bottom: 14px; margin: 0; padding: 0; border: 0; gap: 10px; align-items: end; }
+:root[data-layout="hud"][data-view="dashboard"] .stat { padding: 9px 14px 10px; border-radius: 18px; }
+:root[data-layout="hud"][data-view="dashboard"] .stat:nth-child(2) { animation-delay: 0.08s; }
+:root[data-layout="hud"][data-view="dashboard"] .stat:nth-child(3) { animation-delay: 0.16s; }
+:root[data-layout="hud"][data-view="dashboard"] .stat > small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+:root[data-layout="hud"][data-view="dashboard"] .split { grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; margin-top: 4px; }
+/* The hours chart drops from the tab bar on a click or while the mouse is over the hours button. */
+:root[data-layout="hud"][data-view="dashboard"] .hourly { position: absolute; z-index: 5; top: 58px; left: 50%; width: min(560px, calc(100% - 32px)); height: 210px; padding: 12px 14px 8px; border-radius: 20px; animation: none; opacity: 0; visibility: hidden; translate: -50% -8px; transition: opacity 0.2s 0.15s, translate 0.25s 0.15s, visibility 0s 0.4s; }
+:root[data-layout="hud"][data-view="dashboard"][data-hours] .hourly, :root[data-layout="hud"][data-view="dashboard"] .dash:has(.hours-toggle:hover, .hourly:hover) .hourly { opacity: 1; visibility: visible; translate: -50% 0; transition-delay: 0s; }
+:root[data-layout="hud"][data-view="dashboard"] .hourly .chart { min-height: 0; }
+/* The hits page: one tall card on the right. */
+:root[data-layout="hud"][data-view="dashboard"] #page-hits { position: absolute; right: 16px; top: 66px; bottom: 64px; width: 360px; padding: 12px 14px; border-radius: 22px; flex: none; overflow: hidden; display: flex; animation-delay: 0.02s; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits[hidden] { display: none; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits .big { font-size: 44px; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits .tallies { margin: 4px 0 10px; gap: 6px; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits .tally { padding: 5px 8px; border-radius: 14px; border-bottom-width: 3px; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits .tally > b { font-size: 22px; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits .tally > span, :root[data-layout="hud"][data-view="dashboard"] #page-hits .tally > small { font-size: 11px; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits .blows { grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0 0 10px; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits .blows > div { padding: 3px 9px; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits .blows b { font-size: 18px; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits h2 { margin-bottom: 6px; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits .weapon-rank { gap: 4px; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits .weapon-rank li { max-height: 44px; padding: 0 10px; }
+:root[data-layout="hud"][data-view="dashboard"] #page-hits .weapon-rank svg { width: 26px; height: 26px; }
+@media (max-height: 660px) {
+  :root[data-layout="hud"][data-view="dashboard"] { --hud-top: 90px; --hud-bottom: 100px; }
+  :root[data-layout="hud"][data-view="dashboard"] .big { font-size: 38px; }
+  :root[data-layout="hud"][data-view="dashboard"] .hourly { height: 170px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-layout="hud"][data-view="dashboard"] :is(#page-typing > .hero, .top, .stat, .tabs, #page-hits) { animation: none !important; }
+}
+
 /* Onboarding and settings */
 .lead { font-size: 15px; line-height: 1.55; }
 .privacy { font-size: 13px; color: var(--sub); margin: 10px 0 18px; line-height: 1.5; }
@@ -375,6 +462,7 @@ number-flow { --number-flow-mask-height: 0.15em; margin-block: calc(-2 * round(n
   opacity: 0;
   white-space: nowrap;
   pointer-events: none;
+  z-index: 20;
 }
 .toast.show { transform: translate(-50%, 0); opacity: 1; }
 

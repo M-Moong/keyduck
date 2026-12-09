@@ -620,6 +620,12 @@ function renderAll() {
   renderHits();
 }
 
+// The layout is a plain attribute on the page; the stylesheet does the rest.
+function applyLayout() {
+  root.dataset.layout = settings.layout;
+  document.querySelectorAll<HTMLButtonElement>("[data-set-layout]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.setLayout === settings.layout)));
+}
+
 function applyLang(l: Lang) {
   translate(l);
   if (currentSay) setText("say", sayText(currentSay));
@@ -630,12 +636,14 @@ async function saveSettings(next: Settings) {
   const prev = settings;
   settings = next;
   applyLang(next.language);
+  applyLayout();
   void applyLook();
   try {
     await invoke("set_settings", { settings: next });
   } catch (e) {
     settings = prev;
     applyLang(prev.language);
+    applyLayout();
     void applyLook();
     showError(String(e));
   }
@@ -847,6 +855,16 @@ function bindUi() {
       }
     });
   });
+  document.querySelectorAll<HTMLButtonElement>("[data-set-layout]").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (b.dataset.setLayout !== settings.layout) void saveSettings({ ...settings, layout: b.dataset.setLayout as Settings["layout"] });
+    });
+  });
+  $("tab-hours").addEventListener("click", () => {
+    const open = $("tab-hours").getAttribute("aria-expanded") !== "true";
+    $("tab-hours").setAttribute("aria-expanded", String(open));
+    root.toggleAttribute("data-hours", open);
+  });
   $("milestones").addEventListener("change", (e) => {
     void saveSettings({
       ...settings,
@@ -945,6 +963,7 @@ async function init() {
   }
   appVersion = await getVersion().catch(() => "");
   applyLang(settings.language);
+  applyLayout();
   void applyLook();
 
   let perm: Permission = "granted";

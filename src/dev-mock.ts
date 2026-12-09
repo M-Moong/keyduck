@@ -81,6 +81,7 @@ export function installMock(params: URLSearchParams) {
     language: params.get("lang") === "ko" ? "ko" : "en",
     milestone_notifications: true,
     character: params.get("char") ?? "duck",
+    layout: params.get("layout") === "hud" ? "hud" : "default",
     picture: params.has("pic") ? { id: 1, zoom: 1, x: 0, y: 0 } : null,
   };
   let picture = params.has("pic") ? samplePicture() : new Uint8Array();

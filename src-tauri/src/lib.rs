@@ -139,6 +139,8 @@ pub struct Settings {
     language: String,
     milestone_notifications: bool,
     character: String,
+    /// "default" (stage left, sheet right) or "hud" (stage fills the window, numbers as cards).
+    layout: String,
     /// The user's own face picture, if one is saved.
     picture: Option<picture::Placed>,
 }
@@ -235,6 +237,7 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
             .map_err(err)?
             .map_or(true, |v| v == "1"),
         character: db::get_setting(conn, "character").map_err(err)?.unwrap_or_else(|| "duck".into()),
+        layout: db::get_setting(conn, "layout").map_err(err)?.unwrap_or_else(|| "default".into()),
         picture: picture::load(conn).map_err(err)?,
     })
 }
@@ -619,8 +622,12 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
     if !["duck", "dog", "cat"].contains(&settings.character.as_str()) {
         return Err(format!("unknown character: {}", settings.character));
     }
+    if !["default", "hud"].contains(&settings.layout.as_str()) {
+        return Err(format!("unknown layout: {}", settings.layout));
+    }
     let settings = {
         let conn = state.db.lock().unwrap();
+        db::set_setting(&conn, "layout", &settings.layout).map_err(|e| e.to_string())?;
         db::set_setting(&conn, "language", &settings.language).map_err(|e| e.to_string())?;
         let milestone = if settings.milestone_notifications { "1" } else { "0" };
         db::set_setting(&conn, "milestone_notifications", milestone).map_err(|e| e.to_string())?;

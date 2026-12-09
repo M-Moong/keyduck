@@ -11,10 +11,11 @@ export interface Settings {
   language: Lang;
   milestone_notifications: boolean;
   character: CharId;
+  layout: "default" | "hud";
   /** The user's own face picture and how it is placed; null shows the normal face. */
   picture: { id: number; zoom: number; x: number; y: number } | null;
 }
-export const DEFAULTS: Settings = { language: "en", milestone_notifications: true, character: "duck", picture: null };
+export const DEFAULTS: Settings = { language: "en", milestone_notifications: true, character: "duck", layout: "default", picture: null };
 
 export const MILESTONE = 10_000;
 export const FIELD_M = 105; // football pitch length

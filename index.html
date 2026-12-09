@@ -50,6 +50,7 @@
           <div class="page-title tabs" role="tablist">
             <button id="tab-typing" type="button" role="tab" aria-selected="true" aria-controls="page-typing" data-i18n="openDashboard"></button>
             <button id="tab-hits" type="button" role="tab" aria-selected="false" aria-controls="page-hits" data-i18n="tabHits"></button>
+            <button id="tab-hours" class="hours-toggle" type="button" aria-expanded="false" aria-controls="hourly" data-i18n="hoursOpen"></button>
           </div>
           <div id="page-typing" class="page" role="tabpanel" aria-labelledby="tab-typing">
           <div class="hero">
@@ -94,7 +95,7 @@
               </ol>
               <p id="top-empty" class="note" data-i18n="topKeysEmpty"></p>
             </div>
-            <div class="hourly">
+            <div id="hourly" class="hourly">
               <h2 data-i18n="byHour"></h2>
               <div class="chart" id="chart"></div>
               <div id="tip" class="tip" role="tooltip" hidden></div>
@@ -146,6 +147,13 @@
             <div class="seg">
               <button type="button" data-lang="ko" aria-pressed="false">한국어</button>
               <button type="button" data-lang="en" aria-pressed="false">English</button>
+            </div>
+          </div>
+          <div class="row-set">
+            <span data-i18n="layout"></span>
+            <div class="seg">
+              <button type="button" data-set-layout="default" aria-pressed="false" data-i18n="layoutDefault"></button>
+              <button type="button" data-set-layout="hud" aria-pressed="false" data-i18n="layoutHud"></button>
             </div>
           </div>
           <div class="row-set pick">
