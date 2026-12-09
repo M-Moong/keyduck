@@ -184,7 +184,6 @@ const petted = new Set<string>(); // who has been petted since the window opened
 
 function onPet(r: Extract<Report, { type: "pet" }>) {
   markHinted();
-  if (r.nth === 1) void record(["pet"], 0);
   const who = settings.character;
   if (blown) return;
   if (r.makeup) sayHit("makeup");
@@ -281,6 +280,7 @@ function previewCare() {
 
 function onReport(r: Report) {
   if (r.type === "pop") return;
+  if (r.type === "stroked") return void record(["pet"], 0); // one petting: from the hand coming down to its lifting
   if (r.type === "heal") return sayHeal(false);
   if (r.type === "healed") {
     sayHeal(true);

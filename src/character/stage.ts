@@ -4,6 +4,7 @@ import type { Report } from "./brawl";
 import { FACE, type BodyId, type CharId } from "./chars";
 import type { Weapon } from "./hit";
 import { cover, type Look } from "./look";
+import { PetHand } from "./pethand";
 import type { Character } from "./rig";
 import type { Blown } from "./rest";
 import type { Shape } from "./sdf";
@@ -15,9 +16,6 @@ const FADE_MS = 250; // matches .stage in styles.css
 const MAX_KEYS = 8; // per report; more only happens after a stall
 const SHAKE = [10, 10, 3]; // limits of the key shake: px, px, degrees
 const RETRY_MS = [500, 5_000, 60_000]; // after a lost WebGL context
-const RUB_PX = 70; // rubbing this far over the character is one more pat
-const PAT_GAP = 350; // but never faster than this, in ms
-const PAT_GO = 1500; // a longer pause ends the go, and the next pat is the first of a new one
 
 type Shapes = Record<string, Shape>;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -42,6 +40,7 @@ export class Stage {
   private recent: [number, number][] = []; // [time, keys] of the last second
   private shake = [0, 0, 0]; // px, px, degrees of the stage: kicked by each key report, decays in tick
   private hand = document.createElement("div"); // the big soft hand that takes the cursor's place while petting
+  private mover: PetHand;
   private chosen: Weapon | "pet" = "hand";
   private previewing: Blown | null = null;
   private marked = -1; // how many marks the character on the stage has, as last told
@@ -53,6 +52,7 @@ export class Stage {
     this.hand.setAttribute("aria-hidden", "true");
     this.hand.innerHTML = '<svg viewBox="0 0 32 32"><use href="#w-pet"/></svg>';
     host.append(this.hand);
+    this.mover = new PetHand(this.hand, () => calm.matches);
     this.still.set(this.look);
     calm.addEventListener("change", () => {
       this.show?.setCalm(calm.matches);
@@ -354,41 +354,34 @@ export class Stage {
   private bindPointer(canvas: HTMLCanvasElement) {
     let from: number | null = null;
     let moved = false;
-    let last: { px: number; py: number } | null = null;
-    let rub = 0;
-    let nth = 0;
-    let lastPat = -1e9;
+    let down = false; // the petting hand is down on the character
     const where = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
       return { px: e.clientX - r.x, py: e.clientY - r.y };
     };
-    const pat = (px: number, py: number) => {
-      const at = this.show?.locate(px, py);
-      if (!at || !this.show) return false;
-      const now = performance.now();
-      nth = now - lastPat > PAT_GO ? 1 : nth + 1;
-      lastPat = now;
-      rub = 0;
-      this.show.brawl.pet(nth, at.x);
-      this.hand.classList.remove("pat");
-      void this.hand.offsetWidth; // so that the same animation can start again
-      this.hand.classList.add("pat");
-      this.wake();
-      return true;
-    };
-    // The hand follows the pointer over the character; elsewhere the ordinary cursor is back.
+    // The hand follows the pointer over the character, lifted; pressed, it lies on the character and strokes.
     const follow = (e: PointerEvent) => {
       const { px, py } = where(e);
-      const over = this.chosen === "pet" && !!this.show?.locate(px, py);
+      const at = this.show?.locate(px, py);
+      const over = this.chosen === "pet" && !!at;
+      const h = this.host.getBoundingClientRect();
+      const appeared = over && this.hand.hidden === true;
       this.hand.hidden = !over;
       canvas.style.cursor = over ? "none" : "";
-      if (!over) return last = null;
-      const h = this.host.getBoundingClientRect();
-      const lean = last && !calm.matches ? Math.max(-16, Math.min(16, (px - last.px) * 1.5)) : 0;
-      this.hand.style.transform = `translate(${e.clientX - h.x}px, ${e.clientY - h.y}px) rotate(${lean}deg)`;
-      if (last) rub += Math.hypot(px - last.px, py - last.py);
-      last = { px, py };
-      if (rub > RUB_PX && performance.now() - lastPat > PAT_GAP) pat(px, py);
+      if (!over) {
+        lift();
+        return;
+      }
+      this.mover.to(e.clientX - h.x, e.clientY - h.y, appeared);
+      if (down && at) this.show!.brawl.stroking(at.x, this.mover.vx / 160);
+      this.wake();
+    };
+    // Lifting the hand ends one petting.
+    const lift = () => {
+      if (!down) return;
+      down = false;
+      this.mover.press(false);
+      this.show?.brawl.stroke(false);
     };
     canvas.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
@@ -398,8 +391,13 @@ export class Stage {
       canvas.setPointerCapture(e.pointerId);
       if (this.chosen === "pet") {
         const { px, py } = where(e);
-        if (!pat(px, py)) this.stir(2.4);
+        const at = this.show?.locate(px, py);
         follow(e);
+        if (at && this.show) {
+          down = true;
+          this.mover.press(true);
+          this.show.brawl.stroke(true, at.x);
+        } else this.stir(2.4);
       }
     });
     canvas.addEventListener("pointermove", (e) => {
@@ -411,10 +409,11 @@ export class Stage {
       this.wake();
     });
     canvas.addEventListener("pointerleave", () => {
+      lift();
       this.hand.hidden = true;
-      last = null;
     });
     const end = (e: PointerEvent) => {
+      lift();
       if (this.show?.healing) {
         // First aid: a click takes a mark off, and nothing else happens.
         if (e.type === "pointerup" && e.button === 0) {
@@ -496,6 +495,7 @@ export class Stage {
     this.last = now;
     for (let left = dt; left > 1e-5; left -= 1 / 30) show.step(Math.min(left, 1 / 30));
     show.draw();
+    if (!this.hand.hidden) this.mover.step(dt);
     if (this.previewing && this.previewing.until <= performance.now()) this.rage(this.heat, null);
     if (show.marked.length !== this.marked) this.onMarks?.((this.marked = show.marked.length));
     if (this.shake.some(Boolean)) {
@@ -504,7 +504,7 @@ export class Stage {
       const [x, y, r] = this.shake;
       this.host.style.transform = this.shake.some(Boolean) ? `translate3d(${x}px,${y}px,0) rotate(${r}deg)` : "";
     }
-    this.next(show.want());
+    this.next(this.hand.hidden ? show.want() : 60);
   };
 
   private next(fps: number) {

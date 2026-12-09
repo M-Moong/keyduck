@@ -78,6 +78,7 @@ export const REST = {
   squint: 0,
   ko: 0, // crossed-out eyes
   hot: 0, // red with effort
+  blush: 0, // redder cheeks
   puff: 0, // blown up like a balloon
   soot: 0, // charred
   swirl: 0, // spinning eyes
@@ -323,6 +324,7 @@ export class Character {
     uJ1: { value: new Vector4() },
     uFlat: { value: 0 },
     uHot: { value: 0 },
+    uBlush: { value: 0 },
     uSoot: { value: 0 },
   };
   private f: Sdf;
@@ -367,7 +369,7 @@ export class Character {
       s.fragmentShader = s.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nvarying vec4 vMask; varying float vTop; varying float vUp; uniform float uHot; uniform float uSoot; uniform vec3 c_base, c_a, c_b, c_blush;",
+          "#include <common>\nvarying vec4 vMask; varying float vTop; varying float vUp; uniform float uHot; uniform float uBlush; uniform float uSoot; uniform vec3 c_base, c_a, c_b, c_blush;",
         )
         .replace(
           "#include <color_fragment>",
@@ -375,7 +377,7 @@ export class Character {
           float wa = fwidth(vMask.x) + 0.006, wb = fwidth(vMask.y) + 0.006;
           vec3 cc = mix(c_a, c_base, smoothstep(-wa, wa, vMask.x)); cc = mix(c_b, cc, smoothstep(-wb, wb, vMask.y));
           float wt = fwidth(vTop) + 0.012; cc = mix(mix(cc, vec3(1.0, 0.99, 0.95), 0.5), cc, smoothstep(-wt, wt, vTop));
-          cc = mix(cc, c_blush, vMask.z * 0.8);
+          cc = mix(cc, mix(c_blush, vec3(1.0, 0.38, 0.5), uBlush * 0.6), clamp(vMask.z * (0.8 + uBlush * 1.4), 0.0, 1.0));
           // Red climbs from the chin to the top, as in a thermometer.
           cc = mix(cc, cc * vec3(0.45, 0.1, 0.08) + vec3(0.55, 0.035, 0.015), min(uHot, 1.0) * 0.85 * smoothstep(1.35 - uHot * 1.3, 1.95 - uHot * 1.3, vUp));
           // Charred: dark all over, a little less so under the chin.
@@ -936,6 +938,7 @@ export class Character {
     this.u.uJ0.value.set(j.s, j.bx, j.bz, j.tw);
     this.u.uJ1.value.set(j.mx, j.mz, j.belly, j.rip);
     this.u.uHot.value = clamp(p.hot);
+    this.u.uBlush.value = clamp(p.blush);
     this.u.uSoot.value = clamp(p.soot);
     this.pic?.material.color.set("#fff").lerp(HOT, clamp(p.hot) * 0.45).lerp(SOOT, clamp(p.soot) * 0.8);
     this.bones[0].copy(B);
