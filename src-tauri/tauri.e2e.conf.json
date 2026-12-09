@@ -1,0 +1,15 @@
+{
+  "identifier": "com.desktrace.app.e2e",
+  "app": {
+    "windows": [
+      { "title": "Keyduck", "width": 880, "height": 740, "minWidth": 800, "minHeight": 700, "visible": false }
+    ],
+    "security": {
+      "capabilities": [
+        "default",
+        { "identifier": "e2e", "windows": ["main"], "permissions": ["wdio-webdriver:default"] }
+      ]
+    }
+  },
+  "bundle": { "createUpdaterArtifacts": false }
+}

@@ -9,7 +9,10 @@ pnpm install
 pnpm tauri dev                    # run
 pnpm test                         # frontend tests
 cd src-tauri && cargo test        # Rust tests
+pnpm e2e                          # drives the real app (see below)
 ```
+
+**End-to-end tests** (`e2e/`, WebdriverIO + `@wdio/tauri-service`, macOS). `pnpm e2e` builds a test app (`src-tauri/scripts/build-e2e-macos.sh`: `e2e` Cargo feature = embedded WebDriver server, `src-tauri/tauri.e2e.conf.json`) and runs `e2e/specs/*.e2e.mjs` against it. It prints only failures and a pass/fail summary; `E2E_SHOT=1 pnpm e2e` also leaves a 400 px PNG per test in `e2e/shots`. The test app never touches your running Keyduck: it has its own identifier, `com.desktrace.app.e2e`, so its own data folder (emptied at every run), and its window is fully transparent, click-through and never takes focus. The `e2e` feature and the config are not part of release builds, and CI does not run them.
 
 **Build**
 

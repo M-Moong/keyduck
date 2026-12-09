@@ -675,9 +675,12 @@ fn hide_panel(app: AppHandle) {
 
 
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // Must be the first plugin. A second start shows this instance's window and exits.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app, None)))
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app, None)));
+    #[cfg(feature = "e2e")]
+    let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
+    builder
         .plugin(tauri_plugin_updater::Builder::new().build())
         // Windows: tao's raw input registration keeps a low-level keyboard hook from seeing keys typed into our own window.
         .device_event_filter(tauri::DeviceEventFilter::Always)
@@ -746,6 +749,12 @@ pub fn run() {
                 .build(app)?;
             app.manage(TrayItems { keys, clicks, dist, wheel, toggle, dashboard, settings, quit });
             fit_main_window(app.handle());
+            #[cfg(all(feature = "e2e", target_os = "macos"))]
+            if let Some(w) = app.get_webview_window("main") {
+                app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                native::go_dark(&w);
+                let _ = w.show();
+            }
             show_name(app.handle(), &language);
             refresh_menu(app.handle(), &language);
 

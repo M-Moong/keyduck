@@ -22,6 +22,11 @@ sys-locale = "0.3.2"
 tauri = { version = "2", features = ["tray-icon", "image-png", "macos-private-api"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
+tauri-plugin-wdio-webdriver = { version = "2.0.0-next.1", optional = true }
+
+# Test-only: embeds the WebDriver server that `pnpm e2e` drives. Release builds never turn it on.
+[features]
+e2e = ["dep:tauri-plugin-wdio-webdriver"]
 
 [profile.release]
 codegen-units = 1
