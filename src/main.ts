@@ -138,8 +138,14 @@ function bubble(said: { line: Line; goal: number }) {
   anim(el, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], 300);
 }
 
-// Being hit or petted is always answered, in the character's own way.
+// Being hit or petted is answered in the character's own way. Quick blows leave the line up long enough to read;
+// the big moments speak at once.
+const HIT_SAY_GAP = 2500;
+const AT_ONCE: HitSay[] = ["crit", "ko", "up", "kotype", "pet"];
+let hitSaidAt = 0;
 function sayHit(cat: HitSay) {
+  if (!AT_ONCE.includes(cat) && Date.now() - hitSaidAt < HIT_SAY_GAP) return;
+  hitSaidAt = Date.now();
   const who = settings.character;
   const own: Partial<Record<HitSay, Line[]>> = HIT_LINES[who];
   lastSay = Date.now();
