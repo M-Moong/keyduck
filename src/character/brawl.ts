@@ -16,7 +16,9 @@ export type Report =
   | { type: "up"; variant: number }
   | { type: "sulk" }
   | { type: "patient" } // a blow at someone who is resting: nothing happens
-  | { type: "pop"; boom: boolean };
+  | { type: "pop"; boom: boolean }
+  | { type: "heal"; left: number } // one mark taken off by first aid; `left` are still on
+  | { type: "healed" }; // the last one came off
 
 const SULK: Record<CharId, MotionId> = { dog: "cry", duck: "strike", cat: "guard" };
 const IMPACT: Record<Weapon, number> = { hand: 0.09, fist: 0.1, hammer: 0.13, cap: 0.16, fish: 0.13 }; // seconds of swing

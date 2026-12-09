@@ -191,7 +191,8 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
 
 /// What the character's hit records count: each is a number of times, except "combo", which keeps the longest.
 // "hand" is the palm: records of the bare hand carry on under it. "fist" came after.
-pub const HIT_KINDS: [&str; 9] = ["hit", "crit", "ko", "pet", "hand", "fist", "hammer", "cap", "fish"];
+// "healed" is a finished round of first aid.
+pub const HIT_KINDS: [&str; 10] = ["hit", "crit", "ko", "pet", "hand", "fist", "hammer", "cap", "fish", "healed"];
 
 /// One hit or pat: every name in `kinds` goes up by one.
 pub fn add_hit(conn: &Connection, date: &str, kinds: &[String], combo: u32) -> Result<()> {
@@ -422,6 +423,15 @@ mod tests {
         assert_eq!(add_blow(&conn, "2026-12-08", "tired").unwrap(), 1);
         let total = hit_counts(&conn, None).unwrap();
         assert_eq!((total["boom"], total["tired"], total["hospital"], total["hit"], total["combo"]), (2, 2, 1, 1, 4));
+    }
+
+    #[test]
+    fn first_aid_rounds_are_counted_beside_the_hits() {
+        let conn = open(":memory:").unwrap();
+        add_hit(&conn, "2026-12-07", &["healed".into()], 0).unwrap();
+        add_hit(&conn, "2026-12-08", &["healed".into(), "bogus".into()], 0).unwrap();
+        let day = hit_counts(&conn, Some("2026-12-08")).unwrap();
+        assert_eq!((day["healed"], hit_counts(&conn, None).unwrap()["healed"], day.contains_key("bogus")), (1, 2, false));
     }
 
     #[test]

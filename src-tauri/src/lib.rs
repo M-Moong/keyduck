@@ -324,8 +324,8 @@ fn rage_step(state: &AppState, typed: u64, running: bool) -> rage::View {
 fn record_blow(conn: &Connection, gauge: &mut rage::Rage, now: Duration) -> rusqlite::Result<()> {
     let Some(rest) = gauge.view(now).rest else { return Ok(()) };
     let date = db::local_now().0;
-    let nth = db::add_blow(conn, &date, if rest.boom { "boom" } else { "tired" })?;
-    if gauge.counted(nth).is_some_and(|r| r.hospital) {
+    db::add_blow(conn, &date, if rest.boom { "boom" } else { "tired" })?;
+    if rest.hospital {
         db::add_visit(conn, &date)?;
     }
     Ok(())
@@ -814,21 +814,23 @@ mod tests {
         );
     }
 
-    /// Gauge and records together, as rage_step uses them: the third blow of the day is a visit.
+    /// Gauge and records together, as rage_step uses them: a visit is recorded when the doctor is the care chosen.
     #[test]
-    fn the_third_full_gauge_of_a_day_is_recorded_as_a_hospital_visit() {
+    fn a_visit_is_recorded_only_when_the_doctor_was_chosen() {
         let conn = db::open(":memory:").unwrap();
         let mut gauge = rage::Rage::default();
         gauge.step(Duration::ZERO, 0, true);
-        for i in 1..=3u64 {
+        let mut visits = 0;
+        for i in 1..=40u64 {
             let now = Duration::from_secs(i * 30);
-            gauge.step(now, (i - 1) * 500, true);
-            assert!(gauge.step(now, i * 500, true));
+            gauge.step(now, (i - 1) * 500 + i, true);
+            assert!(gauge.step(now, i * 500 + i, true));
             record_blow(&conn, &mut gauge, now).unwrap();
-            assert_eq!(gauge.view(now).rest.unwrap().hospital, i == 3);
+            visits += gauge.view(now).rest.unwrap().hospital as u64;
         }
         let total = db::hit_counts(&conn, None).unwrap();
-        assert_eq!((total["boom"] + total.get("tired").copied().unwrap_or(0), total["hospital"]), (3, 1));
+        assert_eq!(total["boom"] + total.get("tired").copied().unwrap_or(0), 40);
+        assert_eq!(total.get("hospital").copied().unwrap_or(0), visits);
     }
 
     #[test]

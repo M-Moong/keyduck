@@ -29,9 +29,10 @@ import { clamp, grad, lerp, march, smooth } from "./sdf";
 
 export interface Blown {
   boom: boolean;
-  care: number; // 0 to 9
+  care: number; // 0 to 9, 10 is the doctor
   hospital: boolean;
   until: number; // on the performance.now() clock
+  preview?: boolean; // only shown: no mark, no record
 }
 
 const LONG = 20; // seconds, as REST in rage.rs
@@ -226,6 +227,11 @@ export class Rest {
     this.doc = ch;
     ch.root.visible = false;
     this.scene.add(ch.root);
+  }
+
+  /** When in the rest the mark sticks on. */
+  attachAt(b: Blown) {
+    return b.hospital ? 12 : careFrom(b) + 3;
   }
 
   elapsed(b: Blown) {

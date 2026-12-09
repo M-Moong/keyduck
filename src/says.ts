@@ -630,6 +630,30 @@ export interface Day {
   character: "duck" | "dog" | "cat";
 }
 
+// First aid: a mark comes off and it says ouch in its own way.
+export const HEAL_LINES = {
+  duck: [
+    ["꽥! 아야!", "Quack! Ouch!"],
+    ["아야! 꽤액!", "Ouch! Quaaack!"],
+    ["아야야… 꽥.", "Ow ow… quack."],
+  ],
+  dog: [
+    ["멍! 아야!", "Woof! Ouch!"],
+    ["아야! 낑…", "Ouch! Whimper…"],
+    ["아야야! 멍멍!", "Ow ow! Woof woof!"],
+  ],
+  cat: [
+    ["냥! 아야!", "Meow! Ouch!"],
+    ["아야! 하악!", "Ouch! Hiss!"],
+    ["아야야… 야옹.", "Ow ow… meow."],
+  ],
+  done: [
+    ["다 나았어요! 고마워요!", "All better! Thank you!"],
+    ["말끔해졌어요!", "Good as new!"],
+    ["이제 안 아파요!", "It doesn't hurt anymore!"],
+  ],
+} satisfies Record<string, Line[]>;
+
 const partOfDay = (h: number): Say =>
   h < 5 || h >= 23 ? "night" : h < 11 ? "morning" : h < 14 ? "lunch" : h < 18 ? "afternoon" : "evening";
 const TOP: Record<string, Say> = { Backspace: "backspace", Space: "space", Enter: "enter" };

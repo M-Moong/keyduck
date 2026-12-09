@@ -43,6 +43,8 @@ export class Stage {
   private shake = [0, 0, 0]; // px, px, degrees of the stage: kicked by each key report, decays in tick
   private hand = document.createElement("div"); // the big soft hand that takes the cursor's place while petting
   private chosen: Weapon | "pet" = "hand";
+  private previewing: Blown | null = null;
+  private marked = -1; // how many marks the character on the stage has, as last told
 
   constructor(private host: HTMLElement) {
     this.still = new Still(host);
@@ -84,12 +86,54 @@ export class Stage {
 
   /** From the backend: percent of the gauge, and the rest after a full one. */
   rage(heat: number, blown: Blown | null) {
+    // A preview goes on to its end, unless a real blow-up comes first.
+    if (this.previewing && !blown && this.previewing.until > performance.now()) blown = this.previewing;
+    else if (blown !== this.previewing) this.previewing = null;
+    if (blown) this.stopHeal();
     this.heat = heat;
     this.blown = blown;
     this.show?.rage(heat, blown);
     this.host.dataset.heat = String(heat);
     if (blown?.hospital) void this.callDoctor();
     this.wake();
+  }
+
+  /** Plays a rest on the stage without the backend: not counted, no mark left. False when it is no time for it. */
+  preview(care: number, boom: boolean, hospital: boolean) {
+    if (!this.show || this.blown || this.show.healing || this.show.away || this.show.brawl.hits.down) return false;
+    this.previewing = { boom, care, hospital, until: performance.now() + 20_000, preview: true };
+    this.rage(this.heat, this.previewing);
+    return true;
+  }
+
+  /** The first-aid round: marks come off one by one at a click. False when there is nothing to treat. */
+  heal() {
+    if (!this.show?.startHeal()) return false;
+    this.hand.hidden = true;
+    this.onHeal?.(true);
+    this.wake();
+    return true;
+  }
+
+  stopHeal() {
+    if (!this.show?.healing) return;
+    this.show.stopHeal();
+    this.onHeal?.(false);
+  }
+
+  /** Everything off at once. */
+  healAll() {
+    const left = this.show?.healAll();
+    if (left !== null && left !== undefined) this.healed(left, this.host.clientWidth / 2, this.host.clientHeight * 0.45);
+  }
+
+  private healed(left: number, x: number, y: number) {
+    this.pop(this.healWord("zzak"), "zzak", x, y);
+    this.report({ type: "heal", left });
+    if (left) return;
+    this.pop(this.healWord("done"), "healed", this.host.clientWidth / 2, this.host.clientHeight * 0.14);
+    this.report({ type: "healed" });
+    this.onHeal?.(false);
   }
 
   // Built the first time it is needed; the rest is long enough for that.
@@ -273,6 +317,8 @@ export class Stage {
   private drop() {
     this.sleep();
     this.host.classList.remove("live");
+    this.stopHeal();
+    this.marked = -1;
     this.show?.st.r.dispose();
     this.canvas?.remove();
     this.show = this.canvas = null;
@@ -294,6 +340,12 @@ export class Stage {
   onReport?: (r: Report) => void;
   /** The big word when the gauge fills. */
   popWord: (boom: boolean) => string = () => "";
+  /** The words of first aid: the tearing off, and the end. */
+  healWord: (which: "zzak" | "done") => string = () => "";
+  /** First aid begins (true) or is over (false). */
+  onHeal?: (on: boolean) => void;
+  /** The number of marks on the character on the stage, when it changes. */
+  onMarks?: (n: number) => void;
   /** The stage could not be hit: only the still picture is there. */
   onPoke?: () => void;
 
@@ -340,6 +392,7 @@ export class Stage {
     };
     canvas.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
+      if (this.show?.healing) return;
       from = e.clientX;
       moved = false;
       canvas.setPointerCapture(e.pointerId);
@@ -350,6 +403,7 @@ export class Stage {
       }
     });
     canvas.addEventListener("pointermove", (e) => {
+      if (this.show?.healing) return;
       if (this.chosen === "pet") return follow(e);
       if (from === null || !this.show) return;
       moved ||= Math.abs(e.clientX - from) > 5;
@@ -361,6 +415,15 @@ export class Stage {
       last = null;
     });
     const end = (e: PointerEvent) => {
+      if (this.show?.healing) {
+        // First aid: a click takes a mark off, and nothing else happens.
+        if (e.type === "pointerup" && e.button === 0) {
+          const { px, py } = where(e);
+          const left = this.show.pluck(px, py);
+          if (left !== null) this.healed(left, px + canvas.getBoundingClientRect().x - this.host.getBoundingClientRect().x, py + canvas.getBoundingClientRect().y - this.host.getBoundingClientRect().y);
+        }
+        return;
+      }
       if (from !== null && !moved && this.chosen !== "pet" && e.type === "pointerup") {
         const { px, py } = where(e);
         const at = this.show?.locate(px, py);
@@ -411,7 +474,7 @@ export class Stage {
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     this.host.append(el);
-    window.setTimeout(() => el.remove(), 1100);
+    window.setTimeout(() => el.remove(), kind === "healed" ? 1700 : 1100);
   }
 
   private resize() {
@@ -433,6 +496,8 @@ export class Stage {
     this.last = now;
     for (let left = dt; left > 1e-5; left -= 1 / 30) show.step(Math.min(left, 1 / 30));
     show.draw();
+    if (this.previewing && this.previewing.until <= performance.now()) this.rage(this.heat, null);
+    if (show.marked.length !== this.marked) this.onMarks?.((this.marked = show.marked.length));
     if (this.shake.some(Boolean)) {
       const k = Math.exp(-dt * 11);
       this.shake = this.shake.map((v) => (Math.abs(v * k) < 0.05 ? 0 : v * k));

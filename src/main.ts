@@ -9,10 +9,11 @@ import { WEAPONS } from "./character/hit";
 import { lookOf } from "./character/look";
 import { Bag, level } from "./character/mood";
 import type { Blown } from "./character/rest";
+import { KIT_AT, KIT_LOUD_AT } from "./character/wounds";
 import { Stage } from "./character/stage";
 import { STILLS } from "./character/still";
 import { PictureError, savePicture } from "./picture";
-import { greetings, HIT_LINES, LINES, occasions, RAGE_LINES, REST_LINES, VISIT_LINES, type HitSay, type Line, type RageSay, type Say } from "./says";
+import { greetings, HEAL_LINES, HIT_LINES, LINES, occasions, RAGE_LINES, REST_LINES, VISIT_LINES, type HitSay, type Line, type RageSay, type Say } from "./says";
 
 interface HourKeys {
   keys: number;
@@ -230,6 +231,7 @@ function onRage(r: Rage) {
     const since = 20 - r.left / 1000;
     const fresh = !blown;
     blown = { ...r.rest, until: performance.now() + r.left };
+    visit.forEach(clearTimeout);
     stage.rage(r.heat, blown);
     if (fresh) {
       // The window may be opened in the middle of a rest.
@@ -247,10 +249,43 @@ function onRage(r: Rage) {
     else if (next > heatLevel && running) sayRage((["warm", "hot", "boiling"] as const)[next - 1]);
   }
   heatLevel = next;
+  updateKit();
+}
+
+// First aid: the kit shows up with enough marks, and the round is a dimmed stage with a click for each.
+let marks = 0;
+let healing = false;
+function updateKit() {
+  const kit = $("kit");
+  kit.hidden = marks < KIT_AT || !!blown || healing;
+  kit.classList.toggle("loud", marks >= KIT_LOUD_AT);
+}
+
+function sayHeal(done: boolean) {
+  const who = settings.character;
+  rageLine(done ? "healdone" : `heal${who}`, done ? HEAL_LINES.done : HEAL_LINES[who]);
+}
+
+// The care scenes one after the other, the doctor first; only shown, never counted.
+const PREVIEWS = [10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+let previews = 0;
+function previewCare() {
+  const care = PREVIEWS[previews % PREVIEWS.length];
+  const boom = Math.random() < 0.5;
+  if (!stage.preview(care, boom, care === 10)) return;
+  previews++;
+  visit.forEach(clearTimeout);
+  sayRage(boom ? "boom" : "tired");
+  if (care === 10) startVisit(0);
 }
 
 function onReport(r: Report) {
   if (r.type === "pop") return;
+  if (r.type === "heal") return sayHeal(false);
+  if (r.type === "healed") {
+    sayHeal(true);
+    return void record(["healed"], 0);
+  }
   if (r.type === "patient") return sayResting("patient");
   if (r.type === "up") return sayHit("up", r.variant);
   if (r.type === "sulk") {
@@ -848,6 +883,25 @@ async function init() {
   stage.onReport = onReport;
   stage.onPoke = () => (blown ? sayResting("patient") : running ? sayHit("hit") : say("stopped", true));
   stage.popWord = (boom) => t(boom ? "popBoom" : "popSpent");
+  stage.healWord = (which) => t(which === "zzak" ? "popZzak" : "popHealed");
+  stage.onMarks = (n) => {
+    marks = n;
+    updateKit();
+  };
+  stage.onHeal = (on) => {
+    healing = on;
+    const at = $("stage").getBoundingClientRect();
+    root.style.setProperty("--spot-x", `${((at.x + at.width / 2) / innerWidth) * 100}%`);
+    root.style.setProperty("--spot-y", `${((at.y + at.height * 0.45) / innerHeight) * 100}%`);
+    if (on) root.dataset.healing = "1";
+    else delete root.dataset.healing;
+    $("healbar").hidden = !on;
+    updateKit();
+  };
+  $("kit").addEventListener("click", () => stage.heal());
+  $("heal-all").addEventListener("click", () => stage.healAll());
+  $("preview-care").addEventListener("click", previewCare);
+  addEventListener("keydown", (e) => e.key === "Escape" && stage.stopHeal());
   buildTiles();
   bindHits();
 

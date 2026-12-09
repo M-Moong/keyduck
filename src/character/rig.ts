@@ -854,6 +854,18 @@ export class Character {
     return l.t.clone().applyMatrix4(this.bones[l.i + 1]);
   }
 
+  /** A point along a limb (`f` 0 at its root, 1 at its tip) and the way the limb runs there; null when it has no such limb. */
+  limbAt(name: string, f: number) {
+    const l = this.limbs[name];
+    if (!l) return null;
+    const a = l.r.clone().applyMatrix4(this.bones[l.i]),
+      m = l.m.clone().applyMatrix4(this.bones[l.i]),
+      b = m.clone(),
+      t = l.t.clone().applyMatrix4(this.bones[l.i + 1]);
+    if (f < 0.5) return { p: a.lerp(m, f * 2), dir: m.sub(a).normalize() };
+    return { p: b.lerp(t, (f - 0.5) * 2), dir: t.sub(b).normalize() };
+  }
+
   /** Forgets how the body moved, so that a newly placed character is not flung about. */
   settle() {
     this.prev = null;

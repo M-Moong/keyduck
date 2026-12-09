@@ -12,9 +12,9 @@ pub const REST: Duration = Duration::from_secs(20);
 /// Filled at this many keys a second or more over the last `WINDOW`: a blow-up. Slower: worn out.
 const BURST: f64 = 6.0;
 const WINDOW: Duration = Duration::from_secs(20);
-/// Ways of looking after itself, and every which blow of a day goes to the doctor instead.
-pub const CARES: u8 = 10;
-const VISIT_EVERY: u64 = 3;
+/// Ways of looking after itself; the last one is the visit to the doctor.
+pub const CARES: u8 = 11;
+const HOSPITAL: u8 = CARES - 1;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Rest {
@@ -76,18 +76,10 @@ impl Rage {
             None => (typed % u64::from(CARES)) as u8,
         };
         self.care = Some(care);
-        self.rest = Some(Rest { boom: rate >= BURST, care, hospital: false, start: now });
+        self.rest = Some(Rest { boom: rate >= BURST, care, hospital: care == HOSPITAL, start: now });
         self.gauge = 0.0;
         self.recent.clear();
         true
-    }
-
-    /// `nth` blow of the day, this one included.
-    pub fn counted(&mut self, nth: u64) -> Option<Rest> {
-        if let Some(r) = &mut self.rest {
-            r.hospital = nth > 0 && nth % VISIT_EVERY == 0;
-        }
-        self.rest
     }
 
     pub fn resting(&self) -> bool {
@@ -159,13 +151,32 @@ mod tests {
     }
 
     #[test]
-    fn every_third_blow_of_a_day_goes_to_the_doctor() {
+    fn the_doctor_is_one_of_the_cares_and_comes_by_chance() {
         let mut r = Rage::default();
         r.step(ms(0), 0, true);
-        assert!(r.step(ms(1), 500, true));
-        for (nth, hospital) in [(1, false), (2, false), (3, true), (4, false), (6, true), (9, true)] {
-            assert_eq!(r.counted(nth).unwrap().hospital, hospital, "blow {nth}");
+        let (mut typed, mut visits) = (0, 0);
+        for i in 0..300u64 {
+            let t = i * 30_000;
+            r.step(ms(t), typed, true);
+            typed += 500 + i % 7;
+            assert!(r.step(ms(t + 1), typed, true));
+            let rest = r.rest.unwrap();
+            assert_eq!(rest.hospital, rest.care == HOSPITAL);
+            visits += rest.hospital as u32;
         }
+        // About one in eleven, and not every third.
+        assert!((10..=50).contains(&visits), "{visits} visits of 300");
+    }
+
+    #[test]
+    fn only_typed_keys_move_the_gauge() {
+        let mut r = Rage::default();
+        r.step(ms(0), 100, true);
+        r.step(ms(1000), 200, true);
+        assert_eq!(r.view(ms(1000)).heat, 20);
+        // Hits and pats are not keys: with the key count where it was, the gauge only drains.
+        r.step(ms(11_000), 200, true);
+        assert_eq!(r.view(ms(11_000)).heat, 18);
     }
 
     #[test]

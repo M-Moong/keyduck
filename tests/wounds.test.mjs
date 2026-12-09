@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { add, kindOf, KIT_AT, load, pickSpot, save, SPOTS, wrapped } from "../src/character/wounds.ts";
+
+const memory = () => {
+  const m = new Map();
+  return { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
+};
+
+test("a care that has its own item sticks it on, the others a plaster", () => {
+  // 1 ice pack, 2 bandage, 6 patch; porridge (8), meditation (9), hot spring (7), the doctor (10) and the rest
+  assert.deepEqual([1, 2, 6].map(kindOf), ["ice", "bandage", "patch"]);
+  assert.deepEqual([0, 3, 4, 5, 7, 8, 9, 10].map(kindOf), Array(8).fill("plaster"));
+});
+
+test("a new mark never lands on a taken spot, and the twelfth ends it", () => {
+  let list = [];
+  for (let i = 0; i < SPOTS.length; i++) {
+    const before = list.length;
+    list = add(list, i % 11);
+    assert.equal(list.length, before + 1);
+    assert.equal(new Set(list.map((w) => w.spot)).size, list.length);
+  }
+  assert.equal(list.length, 12);
+  assert.ok(wrapped(list));
+  assert.equal(pickSpot(list), null);
+  assert.deepEqual(add(list, 0), list);
+});
+
+test("the spot is taken from the free ones by the roll", () => {
+  const taken = SPOTS.slice(0, 10).map((spot) => ({ spot, kind: "plaster" }));
+  assert.equal(pickSpot(taken, () => 0), "footR");
+  assert.equal(pickSpot(taken, () => 0.99), "tail");
+  assert.equal(pickSpot(taken.slice(0, 11), () => 0.5), "tail");
+});
+
+test("marks are kept for each character apart and come back as saved", () => {
+  const store = memory();
+  const dog = add(add([], 2, () => 0), 0, () => 0);
+  save(store, "dog", dog);
+  assert.deepEqual(load(store, "dog"), dog);
+  assert.deepEqual(load(store, "cat"), []);
+  assert.deepEqual(load(store, "dog"), [{ spot: "head", kind: "bandage" }, { spot: "forehead", kind: "plaster" }]);
+});
+
+test("a damaged save counts as none, and a spot is not taken twice", () => {
+  const store = memory();
+  for (const bad of ["{", "5", '[{"spot":"nose","kind":"plaster"}]', '[{"spot":"head","kind":"gold"}]', "null"]) {
+    store.setItem("wounds.duck", bad);
+    assert.deepEqual(load(store, "duck"), []);
+  }
+  store.setItem("wounds.duck", '[{"spot":"head","kind":"ice"},{"spot":"head","kind":"plaster"},{"spot":"tail","kind":"patch"}]');
+  assert.deepEqual(load(store, "duck").map((w) => w.spot), ["head", "tail"]);
+  assert.deepEqual(load({ getItem: () => { throw new Error("denied"); } }, "duck"), []);
+});
+
+test("healing all leaves nothing saved, and the kit goes away", () => {
+  const store = memory();
+  let list = [];
+  for (let i = 0; i < KIT_AT; i++) list = add(list, 0);
+  save(store, "cat", list);
+  assert.equal(load(store, "cat").length, KIT_AT);
+  save(store, "cat", []);
+  assert.deepEqual(load(store, "cat"), []);
+});

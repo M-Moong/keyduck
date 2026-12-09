@@ -7,7 +7,9 @@ import { Fx } from "./fx";
 import { Keyboard } from "./keyboard";
 import { FAVOURITES, FIDGETS, MOTIONS, wear, type Cue, type Fidget, type Group, type MotionId } from "./motions";
 import { Bag, Mood } from "./mood";
+import { Marks } from "./marks";
 import { Rest, type Blown } from "./rest";
+import * as wounds from "./wounds";
 import { KB } from "./props";
 import type { BufferGeometry } from "three";
 import { REST, word, type Character, type Pose } from "./rig";
@@ -22,6 +24,16 @@ const TAU = Math.PI * 2;
 const SLEEP_AFTER = 22;
 const TWIRL = 0.5; // seconds for one turn when the face changes
 const WORKING: Group[] = ["slow", "normal", "fast"];
+// Without storage the marks last until the window closes.
+const memory = new Map<string, string>();
+const kept = { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => void memory.set(k, v) };
+const storage = (): Pick<Storage, "getItem" | "setItem"> => {
+  try {
+    return localStorage;
+  } catch {
+    return kept;
+  }
+};
 const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
 
 /** The part of the canvas, in CSS pixels, that the character is framed in. The rest is room for confetti. */
@@ -40,6 +52,12 @@ export class Show {
   private fx: Fx;
   readonly brawl: Brawl;
   readonly rest: Rest;
+  private marks: Marks;
+  /** The marks this character carries: kept for each apart, over days and restarts. */
+  marked: wounds.Wound[] = [];
+  /** First aid is on: nothing is hit and the stage stays put until it is over. */
+  healing = false;
+  private fresh: wounds.Spot | null = null;
   /** Percent of the rage gauge. */
   heat = 0;
   private resting: Blown | null = null;
@@ -95,6 +113,7 @@ export class Show {
     this.brawl = new Brawl(this, this.st.scene, this.fx, geometry(props.key));
     this.brawl.calm = calm;
     this.rest = new Rest(this.st.scene, this.fx);
+    this.marks = new Marks(this.st.scene);
     const c: Cue = {
       ch: null as unknown as Character, // set by the first character()
       kb: this.kb,
@@ -129,6 +148,10 @@ export class Show {
     this.st.scene.add(ch.root);
     this.lastStir = this.now;
     this.brawl.reset();
+    this.healing = false;
+    this.fresh = null;
+    this.marked = wounds.load(storage(), ch.id);
+    this.marks.set(this.marked);
     if (this.id === "sleep" || MOTIONS[this.id].group === "hurt") this.home();
     ch.kick("s", 4);
   }
@@ -169,7 +192,12 @@ export class Show {
     this.heat = heat;
     const was = this.resting;
     this.resting = resting;
-    if (resting && !was) {
+    // A real blow-up in the middle of a preview starts over.
+    if (resting && (!was || (was.preview && !resting.preview))) {
+      if (was) this.rest.hide();
+      this.healing = false;
+      // Not when the window was opened in the middle of one: that mark is already there.
+      if (!resting.preview && this.rest.elapsed(resting) < 2) this.mark(resting.care);
       this.brawl.reset();
       this.due = [];
       this.held = false;
@@ -179,6 +207,8 @@ export class Show {
         this.play("blown");
       }
     } else if (!resting && was) {
+      this.fresh = null;
+      this.marks.release();
       this.rest.hide();
       this.mood.reset();
       if (this.id === "blown") {
@@ -187,6 +217,57 @@ export class Show {
         this.ch.kick("s", 5);
       }
     }
+  }
+
+  // One more mark, at a spot that is free. It shows when the care sticks it on.
+  private mark(care: number) {
+    const next = wounds.add(this.marked, care);
+    if (next.length === this.marked.length) return;
+    this.marked = next;
+    wounds.save(storage(), this.ch.id, next);
+    this.fresh = next[next.length - 1].spot;
+    this.marks.set(next, this.fresh);
+  }
+
+  /** Starts first aid; false when there is nothing to treat or it is no time for it. */
+  startHeal() {
+    if (this.healing || this.resting || this.away || !this.marked.length || this.brawl.hits.down) return false;
+    this.brawl.reset();
+    this.healing = true;
+    return true;
+  }
+
+  stopHeal() {
+    this.healing = false;
+  }
+
+  /** Takes off the mark at this point of the canvas (CSS pixels), if there is one. Returns how many are left, or null. */
+  pluck(px: number, py: number) {
+    if (!this.healing) return null;
+    const spot = this.marks.pick(this.st.cam, this.frame.width, this.frame.height, px, py, 34);
+    if (!spot) return null;
+    this.marked = this.marked.filter((w) => w.spot !== spot);
+    return this.afterHeal();
+  }
+
+  /** Everything at once. */
+  healAll() {
+    if (!this.healing) return null;
+    this.marked = [];
+    return this.afterHeal();
+  }
+
+  private afterHeal() {
+    wounds.save(storage(), this.ch.id, this.marked);
+    this.marks.set(this.marked);
+    this.ch.kick("s", 3.5);
+    this.ch.kick("bx", (Math.random() - 0.5) * 1.2);
+    if (!this.marked.length) {
+      this.healing = false;
+      this.fx.party(36);
+      this.fx.love(this.ch.headTop());
+    }
+    return this.marked.length;
   }
 
   /** Recovering from a full gauge: no typing, no hitting. */
@@ -410,6 +491,11 @@ export class Show {
     this.kb.apply(p, dt);
     this.brawl.after(dt);
     this.rest.after(dt, this.ch, this.now, this.away || this.id !== "blown" ? null : this.resting, this.running ? this.heat : 0, this.calm);
+    if (this.fresh && (!this.resting || this.rest.elapsed(this.resting) >= this.rest.attachAt(this.resting))) {
+      this.fresh = null;
+      this.marks.release();
+    }
+    this.marks.after(this.ch, dt, !this.away && this.ch.root.visible);
     this.alive = this.fx.step(dt);
     this.shadows(p);
     this.tall += ((MOTIONS[this.id].tall ?? 0) - this.tall) * ease(dt, 7);
