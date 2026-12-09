@@ -21,6 +21,10 @@ interface CountsPayload {
   wheel_turns?: number;
 }
 type Permission = "granted" | "denied";
+interface Rage {
+  heat: number;
+  rest: object | null;
+}
 
 const root = document.documentElement;
 
@@ -78,6 +82,8 @@ async function refresh() {
     if (seq === trackingSeq) running = d.running;
     perm = p;
     applySettings(s);
+    const r = await invoke<Rage>("get_rage");
+    cap.rage(r.heat, !!r.rest);
   } catch {
     // keep what is on screen; the next event or open refreshes it
   }
@@ -120,6 +126,7 @@ async function init() {
   try {
     await Promise.all([
       listen<CountsPayload>("counts-updated", (e) => onCounts(e.payload)),
+      listen<Rage>("rage", (e) => cap.rage(e.payload.heat, !!e.payload.rest)),
       listen<boolean>("tracking-changed", (e) => {
         trackingSeq++;
         running = e.payload;

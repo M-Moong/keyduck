@@ -7,6 +7,7 @@ import { Fx } from "./fx";
 import { Keyboard } from "./keyboard";
 import { FAVOURITES, FIDGETS, MOTIONS, wear, type Cue, type Fidget, type Group, type MotionId } from "./motions";
 import { Bag, Mood } from "./mood";
+import { Rest, type Blown } from "./rest";
 import { KB } from "./props";
 import type { BufferGeometry } from "three";
 import { REST, word, type Character, type Pose } from "./rig";
@@ -21,7 +22,6 @@ const TAU = Math.PI * 2;
 const SLEEP_AFTER = 22;
 const TWIRL = 0.5; // seconds for one turn when the face changes
 const WORKING: Group[] = ["slow", "normal", "fast"];
-const GIVEN_UP: Group[] = ["pant", "collapse"];
 const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
 
 /** The part of the canvas, in CSS pixels, that the character is framed in. The rest is room for confetti. */
@@ -39,6 +39,11 @@ export class Show {
   private kb: Keyboard;
   private fx: Fx;
   readonly brawl: Brawl;
+  readonly rest: Rest;
+  /** Percent of the rage gauge. */
+  heat = 0;
+  private resting: Blown | null = null;
+  private held = false;
   private running = true;
   private pose: Pose = { ...REST };
   private off = { ...REST };
@@ -89,6 +94,7 @@ export class Show {
     this.st.scene.add(this.cap, this.capWord);
     this.brawl = new Brawl(this, this.st.scene, this.fx, geometry(props.key));
     this.brawl.calm = calm;
+    this.rest = new Rest(this.st.scene, this.fx);
     const c: Cue = {
       ch: null as unknown as Character, // set by the first character()
       kb: this.kb,
@@ -158,6 +164,36 @@ export class Show {
     this.calm = this.c.calm = this.fx.calm = this.brawl.calm = calm;
   }
 
+  /** The backend's word on the gauge; `resting` while it recovers from a full one. */
+  rage(heat: number, resting: Blown | null) {
+    this.heat = heat;
+    const was = this.resting;
+    this.resting = resting;
+    if (resting && !was) {
+      this.brawl.reset();
+      this.due = [];
+      this.held = false;
+      if (this.running && !this.away) {
+        // The key that did it goes down, and everything stops on it.
+        this.kb.press();
+        this.play("blown");
+      }
+    } else if (!resting && was) {
+      this.rest.hide();
+      this.mood.reset();
+      if (this.id === "blown") {
+        this.home();
+        this.hop = 0;
+        this.ch.kick("s", 5);
+      }
+    }
+  }
+
+  /** Recovering from a full gauge: no typing, no hitting. */
+  get blown() {
+    return !!this.resting;
+  }
+
   /** Back to what it does when left alone. */
   home() {
     this.play(this.running ? "idle" : "rest");
@@ -221,6 +257,12 @@ export class Show {
   /** `n` keys typed during the last `span` seconds: the first shows at once, the others spread over the next span. */
   keys(n: number, span: number) {
     if (!this.running) return;
+    if (this.resting) {
+      // Only a finger lifts.
+      this.lastKey = this.lastStir = this.now;
+      this.rest.twitch();
+      return;
+    }
     // Keys still waiting from the last report are late; show them now.
     for (const _ of this.due.splice(0)) this.press();
     this.press();
@@ -255,6 +297,7 @@ export class Show {
   }
 
   celebrate() {
+    if (this.resting) return;
     this.play(this.calm ? "trophy" : this.pick("party"));
   }
 
@@ -292,14 +335,15 @@ export class Show {
   // What happens when nobody types.
   private think(dt: number) {
     const m = MOTIONS[this.id];
-    const next = this.mood.step(dt, this.now);
+    const next = this.mood.step(this.now, this.heat);
     this.dwell += dt;
+    // Whatever else happened (another character, a pause), the rest goes on.
+    if (this.resting && this.running && this.id !== "blown" && !this.away) this.play("blown");
     if (m.dur && this.c.t > m.dur) {
-      if (GIVEN_UP.includes(m.group)) this.mood.reset();
       this.home();
     } else if (WORKING.includes(m.group) && next) {
       if (next === "idle") this.mood.tier = null;
-      this.play(next === "idle" ? "idle" : this.calm ? "pant" : this.pick(next));
+      this.play(next === "idle" ? "idle" : this.calm ? "pant" : this.pick("pant"));
     } else if (this.id === "idle" && this.now - this.lastStir > SLEEP_AFTER) this.play("sleep");
     if (this.now > this.lookNext) {
       this.lookTo = Math.random() < 0.4 ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.4) * 1.1 };
@@ -321,6 +365,10 @@ export class Show {
       this.brawl.freeze -= dt;
       return;
     }
+    const since = this.id === "blown" ? this.rest.elapsed(this.resting!) : -1;
+    // A third of a second with everything stopped on the last key.
+    if (since >= 0 && since < 0.3 && this.held) return;
+    this.held = since >= 0 && since < 0.3;
     this.now += dt;
     this.brawl.step(dt);
     while (this.due.length && this.due[0] <= this.now) {
@@ -346,7 +394,8 @@ export class Show {
       }
     }
     const group = MOTIONS[this.id].group;
-    if (WORKING.includes(group) || group === "idle") wear(p, c, this.mood.tired);
+    if (WORKING.includes(group) || group === "idle" || group === "pant") wear(p, c, this.heat);
+    if (this.id === "blown" && this.resting && this.rest.pose(p, c, this.resting)) this.brawl.onReport?.({ type: "pop", boom: this.resting.boom });
     this.brawl.pose(p, c);
     c.hitNow = false;
     this.blend(p, dt);
@@ -356,6 +405,7 @@ export class Show {
     this.place(p);
     this.kb.apply(p, dt);
     this.brawl.after(dt);
+    this.rest.after(dt, this.ch, this.now, this.away || this.id !== "blown" ? null : this.resting, this.running ? this.heat : 0, this.calm);
     this.alive = this.fx.step(dt);
     this.shadows(p);
     this.tall += ((MOTIONS[this.id].tall ?? 0) - this.tall) * ease(dt, 7);
@@ -411,11 +461,12 @@ export class Show {
     const a = this.turn + TAU * u * u * (3 - 2 * u);
     const flat = phase === "done" ? 1 - Math.sin(Math.PI * u) * 0.08 : phase === "in" ? 2 - size : 0.35 + 0.65 * size;
     const w = Math.max(size, 1e-3) * (phase === "out" ? 1 + (1 - size) * 0.35 : 1);
-    root.scale.set(w, Math.max(size * flat, 1e-3), w);
+    const big = 1 + p.puff * 0.22;
+    root.scale.set(w * big, Math.max(size * flat * big, 1e-3), w * big);
     root.rotation.y = a;
     const C = Math.cos(a);
     const S = Math.sin(a);
-    root.position.set(p.x - w * (C * p.x + S * p.z), 0, p.z - w * (C * p.z - S * p.x));
+    root.position.set(p.x - w * big * (C * p.x + S * p.z), 0, p.z - w * big * (C * p.z - S * p.x));
     root.visible = phase !== "cap";
     // The word stays facing front: it is turned back about the body's own axis.
     const { legend } = this.ch;
@@ -463,7 +514,7 @@ export class Show {
       const foot = new Vector3(l.t.x, l.t.y, l.t.z + 0.08).applyMatrix4(this.ch.bones[l.i + 1]);
       blobs[i + 1].set(foot.x, foot.z, this.change.size < 0.9 ? 9 : foot.y, 0.36);
     });
-    blobs[3].set(p.kx, p.kz, Math.max(p.ky, 0), 1);
+    blobs[3].set(p.kx, p.kz, this.kb.group.visible ? Math.max(p.ky, 0) : 9, 1);
     shape[3].set(KB.w * 0.6, KB.d * 0.64, p.kw, 0);
   }
 
@@ -503,7 +554,7 @@ export class Show {
   /** Frames per second worth drawing now. */
   want() {
     const resting = this.id === "idle" || this.id === "sleep" || this.id === "rest";
-    const busy = this.alive || this.brawl.busy || this.face || this.change.phase !== "done" || this.fid || !resting || this.now - this.lastKey < 2.5 || this.c.t < 1.5;
+    const busy = this.alive || this.brawl.busy || this.id === "blown" || this.heat >= 85 || this.face || this.change.phase !== "done" || this.fid || !resting || this.now - this.lastKey < 2.5 || this.c.t < 1.5;
     if (busy || this.kb.busy() || Math.abs(this.orbit - this.orbitTo) > 0.002) return 60;
     return this.calm ? 4 : this.id === "idle" ? 30 : 20;
   }

@@ -7,8 +7,9 @@ import type { Keyboard } from "./keyboard";
 import { KB } from "./props";
 import { LEG, type Character, type Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
+import { BOILING, HOT, WARM } from "./mood";
 
-export type Group = "idle" | "paused" | "slow" | "normal" | "fast" | "pant" | "collapse" | "party" | "greet" | "hurt";
+export type Group = "idle" | "paused" | "slow" | "normal" | "fast" | "pant" | "collapse" | "party" | "greet" | "hurt" | "blown";
 export interface Cue {
   ch: Character;
   kb: Keyboard;
@@ -51,7 +52,7 @@ const strike = (t: number, hold = 0.07, out = 0.22) => (t < 0.035 ? smooth(-0.02
 const bump = (u: number) => sin(PI * clamp(u));
 const vec = new Vector3();
 
-const sit = (p: Pose, k = 1, y = 0) => {
+export const sit = (p: Pose, k = 1, y = 0) => {
   p.y = lerp(p.y, y - 0.28, k);
   for (const s of ["L", "R"] as const) {
     const m = s === "L" ? -1 : 1;
@@ -62,7 +63,7 @@ const sit = (p: Pose, k = 1, y = 0) => {
     p[`f${s}w`] = m * lerp(0.22, 0.6, k);
   }
 };
-const stand = (p: Pose, y: number) => {
+export const stand = (p: Pose, y: number) => {
   p.y += y;
   p.fLy += y;
   p.fRy += y;
@@ -72,7 +73,7 @@ const under = (p: Pose) => {
   p.fLz = p.fRz = 0.06;
   stand(p, T - 0.03);
 };
-const hand = (p: Pose, s: Side, x: number, y: number, z: number, b = 0) => {
+export const hand = (p: Pose, s: Side, x: number, y: number, z: number, b = 0) => {
   p[`h${s}x`] = x;
   p[`h${s}y`] = y;
   p[`h${s}z`] = z;
@@ -102,7 +103,7 @@ const onHead = (p: Pose, c: Cue, lift = 0) => {
   p.earL = p.earR = -1;
 };
 // Caps burst out to the sides so that the face stays visible.
-const throwCaps = (c: Cue, n: number, k = 1) => {
+export const throwCaps = (c: Cue, n: number, k = 1) => {
   if (c.calm) return;
   for (let i = 0; i < n; i++) {
     let j = (Math.random() * 13) | 0;
@@ -120,7 +121,7 @@ const splash = (c: Cue, x: number, z: number, y = T) => {
 };
 
 // Tips the body over with its base sliding away, until it lies on the floor. d: 1 = right or forwards.
-const topple = (p: Pose, th: number, how: "roll" | "pitch", d: number) => {
+export const topple = (p: Pose, th: number, how: "roll" | "pitch", d: number) => {
   p[how] += how === "roll" ? -d * th : d * th;
   p.y += 0.94 * sin(min(th, PI / 2)) - LEG * smooth(0, 0.6, th);
   p.fb = smooth(0.02, 0.3, th);
@@ -129,7 +130,7 @@ const topple = (p: Pose, th: number, how: "roll" | "pitch", d: number) => {
 const bounces = (u: number, h: number) => h * bump(u / 0.38) * (u < 0.38 ? 1 : 0) + h * 0.3 * bump((u - 0.38) / 0.24);
 // 0 to 1 like a falling tree, at 1 from `to` on.
 const fall = (t: number, from: number, to: number) => clamp((t - from) / (to - from)) ** 2.4;
-const crash = (c: Cue, x: number, z: number, k = 1) => {
+export const crash = (c: Cue, x: number, z: number, k = 1) => {
   c.fx.dust(x, 0, z, 14, 1.5 * k);
   c.ch.kick("s", -5 * k);
   c.ch.kick("belly", 3 * k);
@@ -146,44 +147,83 @@ const spent = (p: Pose, c: Cue, b = sin(c.t * 5)) => {
   p.earL = p.earR = -0.5;
   p.tailUp = -0.6;
 };
-const headPoint = (c: Cue, x = 0) => {
+export const headPoint = (c: Cue, x = 0) => {
   const h = c.ch.headTop();
   h.x += x;
   return h;
 };
 
-/** What tiredness does to every working motion. It never moves a strike away from its key press. */
-export function wear(p: Pose, c: Cue, tired: number) {
-  const a = smooth(3, 10, tired);
-  const b = smooth(10, 20, tired);
-  p.hot = max(p.hot, a * 0.5 + b * 0.5);
-  if (c.calm || !a) return;
-  const w = c.clock * 2.6;
-  p.bx += sin(w) * 0.3 * b;
-  p.roll += sin(w - 0.7) * 0.08 * b;
-  p.bz += (0.12 + sin(w * 0.63) * 0.1) * b;
-  p.sq -= 0.06 * b + abs(sin(c.clock * 6)) * 0.04 * a;
-  p.hLx += sin(c.clock * 8.3) * 0.12 * b;
-  p.hRx += sin(c.clock * 7.1) * 0.12 * b;
-  p.earL -= 0.4 * b;
-  p.earR -= 0.4 * b;
-  p.mouth = max(p.mouth, 0.2 * a + 0.5 * b);
-  if (b > 0.25) {
+/**
+ * What the rage gauge (0 to 100) does on top of every working motion, each character in its own way. It never
+ * moves a strike away from its key press.
+ */
+export function wear(p: Pose, c: Cue, heat: number) {
+  const a = smooth(WARM - 6, WARM, heat); // sweating
+  const b = smooth(HOT - 6, HOT, heat); // huffing
+  const d = smooth(BOILING - 3, BOILING, heat); // about to burst
+  p.hot = max(p.hot, a * 0.3 + b * 0.3 + d * 0.4);
+  if (!a) return;
+  const who = c.ch.id as CharId;
+  if (a > 0.5 && b < 0.5) {
+    // Holding out: the duck lifts its chin, the puppy beams, the cat taps its tail.
+    if (who === "duck") {
+      p.lid = max(p.lid, 0.45);
+      p.bz -= 0.1;
+    } else if (who === "dog") {
+      p.tongue = max(p.tongue, 0.7);
+      p.mouth = max(p.mouth, 0.45);
+    } else p.lid = max(p.lid, 0.3);
+  }
+  if (who === "cat") {
+    p.wag = (sin(c.clock * 9) > 0 ? 1 : -1) * (0.5 + b * 0.5) * a;
+    p.tailUp = max(p.tailUp, b);
+    if (b > 0.5) p.earL = p.earR = -0.9;
+  }
+  if (b > 0.5) {
     p.happy = 0;
     p.brow = 1;
-    p.browA = -1;
-    p.lid = max(p.lid, 0.35 * b);
-    p.tongue = max(p.tongue, b);
+    p.browA = who === "dog" ? -1 : 1;
+    p.mouth = max(p.mouth, 0.3 + abs(sin(c.clock * 8)) * 0.4);
+    p.tongue = who === "dog" ? 1 : p.tongue;
   }
+  if (d > 0.5) {
+    p.happy = 0;
+    p.puff = max(p.puff, 0.55 * d * (c.calm ? 0.3 : 1));
+    p.mouth = max(p.mouth, 0.6);
+    if (who === "dog") p.swirl = 1;
+    else if (who === "duck") p.squint = 1;
+    else {
+      p.lid = 0.15;
+      p.open = 0.8;
+      p.lx = p.ly = 0;
+    }
+  }
+  if (c.calm) return;
+  // Huffing: heaving, and harder on the keys.
+  p.sq += abs(sin(c.clock * 7)) * -0.05 * b;
+  p.bz += 0.1 * b;
+  // Trembling.
+  p.x += sin(c.clock * 61) * 0.028 * d;
+  p.roll += sin(c.clock * 47) * 0.025 * d;
   if (c.hitNow) {
-    c.ch.kick("s", -2.2 * b);
+    c.ch.kick("s", -2.4 * b);
     c.ch.kick("rip", 1.6 * b);
+    if (b > 0.5) c.fx.hit(c.side * 0.5, T, 1.5, 2);
   }
-  if (a > 0.2 && c.every(lerp(0.7, 0.16, b))) c.fx.sweat(c.ch.bodyPoint(0, 1.3, 0.2), 0.7 + 0.5 * b);
-  if (b > 0.2 && c.every(lerp(0.4, 0.1, b))) c.fx.steam(headPoint(c, rnd(0.4)), 0.7 + 0.6 * b);
+  if (c.every(lerp(0.55, 0.2, b))) c.fx.sweat(c.ch.bodyPoint(0, 1.3, 0.2), 0.7 + 0.5 * b);
+  if (b > 0.5) {
+    // The duck whistles like a kettle, out of both sides.
+    if (who === "duck") {
+      if (c.every(lerp(0.2, 0.07, d))) for (const s of [-1, 1]) c.fx.steam(c.ch.bodyPoint(s * 0.75, 1.2, 0), 0.7 + d * 0.4, s);
+    } else if (c.every(lerp(0.35, 0.12, d))) c.fx.steam(headPoint(c, rnd(0.4)), 0.8 + d * 0.4);
+    if (c.every(0.9)) c.fx.breath(c.ch.bodyPoint(0, 0.6, 1.2));
+  }
 }
 
 const defs = {
+  // The gauge filled: rest.ts moves the character while this one stands.
+  blown: { group: "blown", deaf: true, tall: 0.5, fn() {} },
+
   // ───────── waiting
   idle: {
     group: "idle",

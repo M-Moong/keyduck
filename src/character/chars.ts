@@ -19,6 +19,8 @@ import {
 } from "./sdf";
 
 export type CharId = "duck" | "dog" | "cat";
+/** The characters one can choose, and the doctor. */
+export type BodyId = CharId | "goat";
 interface Cap {
   base: number;
   top: number;
@@ -122,7 +124,31 @@ const arms = (sdf: Sdf) => pair("arm", { root: [0.8, 0.74, 0.05], mid: [1.08, 0.
 const disc = (p: P3, x: number, y: number, r: number, ry = r) => (Math.hypot((p[0] - x) / r, (p[1] - y) / ry) - 1) * r;
 const front = (p: P3) => -p[2];
 
-export const CHARS: Record<CharId, CharSpec> = {
+export const CHARS: Record<BodyId, CharSpec> = {
+  // The old doctor: woolly keycap in a white coat. Horns, beard, glasses and stethoscope are added by the rig.
+  goat: {
+    legend: "메",
+    bounce: 0.8,
+    colors: { base: "#cbb9a0", a: "#fbfdff", b: "#6b5848", blush: "#e8a08c", ink: "#2b221c" },
+    cap: { base: 0.99, top: 0.72, belly: 0.1 },
+    bumps: (p, d) => smin(d, ellip(p, [0, 0.64, 0.84], [0.32, 0.2, 0.26]), 0.14),
+    limbs: [
+      ...arms(paw(0.21)),
+      ...legs(foot(0.22, 0.26)),
+      ...pair("ear", {
+        root: [0.66, 1.12, -0.1],
+        mid: [1.0, 1.06, -0.08],
+        tip: [1.36, 0.96, -0.06],
+        k: 0.12,
+        sdf: (p) => ellip(p, [1.02, 1.05, -0.08], [0.38, 0.13, 0.16]),
+      }),
+    ],
+    // The coat: everything below the chin but a V at the neck, and the sleeves.
+    maskA: (p, l) => (l?.startsWith("arm") ? 1.15 - Math.abs(p[0]) : l ? 1 : Math.max(p[1] - 0.6, p[2] > 0 ? 0.9 * (p[1] - 0.22) - Math.abs(p[0]) * 1.6 : -1)),
+    maskB: (p, l) => (l?.startsWith("leg") ? p[1] + 0.12 : 1),
+    eye: { x: 0.4, y: 0.96, r: [0.1, 0.12, 0.06], lid: 0.45 },
+    cheek: { x: 0.68, y: 0.7, r: 0.1 },
+  },
   duck: {
     legend: "꽥",
     bounce: 1.15,
@@ -417,14 +443,14 @@ export const BILL_BOUNDS = [
 export const FACE = { w: 1.24, y: 0.16, h: 1.12 };
 
 // Slow (about half a second): called in the mesh worker.
-export function charShapes(id: CharId): Record<string, Shape> {
+export function charShapes(id: BodyId): Record<string, Shape> {
   const c = CHARS[id];
   const face: Record<string, Shape> =
     id === "duck"
       ? { billUp: mesh(billUp, BILL_BOUNDS, 0.022), billLow: mesh(billLow, BILL_BOUNDS, 0.022) }
       : {
           nose: mesh(
-            id === "dog" ? nose(0.135, 1.6) : nose(0.075, 4),
+            id === "dog" ? nose(0.135, 1.6) : id === "goat" ? nose(0.1, 3) : nose(0.075, 4),
             [
               [-0.3, -0.2, -0.2],
               [0.3, 0.2, 0.2],

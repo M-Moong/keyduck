@@ -2,7 +2,7 @@
 // pre-rendered pictures on a 2D canvas, so the panel never starts a 3D scene.
 import type { CharId } from "./chars";
 import { cover, type Look } from "./look";
-import { Mood, COLLAPSE_AT, PANT_AT } from "./mood";
+import { BOILING, HOT, Mood, WARM } from "./mood";
 import cat from "../assets/top-cat.png";
 import catKo from "../assets/top-cat-ko.png";
 import catPlain from "../assets/top-cat-plain.png";
@@ -84,6 +84,8 @@ export class Keycap {
 
   private mood = new Mood();
   private face: Face = "fresh";
+  private heat = 0; // percent of the rage gauge, from the backend
+  private resting = false; // after a full one
   private now = clock();
   private due: number[] = [];
   private running = false;
@@ -123,11 +125,27 @@ export class Keycap {
     this.wake();
   }
 
+  rage(heat: number, resting: boolean) {
+    this.advance(clock());
+    if (resting && !this.resting) {
+      this.due = [];
+      this.vHop = 165;
+      for (let i = 0; i < 10; i++) this.throw(i % 2 ? "steam" : "spark", i % 4 < 2 ? 1 : -1);
+    }
+    this.heat = heat;
+    this.resting = resting;
+    this.face = this.faceNow();
+    this.wake();
+  }
+
+  private faceNow(): Face {
+    return this.resting ? "ko" : this.heat >= HOT ? "tired" : "fresh";
+  }
+
   /** `n` key presses since the last report. They count while the panel is hidden, too. */
   keys(n: number, visible: boolean) {
     this.advance(clock());
     if (!visible) {
-      this.face = "fresh";
       for (let i = 1; i <= Math.min(n, 4); i++) this.mood.press(this.now - KEY_SPAN + (i * KEY_SPAN) / Math.min(n, 4));
       return;
     }
@@ -166,12 +184,11 @@ export class Keycap {
   }
 
   private press() {
+    if (this.resting) return;
     const tier = this.mood.press(this.now);
-    const tired = this.mood.tired;
-    this.face = tired >= PANT_AT ? "tired" : "fresh"; // a key always ends a collapse at once
     this.push(tier === "fast" ? 1.2 : tier === "normal" ? 1.05 : 0.95);
     if (tier === "fast") for (let i = 0; i < 2; i++) this.throw("spark", i ? 1 : -1);
-    if (tired > PANT_AT / 2 && Math.random() < 0.25 + tired / 40) this.throw("sweat", this.side);
+    if (this.heat >= WARM && Math.random() < this.heat / 100) this.throw("sweat", this.side);
   }
 
   private push(force: number) {
@@ -200,17 +217,12 @@ export class Keycap {
         this.due.shift();
         this.press();
       }
-      const next = this.mood.step(dt, this.now);
-      // Having given up, it stays down for a while instead of getting up at the first drop of the number.
-      if (next === "collapse" || (this.face === "ko" && this.mood.tired > COLLAPSE_AT - 6)) this.face = "ko";
-      else this.face = this.mood.tired >= PANT_AT ? "tired" : "fresh";
-      this.move(dt, next !== null);
+      this.move(dt, this.mood.step(this.now, this.heat) !== null);
     }
   }
 
   private move(dt: number, stopped: boolean) {
-    const { now, face } = this;
-    const tired = this.mood.tired;
+    const { now, face, heat } = this;
     const down = now < this.upAt;
     let goal = 0;
     let leanGoal = 0;
@@ -219,7 +231,7 @@ export class Keycap {
       leanGoal = 0.11 + 0.015 * Math.sin(now * 1.7);
     } else if (face === "tired") {
       goal = stopped ? 0.32 + 0.28 * Math.sin(now * 14) : 0.1;
-      if (!stopped) leanGoal = 0.004 * (tired - PANT_AT / 2) * Math.sin(now * 9);
+      if (!stopped) leanGoal = heat >= BOILING ? 0.07 * Math.sin(now * 40) : 0.03 * Math.sin(now * 9);
     }
     const w = down ? 90 : 42;
     const z = down ? 0.9 : face === "ko" ? 0.35 : 0.2;
@@ -238,7 +250,7 @@ export class Keycap {
         }
       }
     }
-    if (now > this.puffAt && (face === "ko" || (!stopped && tired > 15))) {
+    if (now > this.puffAt && (face === "ko" || heat >= BOILING)) {
       this.puffAt = now + between(0.16, 0.3);
       this.throw("steam", Math.random() < 0.5 ? -1 : 1);
     }
@@ -259,7 +271,7 @@ export class Keycap {
       this.bits = [];
     }
     const still = Math.abs(this.x) + Math.abs(this.lean) < 0.004 && Math.abs(this.vx) + Math.abs(this.vLean) < 0.05;
-    const busy = !still || this.mood.tired > PANT_AT / 2 || this.hopY > 0 || this.bits.length || this.due.length || this.fade < 1;
+    const busy = !still || this.resting || this.heat >= HOT || this.hopY > 0 || this.bits.length || this.due.length || this.fade < 1;
     if (!busy) this.x = this.vx = this.lean = this.vLean = 0; // the last picture is the sharp, untouched one
     this.draw();
     this.running = !!busy && !document.hidden;
@@ -383,7 +395,7 @@ export class Keycap {
     } else this.old = null;
     rows(this.skin());
     g.globalCompositeOperation = "source-over";
-    g.globalAlpha = clamp((this.mood.tired - PANT_AT / 2) / 15, 0, 1);
+    g.globalAlpha = this.resting ? 0 : clamp((this.heat - 20) / (BOILING - 20), 0, 1);
     if (g.globalAlpha) rows(this.skin(this.hot));
   }
 

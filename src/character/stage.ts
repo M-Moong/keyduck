@@ -1,10 +1,11 @@
 // The dashboard's character: shows the still picture at once, then the 3D stage when its meshes are ready.
 // Draws only while the window can be seen. Without WebGL, or after losing it, the still picture stays.
 import type { Report } from "./brawl";
-import { FACE, type CharId } from "./chars";
+import { FACE, type BodyId, type CharId } from "./chars";
 import type { Weapon } from "./hit";
 import { cover, type Look } from "./look";
 import type { Character } from "./rig";
+import type { Blown } from "./rest";
 import type { Shape } from "./sdf";
 import type { Show } from "./show";
 import { Still } from "./still";
@@ -24,6 +25,9 @@ export class Stage {
   private still: Still;
   private look: Look = { character: "duck", face: null };
   private running = true;
+  private heat = 0;
+  private blown: Blown | null = null;
+  private doctor: Character | null = null;
   private worker: Worker | null = null;
   private shapes = new Map<string, Promise<Shapes>>();
   private show: Show | null = null;
@@ -70,11 +74,37 @@ export class Stage {
     this.wake();
   }
 
+  /** From the backend: percent of the gauge, and the rest after a full one. */
+  rage(heat: number, blown: Blown | null) {
+    this.heat = heat;
+    this.blown = blown;
+    this.show?.rage(heat, blown);
+    this.host.dataset.heat = String(heat);
+    if (blown?.hospital) void this.callDoctor();
+    this.wake();
+  }
+
+  // Built the first time it is needed; the rest is long enough for that.
+  private async callDoctor() {
+    const show = this.show;
+    if (!show || this.doctor) return;
+    try {
+      const shapes = await this.meshes("goat");
+      const { Character } = await import("./rig");
+      if (this.show !== show || this.doctor) return;
+      this.doctor = new Character("goat", shapes);
+      await show.st.r.compileAsync(this.doctor.root, show.st.cam, show.st.scene);
+      if (this.show === show) show.rest.doctor(this.doctor);
+    } catch (e) {
+      console.warn("the doctor cannot come", e);
+    }
+  }
+
   keys(n: number) {
     if (document.hidden) return;
     if (this.show) {
       this.show.keys(Math.min(n, MAX_KEYS), KEY_SPAN);
-      if (!calm.matches) {
+      if (!calm.matches && !this.blown) {
         // Shake only from about 5 keys/s, up to full at 14, by the keys of the last second.
         const now = performance.now();
         this.recent = this.recent.filter(([t]) => now - t < 1000);
@@ -101,7 +131,7 @@ export class Stage {
   }
 
   // Meshes are built once per character, in the worker.
-  private meshes(id: CharId | "props"): Promise<Shapes> {
+  private meshes(id: BodyId | "props"): Promise<Shapes> {
     let p = this.shapes.get(id);
     if (!p) {
       const w = (this.worker ??= new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }));
@@ -177,7 +207,7 @@ export class Stage {
     } catch (e) {
       if (gone() || this.show !== show) throw e;
       console.warn("character unavailable", e);
-      this.on = show.ch.id;
+      this.on = show.ch.id as CharId;
       show.arrive(show.ch);
       return;
     }
@@ -194,6 +224,7 @@ export class Stage {
       if (show.st.r.domElement !== this.canvas) return;
       show.setRunning(this.running); // may have changed while loading
       this.show = show;
+      this.rage(this.heat, this.blown); // may have changed while loading
       this.resize();
       show.step(1 / 60);
       show.draw();
@@ -238,6 +269,7 @@ export class Stage {
     this.canvas?.remove();
     this.show = this.canvas = null;
     this.chars.clear();
+    this.doctor = null;
     this.on = null;
   }
 
@@ -245,6 +277,8 @@ export class Stage {
   weapon: Weapon = "hand";
   /** Something happened between the user and the character. */
   onReport?: (r: Report) => void;
+  /** The big word when the gauge fills. */
+  popWord: (boom: boolean) => string = () => "";
   /** The stage could not be hit: only the still picture is there. */
   onPoke?: () => void;
 
@@ -300,6 +334,11 @@ export class Stage {
 
   // The words over the stage and the shake of a critical; the rest is up to the page.
   private report(r: Report) {
+    if (r.type === "pop") {
+      const h = this.host.getBoundingClientRect();
+      this.pop(this.popWord(r.boom), r.boom ? "boom" : "spent", h.width / 2, h.height * 0.14);
+      if (!calm.matches) this.shake = r.boom ? [22, -18, 7] : [9, 12, -3];
+    }
     if (r.type === "hit") {
       const c = this.canvas!.getBoundingClientRect();
       const h = this.host.getBoundingClientRect();

@@ -1,20 +1,19 @@
-// How fast the user types, how tired that makes the character and when it gives up. No drawing in here.
-// tray_pose.rs follows the same numbers.
+// How fast the user types and what a pause looks like. No drawing in here.
+// How worked up the character is comes from the backend (rage.rs), which tray_pose.rs follows as well.
 export type Tier = "slow" | "normal" | "fast";
 
-/** Tiredness counts in seconds of fast typing. From here on a stop ends in panting, then in a collapse. */
-export const PANT_AT = 10;
-export const COLLAPSE_AT = 20;
-export const MAX_TIRED = 32;
-// Normal typing tires half as much, so that ordinary writing gets there as well.
-const EFFORT: Record<Tier, number> = { fast: 1, normal: 0.5, slow: -0.5 };
-const BREAK = 1.5; // a shorter pause neither tires nor helps
+/** Percent of a full gauge: sweating, huffing, about to burst. */
+export const WARM = 30;
+export const HOT = 60;
+export const BOILING = 85;
+/** 0 to 3. */
+export const level = (heat: number) => [WARM, HOT, BOILING].filter((at) => heat >= at).length;
+
+const BREAK = 1.5; // a shorter pause changes nothing
 const PANT_AFTER = 0.7;
-const COLLAPSE_AFTER = 1;
 
 export class Mood {
   tier: Tier | null = null;
-  tired = 0;
   private stamps: number[] = [];
   private lastKey = -99;
 
@@ -30,7 +29,7 @@ export class Mood {
     this.lastKey = now;
     const r = this.rate(now);
     const was = this.tier;
-    // After panting or a collapse the tier is still known, so the first key goes straight back to the same work.
+    // After panting the tier is still known, so the first key goes straight back to the same work.
     if (!was || this.stamps.length >= 4) {
       if (r > (was === "fast" ? 6 : 7)) this.tier = "fast";
       else this.tier = r > (was === "normal" || was === "fast" ? 2.6 : 3.2) ? "normal" : "slow";
@@ -39,19 +38,15 @@ export class Mood {
   }
 
   /** What a working character should do now instead, if anything. */
-  step(dt: number, now: number): "idle" | "pant" | "collapse" | null {
+  step(now: number, heat: number): "idle" | "pant" | null {
     const quiet = now - this.lastKey;
-    const change = quiet > BREAK ? -1 : this.tier ? EFFORT[this.tier] * (quiet < 0.5 ? 1 : 0) : 0;
-    this.tired = Math.min(MAX_TIRED, Math.max(0, this.tired + change * dt));
-    if (this.tired >= COLLAPSE_AT) return quiet > COLLAPSE_AFTER ? "collapse" : null;
-    if (this.tired >= PANT_AT) return quiet > PANT_AFTER ? "pant" : null;
+    if (heat >= HOT) return quiet > PANT_AFTER ? "pant" : null;
     return quiet > BREAK ? "idle" : null;
   }
 
-  /** Slept it off, or counting stopped. */
+  /** Counting stopped. */
   reset() {
     this.tier = null;
-    this.tired = 0;
     this.stamps = [];
   }
 }

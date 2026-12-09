@@ -14,7 +14,9 @@ export type Report =
   | { type: "hit"; outcome: Outcome; weapon: Weapon; combo: number; ko: boolean; typing: boolean; x: number; y: number }
   | { type: "pet" }
   | { type: "up" }
-  | { type: "sulk" };
+  | { type: "sulk" }
+  | { type: "patient" } // a blow at someone who is resting: nothing happens
+  | { type: "pop"; boom: boolean };
 
 const SULK: Record<CharId, MotionId> = { dog: "cry", duck: "strike", cat: "guard" };
 const IMPACT: Record<Weapon, number> = { hand: 0.09, hammer: 0.13, cap: 0.16, fish: 0.13 }; // seconds of swing
@@ -96,6 +98,7 @@ export class Brawl {
   /** `x`, `y` as in Show.locate; `px`, `py` are only handed back for the words on screen. */
   strike(weapon: Weapon, x: number, y: number, px: number, py: number) {
     const { show } = this;
+    if (show.blown) return this.onReport?.({ type: "patient" });
     const ch = show.ch;
     if (show.id === "sleep") show.home();
     show.stir(0);
@@ -176,7 +179,7 @@ export class Brawl {
     show.stir(0);
     this.hits.reset();
     this.tears = this.lumpLeft = this.patchLeft = this.gloved = 0;
-    this.react = { t: 0, push: 0, outcome: "pet", combo: 0 };
+    if (!show.blown) this.react = { t: 0, push: 0, outcome: "pet", combo: 0 };
     const top = show.ch.headTop();
     for (let i = 0; i < 3; i++) this.fx.love(top);
     if (show.id === "down" || show.id === "cry" || show.id === "strike" || show.id === "guard") show.home();

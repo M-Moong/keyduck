@@ -15,6 +15,7 @@ import {
   MeshDepthMaterial,
   RGBADepthPacking,
   SphereGeometry,
+  TorusGeometry,
   TubeGeometry,
   CatmullRomCurve3,
   CanvasTexture,
@@ -25,7 +26,7 @@ import {
   type Material,
   type Object3D,
 } from "three";
-import { bodySdf, CHARS, H, plainSdf, type CharId, type CharSpec } from "./chars";
+import { bodySdf, CHARS, H, plainSdf, type BodyId, type CharSpec } from "./chars";
 import { geometry } from "./scene";
 import { clamp, grad, lerp, march, smooth, type P3, type Sdf, type Shape } from "./sdf";
 
@@ -77,6 +78,9 @@ export const REST = {
   squint: 0,
   ko: 0, // crossed-out eyes
   hot: 0, // red with effort
+  puff: 0, // blown up like a balloon
+  soot: 0, // charred
+  swirl: 0, // spinning eyes
   lid: 0,
   lx: 0,
   ly: 0,
@@ -170,10 +174,10 @@ function inject(shader: Program, u: Record<string, IUniform>, colours: boolean, 
     );
 }
 
-const WORD_COLOR: Record<CharId, string> = { duck: "#a85a00", dog: "#b5672f", cat: "#5d5399" };
-const wordMaps: Partial<Record<CharId, CanvasTexture>> = {};
+const WORD_COLOR: Record<BodyId, string> = { duck: "#a85a00", dog: "#b5672f", cat: "#5d5399", goat: "#6b5848" };
+const wordMaps: Partial<Record<BodyId, CanvasTexture>> = {};
 /** The word on top of a head. */
-export function word(id: CharId) {
+export function word(id: BodyId) {
   let map = wordMaps[id];
   if (!map) {
     const cv = document.createElement("canvas");
@@ -242,6 +246,7 @@ const stretch = (a: Vector3, k: number, o: Matrix4) => {
 };
 
 const HOT = new Color("#f0432c");
+const SOOT = new Color("#2a2420");
 
 class Spring {
   v = 0;
@@ -277,6 +282,7 @@ interface Eye {
   happy: Group;
   sq: Group;
   ko: Group;
+  swirl: Group;
   brow: Group;
   spots: Mesh[];
   skin: Color;
@@ -317,6 +323,7 @@ export class Character {
     uJ1: { value: new Vector4() },
     uFlat: { value: 0 },
     uHot: { value: 0 },
+    uSoot: { value: 0 },
   };
   private f: Sdf;
   private plain: Sdf;
@@ -338,7 +345,7 @@ export class Character {
   private pic?: Mesh<BufferGeometry, MeshPhysicalMaterial>;
 
   constructor(
-    readonly id: CharId,
+    readonly id: BodyId,
     private shapes: Record<string, Shape>,
   ) {
     const c = (this.c = CHARS[id]);
@@ -360,7 +367,7 @@ export class Character {
       s.fragmentShader = s.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nvarying vec4 vMask; varying float vTop; varying float vUp; uniform float uHot; uniform vec3 c_base, c_a, c_b, c_blush;",
+          "#include <common>\nvarying vec4 vMask; varying float vTop; varying float vUp; uniform float uHot; uniform float uSoot; uniform vec3 c_base, c_a, c_b, c_blush;",
         )
         .replace(
           "#include <color_fragment>",
@@ -371,6 +378,8 @@ export class Character {
           cc = mix(cc, c_blush, vMask.z * 0.8);
           // Red climbs from the chin to the top, as in a thermometer.
           cc = mix(cc, cc * vec3(0.45, 0.1, 0.08) + vec3(0.55, 0.035, 0.015), min(uHot, 1.0) * 0.85 * smoothstep(1.35 - uHot * 1.3, 1.95 - uHot * 1.3, vUp));
+          // Charred: dark all over, a little less so under the chin.
+          cc = mix(cc, vec3(0.045, 0.038, 0.035), uSoot * (0.78 + 0.14 * smoothstep(0.2, 1.2, vUp)));
           // Cavities get a warmer, more saturated tone instead of grey.
           diffuseColor.rgb = cc * mix(pow(cc, vec3(0.9)) * 0.5, vec3(1.0), vMask.w);`,
         )
@@ -499,8 +508,15 @@ export class Character {
         );
       const brow = this.part();
       brow.add(capped(arc(0.12, 0.035), 0.033, dark));
-      g.add(open, shut, happy, sq, ko);
-      return { s, g, open, lid, shut, happy, sq, ko, brow, spots, skin: lid.material.color.clone() };
+      const swirl = new Group();
+      const turns: P3[] = Array.from({ length: 40 }, (_, i) => {
+        const a = (i / 39) * Math.PI * 4.6,
+          r = 0.012 + (i / 39) * c.eye.r[1] * 0.95;
+        return [Math.cos(a) * r * s, Math.sin(a) * r, 0.02];
+      });
+      swirl.add(capped(turns, 0.022, dark));
+      g.add(open, shut, happy, sq, ko, swirl);
+      return { s, g, open, lid, shut, happy, sq, ko, swirl, brow, spots, skin: lid.material.color.clone() };
     });
     const tongueMat = new MeshPhysicalMaterial({ color: "#ff6f86", roughness: 0.35, clearcoat: 0.6 });
     this.tongue = this.part();
@@ -543,7 +559,7 @@ export class Character {
       const h = new Mesh(new SphereGeometry(1, 24, 16), red);
       h.scale.set(dog ? 0.15 : 0.115, 1, 0.06);
       this.hole.add(h);
-      if (!dog) {
+      if (this.id === "cat") {
         const wm = new MeshStandardMaterial({ color: "#fff", roughness: 0.5 });
         for (const s of [-1, 1])
           for (const k of [0, 1]) {
@@ -565,6 +581,69 @@ export class Character {
     }
     shadows(this.faceGroup, false);
     for (const g of [this.up, this.low, this.nose]) if (g) shadows(g, true);
+    if (this.id === "goat") this.dressDoctor();
+  }
+
+  // What makes the goat a doctor, each piece pinned to a point of the soft body.
+  private doctor: { g: Group; at: Vector3; n: Vector3 }[] = [];
+
+  private dressDoctor() {
+    const mat = (color: string, roughness = 0.5) => new MeshPhysicalMaterial({ color, roughness, clearcoat: 0.4 });
+    const horn = mat("#a8845c"),
+      white = mat("#fbfaf6", 0.8),
+      steel = mat("#4b5563", 0.3),
+      frame = mat("#7a5a1e", 0.3);
+    const ball = new SphereGeometry(1, 20, 14);
+    const piece = (x: number, y: number, z: number) => {
+      const g = this.part(this.root);
+      this.doctor.push({ g, at: new Vector3(x, y, z), n: new Vector3(0, 0, 1) });
+      return g;
+    };
+    const blob = (g: Group, m: Material, p: P3, s: P3) => {
+      const o = new Mesh(ball, m);
+      o.position.fromArray(p);
+      o.scale.fromArray(s);
+      o.castShadow = true;
+      g.add(o);
+      return o;
+    };
+    // Curled horns: a spiral of shrinking beads from the top of the head, out, down and forwards.
+    for (const s of [-1, 1]) {
+      const g = piece(s * 0.5, 1.4, -0.12);
+      for (let i = 0; i <= 26; i++) {
+        const u = i / 26,
+          a = Math.PI / 2 - u * 5.2,
+          R = 0.34 - u * 0.18,
+          r = 0.15 - u * 0.095;
+        blob(g, horn, [s * (0.06 + Math.cos(a) * R + u * 0.1), Math.sin(a) * R - 0.2 + 0.1, u * 0.22], [r, r, r]);
+      }
+    }
+    // The long white beard, hanging from under the mouth.
+    const beard = piece(0, 0.46, 0.93);
+    for (let i = 0; i < 6; i++) {
+      const u = i / 5;
+      blob(beard, white, [0, -u * 0.46, 0.03 + Math.sin(u * 2.4) * 0.07], [0.19 * (1 - u * 0.72), 0.13, 0.1 * (1 - u * 0.5)]);
+    }
+    for (const s of [-1, 1]) blob(beard, white, [s * 0.15, 0.04, -0.01], [0.13, 0.09, 0.07]).rotation.z = s * 0.5;
+    // Reading glasses low on the nose.
+    const specs = piece(0, 0.82, 1.14);
+    for (const s of [-1, 1]) {
+      const o = new Mesh(new TorusGeometry(0.15, 0.022, 10, 28), frame);
+      o.position.set(s * 0.22, 0, 0);
+      specs.add(o);
+      specs.add(capped([[s * 0.36, 0.03, 0], [s * 0.52, 0.12, -0.2], [s * 0.62, 0.16, -0.4]], 0.016, frame));
+    }
+    specs.add(capped([[-0.07, 0.03, 0], [0, 0.07, 0.01], [0.07, 0.03, 0]], 0.016, frame));
+    // Stethoscope round the neck, its chest piece on the coat.
+    const steth = piece(0, 0.4, 1.0);
+    for (const s of [-1, 1]) steth.add(capped([[s * 0.55, 0.28, -0.1], [s * 0.42, 0.0, 0.04], [s * 0.3, -0.12, 0.07]], 0.028, steel));
+    steth.add(capped([[0.3, -0.12, 0.07], [0.42, -0.2, 0.07], [0.46, -0.08, 0.1]], 0.028, steel));
+    blob(steth, mat("#cfd6df", 0.2), [0.47, -0.04, 0.12], [0.1, 0.1, 0.05]);
+  }
+
+  /** Matrix pinned to a point of the soft body, z pointing along `n`. */
+  pin(at: Vector3, n: Vector3, out: Matrix4) {
+    return this.frame(at, out, n);
   }
 
   private skinPatch<M extends Material>(shape: Shape, material: M, fit?: IUniform) {
@@ -595,7 +674,7 @@ export class Character {
   legend!: Mesh<BufferGeometry, MeshStandardMaterial>;
 
   /** Writes another character's word on the head: the chosen one's, while this one leaves. */
-  setWord(id: CharId) {
+  setWord(id: BodyId) {
     const { map, color } = word(id);
     this.legend.material.map = this.legend.material.alphaMap = map;
     this.legend.material.color.set(color);
@@ -845,7 +924,8 @@ export class Character {
     this.u.uJ0.value.set(j.s, j.bx, j.bz, j.tw);
     this.u.uJ1.value.set(j.mx, j.mz, j.belly, j.rip);
     this.u.uHot.value = clamp(p.hot);
-    this.pic?.material.color.set("#fff").lerp(HOT, clamp(p.hot) * 0.45);
+    this.u.uSoot.value = clamp(p.soot);
+    this.pic?.material.color.set("#fff").lerp(HOT, clamp(p.hot) * 0.45).lerp(SOOT, clamp(p.soot) * 0.8);
     this.bones[0].copy(B);
 
     // Arms and legs reach for targets given on the stage or on the body.
@@ -922,6 +1002,12 @@ export class Character {
       this.floppy("tail", tail, tip, cat ? 2.2 : 4.5, cat ? 0.3 : 0.18, d);
     }
     this.face(p, dt);
+    for (const d of this.doctor) {
+      this.frame(d.at, d.g.matrix);
+      d.g.matrixWorldNeedsUpdate = true;
+    }
+    if (this.id === "goat")
+      for (const s of [-1, 1]) this.floppy(s < 0 ? "earL" : "earR", new Quaternion(), new Quaternion(), 4, 0.25, Math.min(dt, 1 / 60));
     this.stem.matrix.copy(this.frame(A.set(0, 0.12, 0).clone(), m4()));
   }
 
@@ -953,11 +1039,14 @@ export class Character {
         sq = p.squint > 0.5,
         shut = open < 0.12,
         ko = p.ko > 0.5;
+      const swirl = p.swirl > 0.5 && !ko;
+      E.swirl.visible = swirl;
+      E.swirl.rotation.z = -this.time * 11 * E.s;
       E.ko.visible = ko;
-      E.happy.visible = hap && !sq && !ko;
-      E.sq.visible = sq && !ko;
-      E.shut.visible = shut && !hap && !sq && !ko;
-      E.open.visible = !hap && !sq && !shut && !ko;
+      E.happy.visible = hap && !sq && !ko && !swirl;
+      E.sq.visible = sq && !ko && !swirl;
+      E.shut.visible = shut && !hap && !sq && !ko && !swirl;
+      E.open.visible = !hap && !sq && !shut && !ko && !swirl;
       E.open.scale.set(e.r[0] * lerp(1.1, 1, clamp(open)), e.r[1] * Math.max(0.12, Math.min(open, 1.3)), e.r[2]);
       const lid = clamp(e.lid * (p.open > 1.05 ? 0 : 1) + p.lid * (e.lid ? 0.55 : 1));
       E.lid.visible = lid > 0.02;
@@ -982,7 +1071,7 @@ export class Character {
         loc(m, 0, 0, 0, this.tongueSwing(dt), 0, 0.95, p.tongue, 1);
       });
     } else if (this.nose && this.smile) {
-      const dog = this.id === "dog",
+      const dog = this.id === "dog" || this.id === "goat",
         y = dog ? 0.74 : 0.765,
         X = dx * 1.2,
         Y = y + dy;

@@ -2,73 +2,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Change } from "../src/character/change.ts";
-import { Bag, COLLAPSE_AT, Mood, PANT_AT } from "../src/character/mood.ts";
+import { Bag, level, Mood } from "../src/character/mood.ts";
 
 const DT = 1 / 60;
-// Types `rate` keys a second for `seconds`; returns the last thing the mood asked for.
-function run(m, at, seconds, rate) {
-  let said = null;
-  let due = at.now;
-  const end = at.now + seconds;
-  while (at.now < end) {
-    if (rate && at.now >= due) {
-      m.press(at.now);
-      due += 1 / rate;
-    }
-    at.now += DT;
-    said = m.step(DT, at.now) ?? said;
-  }
-  return said;
-}
 
-test("tiredness grows with the length of the rush", () => {
-  for (const [seconds, rate, after] of [
-    [6, 10, "idle"],
-    [13, 10, "pant"],
-    [23, 10, "collapse"],
-    [25, 5, "pant"], // ordinary writing gets there too
-    [44, 5, "collapse"],
-    [120, 2, "idle"],
-  ]) {
+test("the gauge shows in three steps", () => {
+  assert.deepEqual([0, 29, 30, 59, 60, 84, 85, 100].map(level), [0, 0, 1, 1, 2, 2, 3, 3]);
+});
+
+test("a stop only rests or pants, by how hot it is, and a key goes straight back to the same work", () => {
+  for (const [heat, after] of [[0, "idle"], [59, "idle"], [60, "pant"], [99, "pant"]]) {
     const m = new Mood();
-    const at = { now: 0 };
-    assert.equal(run(m, at, seconds, rate), null, "no rest while typing");
-    let said = null;
-    while (!said) {
-      at.now += DT;
-      said = m.step(DT, at.now);
-    }
-    assert.equal(said, after, `${seconds} s at ${rate} keys a second`);
+    for (let i = 0; i < 40; i++) m.press(i * 0.1);
+    assert.equal(m.step(3.95, heat), null, "no rest while typing");
+    assert.equal(m.step(6, heat), after);
+    assert.equal(m.press(6), "fast");
+    assert.equal(m.step(6 + DT, heat), null);
   }
-});
-
-test("short pauses in a text do not undo the tiredness", () => {
-  const m = new Mood();
-  const at = { now: 0 };
-  for (let i = 0; i < 12; i++) {
-    run(m, at, 5, 5);
-    run(m, at, 1.2, 0);
-  }
-  assert.ok(m.tired >= COLLAPSE_AT, `${m.tired}`);
-});
-
-test("one key ends a collapse and goes straight back to the same work", () => {
-  const m = new Mood();
-  const at = { now: 0 };
-  run(m, at, 25, 10);
-  assert.equal(run(m, at, 4, 0), "collapse");
-  assert.equal(m.press(at.now), "fast");
-  assert.equal(m.step(DT, at.now + DT), null);
-});
-
-test("without typing it recovers", () => {
-  const m = new Mood();
-  const at = { now: 0 };
-  run(m, at, 25, 10);
-  run(m, at, 5, 0);
-  assert.ok(m.tired > PANT_AT && m.tired < 25);
-  run(m, at, 40, 0);
-  assert.equal(m.tired, 0);
 });
 
 test("a bag shows everything and never repeats", () => {
