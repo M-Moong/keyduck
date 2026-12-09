@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use chrono::{DateTime, Local, NaiveDate, Timelike};
+use chrono::{DateTime, Local, Timelike};
 use rusqlite::{params, Connection, OptionalExtension, Result};
 
 use crate::stats::{Delta, KeyTally, KEY_CODES};
@@ -82,16 +82,6 @@ pub fn tracking_since(conn: &Connection, date: &str) -> Result<Option<String>> {
 /// ISO 8601 with the local offset, e.g. 2026-12-07T09:21:41+09:00.
 pub fn local_iso(t: DateTime<Local>) -> String {
     t.format("%Y-%m-%dT%H:%M:%S%:z").to_string()
-}
-
-/// Local 00:00 of `date` ("YYYY-MM-DD"), used when counting runs across midnight.
-pub fn midnight_iso(date: &str) -> String {
-    NaiveDate::parse_from_str(date, "%Y-%m-%d")
-        .ok()
-        .and_then(|d| d.and_hms_opt(0, 0, 0))
-        .and_then(|dt| dt.and_local_timezone(Local).earliest())
-        .map(local_iso)
-        .unwrap_or_else(|| local_iso(Local::now()))
 }
 
 pub fn get_setting(conn: &Connection, key: &str) -> Result<Option<String>> {
@@ -363,13 +353,6 @@ mod tests {
         record_start(&conn, "2026-12-07", "2026-12-07T14:00:00+09:00").unwrap();
         assert_eq!(tracking_since(&conn, "2026-12-07").unwrap().as_deref(), Some("2026-12-07T09:00:00+09:00"));
         assert_eq!(tracking_since(&conn, "2026-12-08").unwrap(), None);
-    }
-
-    #[test]
-    fn midnight_is_local_zero_hour_of_that_date() {
-        let s = midnight_iso("2026-12-08");
-        let t = DateTime::parse_from_rfc3339(&s).unwrap();
-        assert_eq!(t.format("%Y-%m-%d %H:%M:%S").to_string(), "2026-12-08 00:00:00");
     }
 
     #[test]

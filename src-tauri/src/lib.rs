@@ -353,7 +353,6 @@ fn spawn_ticker(app: AppHandle) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
         let mut last_keys = today_summary(&state).map(|t| t.summary.total.keys).unwrap_or(0);
-        let mut last_date = db::local_now().0;
         let mut last_granted: Option<bool> = None;
         let mut tick: u32 = 0;
         let mut next_beat = Instant::now() + BEAT;
@@ -384,18 +383,15 @@ fn spawn_ticker(app: AppHandle) {
             }
 
             let (date, hour) = db::local_now();
-            if date != last_date {
-                // Counting that runs across midnight starts the new day at 00:00.
-                if running {
-                    let res = db::record_start(&state.db.lock().unwrap(), &date, &db::midnight_iso(&date));
+            if let Ok(Today { summary: s, since: tracking_since, top_keys, hour_keys }) = today_summary(&state) {
+                let keys = s.total.keys;
+                // Left on overnight, the new day starts with its first key, not at 00:00.
+                if running && tracking_since.is_none() && keys > 0 {
+                    let res = db::record_start(&state.db.lock().unwrap(), &date, &db::local_iso(Local::now()));
                     if let Err(e) = res {
                         eprintln!("failed to record day start: {e}");
                     }
                 }
-                last_date = date;
-            }
-            if let Ok(Today { summary: s, since: tracking_since, top_keys, hour_keys }) = today_summary(&state) {
-                let keys = s.total.keys;
                 if keys > last_keys {
                     let enabled = match load_settings(&state.db.lock().unwrap()) {
                         Ok(st) => st.milestone_notifications,
