@@ -123,7 +123,7 @@ Holding a key counts once. macOS does not count Shift, Control, Option, Command 
 
 ## Changes
 
-**v1.1.0** (coming soon)
+**v1.1.0** (2026-12-09)
 
 - Hit the character with five weapons, or pet it with the heart hand
 - A Hit records tab on the dashboard
