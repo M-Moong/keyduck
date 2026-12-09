@@ -190,7 +190,8 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
 }
 
 /// What the character's hit records count: each is a number of times, except "combo", which keeps the longest.
-pub const HIT_KINDS: [&str; 8] = ["hit", "crit", "ko", "pet", "hand", "hammer", "cap", "fish"];
+// "hand" is the palm: records of the bare hand carry on under it. "fist" came after.
+pub const HIT_KINDS: [&str; 9] = ["hit", "crit", "ko", "pet", "hand", "fist", "hammer", "cap", "fish"];
 
 /// One hit or pat: every name in `kinds` goes up by one.
 pub fn add_hit(conn: &Connection, date: &str, kinds: &[String], combo: u32) -> Result<()> {
@@ -394,14 +395,17 @@ mod tests {
             add_hit(&conn, "2026-12-07", &names(&["hit", "hammer", "crit"]), 7).unwrap();
             add_hit(&conn, "2026-12-08", &names(&["hit", "hand", "nonsense"]), 3).unwrap();
             add_hit(&conn, "2026-12-08", &names(&["pet"]), 0).unwrap();
+            add_hit(&conn, "2026-12-08", &names(&["hit", "fist"]), 1).unwrap();
         }
         let conn = open(&path).unwrap();
         assert_eq!(day_rows(&conn, "2026-12-07").unwrap()[0].1.keys, 5);
         let total = hit_counts(&conn, None).unwrap();
-        assert_eq!((total["hit"], total["combo"], total["pet"], total["hammer"]), (2, 7, 1, 1));
+        // The bare hand's old records stay under "hand", which is the palm now; the fist counts on its own.
+        assert_eq!((total["hit"], total["combo"], total["pet"], total["hammer"]), (3, 7, 1, 1));
+        assert_eq!((total["hand"], total["fist"]), (1, 1));
         assert!(!total.contains_key("nonsense"));
         let today = hit_counts(&conn, Some("2026-12-08")).unwrap();
-        assert_eq!((today["hit"], today["combo"]), (1, 3));
+        assert_eq!((today["hit"], today["combo"]), (2, 3));
         assert!(!today.contains_key("crit"));
         drop(conn);
         let _ = std::fs::remove_file(&path);

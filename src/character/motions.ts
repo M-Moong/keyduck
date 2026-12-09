@@ -1723,23 +1723,182 @@ const defs = {
       if (up) c.fx.ghost(vec.set(-0.75 + sin(c.t * 3) * 0.08, 1.2 + up * 0.7, 0.3), up * 0.8, sin(c.t * 3) * 0.2, 1);
     },
   },
+  // Three ways to get up for each of them; `c.m.v` says which (0 to 2). The lines that go with them are in says.ts.
   getup: {
     group: "hurt",
     deaf: true,
-    dur: 0.8,
+    dur: 2.5,
     fn(p, c) {
-      const j = clamp(c.t / 0.55);
-      const up = c.calm ? 0 : 4 * j * (1 - j) * 0.7;
-      stand(p, up);
-      p.sq = up * 0.3 - bump((c.t - 0.55) / 0.2) * (c.t > 0.55 ? 0.22 : 0);
-      p.brow = 1;
-      p.browA = 0.8;
-      p.open = 1.15;
-      p.mouth = 0.6;
-      p.earL = p.earR = up;
-      hand(p, "L", -1.15, 0.4 + up * 1.8, 0.2, 1);
-      hand(p, "R", 1.15, 0.4 + up * 1.8, 0.2, 1);
-      if (c.pass(0.55, c.t)) c.fx.dust(0, 0, 0.3, 9, 1);
+      const who = c.ch.id as CharId;
+      const v = c.m.v ?? 0;
+      const t = c.t;
+      const k = c.calm ? 0.3 : 1; // reduced motion: the same, with smaller swings
+      const win = (from: number, to: number) => bump((t - from) / (to - from)); // 0, up to 1, and 0 again
+      // Rises from the floor between `from` and `to`; back on its feet, the keyboard is where it was.
+      const rise = (from: number, to: number) => {
+        const r = smooth(from, to, t);
+        topple(p, 1.52 * (1 - r), "roll", -1);
+        p.x = 0.6 * smooth(0, 1.5, 1.52 * (1 - r));
+        p.kz = lerp(1.7, 1.42, r);
+        return r;
+      };
+      const arms = (k: number, x: number, y: number, z: number) => {
+        hand(p, "L", lerp(p.hLx, -x, k), lerp(p.hLy, y, k), lerp(p.hLz, z, k), 1);
+        hand(p, "R", lerp(p.hRx, x, k), lerp(p.hRy, y, k), lerp(p.hRz, z, k), 1);
+      };
+      p.ko = 1 - smooth(0.1, 0.4, t);
+      if (who === "duck") {
+        if (v === 0) {
+          // Up with a jump, shakes the feathers, then pushes out its chest, a wing on each hip.
+          rise(0.05, 0.4);
+          const j = clamp((t - 0.15) / 0.5);
+          stand(p, 4 * j * (1 - j) * 0.7 * k);
+          const sh = win(0.75, 1.45);
+          p.roll += sin(t * 38) * 0.09 * sh * k;
+          p.bx += sin(t * 38 + 1) * 0.12 * sh * k;
+          p.fRy += max(0, sin(t * 17)) * 0.08 * sh * k;
+          const pride = smooth(1.45, 1.8, t) * smooth(2.5, 2.2, t);
+          arms(max(pride, sh), 1.05, 0.5, 0.35);
+          p.open = 1 - pride;
+          p.bz -= 0.26 * pride;
+          p.sq += 0.06 * pride;
+          p.mouth = 0.2 * win(1.8, 2.3) + 0.5 * sh;
+          p.tailUp = 0.8;
+          if (c.pass(0.45, t)) c.fx.dust(0, 0, 0.3, 8, 1);
+        } else if (v === 1) {
+          // Props itself up on its wings, wobbles to its feet and stamps once.
+          const r = rise(0.2, 1.0);
+          p.roll += sin(t * 9) * 0.12 * (1 - r) * k;
+          p.sq -= 0.08 * win(0.2, 1.0);
+          arms(win(0.1, 1.1), 0.9, 0.2, 0.6);
+          const st = win(1.0, 1.25);
+          stand(p, st * 0.18 * k);
+          p.fLy += st * 0.12 * k;
+          if (c.pass(1.12, t)) {
+            c.fx.dust(0, 0, 0.3, 10, 1.2);
+            c.ch.kick("s", -4);
+          }
+          const way = win(1.3, 2.4);
+          p.roll += sin(t * 8) * 0.1 * way * k;
+          p.x += sin(t * 4) * 0.14 * way * k;
+          p.brow = 1;
+          p.browA = 1;
+          p.mouth = 0.6 * win(1.0, 1.4);
+          p.tailUp = 1;
+        } else {
+          // One eye opens; it sneaks up, wipes its bill with a wing and looks as if nothing happened.
+          const r = rise(0.5, 1.4);
+          p.lid = 0.7 * (1 - smooth(1.2, 1.6, t));
+          p.happy = 0;
+          p.pitch += 0.12 * (1 - r) * k;
+          const wipe = win(1.45, 2.1);
+          hand(p, "R", lerp(p.hRx, 0.3, wipe), lerp(p.hRy, 1.05, wipe), lerp(p.hRz, 0.9, wipe), 1);
+          p.mouth = 0.15 * wipe;
+          p.open = 1 - 0.5 * win(1.6, 2.4);
+          p.bz -= 0.2 * smooth(1.9, 2.2, t) * smooth(2.5, 2.3, t);
+          p.tailUp = 0.6;
+        }
+      } else if (who === "dog") {
+        if (v === 0) {
+          // Staggers up, shakes itself like a wet dog and wags its tail.
+          const r = rise(0.2, 1.0);
+          p.roll += sin(t * 9) * 0.16 * (1 - r) * win(0.2, 1.2) * k;
+          p.lx = sin(t * 8) * 0.8 * (1 - r);
+          p.lid = 0.3 * (1 - r);
+          const sh = win(1.1, 1.9);
+          p.yaw += sin(t * 40) * 0.38 * sh * k;
+          p.roll += sin(t * 40 + 1.2) * 0.08 * sh * k;
+          p.earL = p.earR = sin(t * 40) * 0.9 * sh;
+          p.mouth = 0.4 * sh;
+          const tail = smooth(1.8, 2.0, t);
+          p.happy = tail;
+          p.tongue = tail;
+          p.mouth = max(p.mouth, 0.55 * tail);
+          p.wag = sin(t * 24) * 1.5 * tail;
+          p.tailUp = 0.5 * tail;
+          if (c.pass(1.3, t) || c.pass(1.6, t)) c.fx.dust(0, 0.5, 0.5, 6, 1);
+        } else if (v === 1) {
+          // Up in a flash, bows with its bottom in the air, then bounces: play with me!
+          rise(0.05, 0.4);
+          const bow = win(0.45, 1.5);
+          p.pitch += 0.55 * bow * k;
+          p.y -= 0.12 * bow;
+          arms(bow, 0.62, 0.2, 1.15);
+          p.happy = 1;
+          p.mouth = 0.55;
+          p.tongue = 1;
+          p.wag = sin(t * 26) * 1.6;
+          p.tailUp = 0.8;
+          stand(p, abs(sin(t * 10)) * 0.2 * smooth(1.5, 1.7, t) * k);
+          p.earL = p.earR = 0.5;
+        } else {
+          // Sniffles, rubs its nose with a paw, perks up and hops about.
+          const r = rise(0.3, 1.1);
+          p.brow = 1;
+          p.browA = -1;
+          p.ly = 0.5 * (1 - smooth(1.4, 1.7, t));
+          p.earL = p.earR = -0.8 * (1 - smooth(1.4, 1.8, t));
+          p.sq += sin(t * 14) * 0.02 * (1 - r);
+          const rub = win(0.9, 1.6);
+          hand(p, "R", lerp(p.hRx, 0.25, rub), lerp(p.hRy, 0.9, rub), lerp(p.hRz, 1.0, rub), 1);
+          const up = smooth(1.6, 1.8, t);
+          p.happy = up;
+          p.mouth = 0.55 * up;
+          p.tongue = up;
+          p.wag = sin(t * 24) * 1.4 * up;
+          stand(p, abs(sin((t - 1.7) * 8)) * 0.24 * up * smooth(2.5, 2.2, t) * k);
+        }
+      } else {
+        if (v === 0) {
+          // Rises slowly, stretches long with a big yawn, then fixes you with a glare.
+          const r = rise(0.3, 1.3);
+          const st = win(0.9, 1.8);
+          p.pitch += 0.5 * st * k;
+          p.bz += 0.3 * st;
+          p.y -= 0.1 * st;
+          arms(st, 0.7, 0.25, 1.2);
+          p.mouth = st;
+          p.lid = max(0.6 * (1 - r), 0.8 * st);
+          p.tailUp = 0.7 * st;
+          const glare = smooth(1.8, 2.1, t);
+          p.brow = glare;
+          p.browA = glare;
+          p.lid = max(p.lid - st * 0.2, 0.55 * glare);
+          p.earL = p.earR = -1 * glare;
+          p.tailUp = max(p.tailUp, glare);
+          p.lx = p.ly = 0;
+          p.mouth *= 1 - glare;
+        } else if (v === 1) {
+          // Sits up, licks a paw and washes its face as if it had meant to lie there; then turns away.
+          rise(0.3, 0.9);
+          const wash = win(0.9, 1.9);
+          hand(p, "R", lerp(p.hRx, 0.3, wash), lerp(p.hRy, 1.0, wash), lerp(p.hRz, 0.95, wash), 1);
+          p.sq += sin(t * 14) * 0.02 * wash;
+          p.tongue = wash * (sin(t * 14) > 0 ? 1 : 0.3);
+          p.lid = 0.5 * (1 - smooth(1.8, 2.1, t));
+          p.yaw += 0.8 * smooth(1.9, 2.3, t);
+          p.tailUp = 0.6 + 0.4 * smooth(1.9, 2.3, t);
+          p.wag = sin(t * 6) * 0.4;
+          p.brow = smooth(1.9, 2.2, t);
+          p.browA = p.brow;
+        } else {
+          // Springs up with a twist and lands lightly, gloves up: round two.
+          rise(0.1, 0.5);
+          const j = clamp((t - 0.2) / 0.6);
+          stand(p, 4 * j * (1 - j) * 0.85 * k);
+          if (!c.calm) {
+            p.fb = max(p.fb, win(0.15, 0.9));
+            p.fy += PI * 2 * smooth(0.2, 0.8, t);
+          }
+          const up = smooth(0.9, 1.2, t) * smooth(2.5, 2.1, t);
+          arms(up, 0.62, 0.78, 1.2);
+          p.brow = p.browA = up;
+          p.lid = 0.45 * up;
+          p.earL = p.earR = -0.9 * up;
+          p.tailUp = 1;
+          if (c.pass(0.85, t)) c.fx.dust(0, 0, 0.3, 6, 0.8);
+        }
+      }
     },
   },
   // The puppy stays down and types on, sniffling.

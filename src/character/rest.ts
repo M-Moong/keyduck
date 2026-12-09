@@ -1,6 +1,7 @@
 // After a full rage gauge: the blow-up or the collapse, then twenty seconds of looking after itself or a visit
 // to the doctor. The backend (rage.rs) decides when and which; here it is only played, by the time left.
 import {
+  BoxGeometry,
   CapsuleGeometry,
   CatmullRomCurve3,
   ConeGeometry,
@@ -25,7 +26,6 @@ import type { Keyboard } from "./keyboard";
 import { crash, hand, headPoint, MOTIONS, sit, stand, throwCaps, topple, type Cue, type MotionId } from "./motions";
 import { REST, type Character, type Pose } from "./rig";
 import { clamp, grad, lerp, march, smooth } from "./sdf";
-import { plaster } from "./weapons";
 
 export interface Blown {
   boom: boolean;
@@ -53,6 +53,21 @@ function add(g: Group, geo: BufferGeometry, m: Material, pos: number[] = [0, 0, 
   o.castShadow = true;
   g.add(o);
   return o;
+}
+function plaster() {
+  const g = new Group();
+  const tan = mat("#f2bd85", 0.7), pad = mat("#ffe6c8", 0.8);
+  const strip = new BoxGeometry(0.27, 0.115, 0.018);
+  const end = new CylinderGeometry(0.0575, 0.0575, 0.018, 18);
+  for (const turn of [0.75, -0.75]) {
+    const one = new Group();
+    add(one, strip, tan);
+    for (const s of [-1, 1]) add(one, end, tan, [s * 0.135, 0, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
+    add(one, new BoxGeometry(0.1, 0.1, 0.024), pad);
+    one.rotation.z = turn;
+    g.add(one);
+  }
+  return g;
 }
 const group = (...parts: Group[]) => {
   const g = new Group();

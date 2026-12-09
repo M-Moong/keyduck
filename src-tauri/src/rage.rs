@@ -9,9 +9,6 @@ use serde::Serialize;
 pub const FULL: f64 = 500.0;
 const DRAIN: f64 = 1.0; // a second
 pub const REST: Duration = Duration::from_secs(20);
-/// A pat takes 20% off, at most this often.
-const PET: f64 = FULL * 0.2;
-const PET_EVERY: Duration = Duration::from_secs(10);
 /// Filled at this many keys a second or more over the last `WINDOW`: a blow-up. Slower: worn out.
 const BURST: f64 = 6.0;
 const WINDOW: Duration = Duration::from_secs(20);
@@ -45,7 +42,6 @@ pub struct Rage {
     seen: Option<u64>,
     recent: VecDeque<(Duration, u64)>,
     rest: Option<Rest>,
-    petted: Option<Duration>,
     care: Option<u8>,
 }
 
@@ -96,13 +92,6 @@ impl Rage {
 
     pub fn resting(&self) -> bool {
         self.rest.is_some()
-    }
-
-    pub fn pet(&mut self, now: Duration) {
-        if self.rest.is_none() && !self.petted.is_some_and(|t| now - t < PET_EVERY) {
-            self.petted = Some(now);
-            self.gauge = (self.gauge - PET).max(0.0);
-        }
     }
 
     pub fn view(&self, now: Duration) -> View {
@@ -197,15 +186,4 @@ mod tests {
         assert_eq!(seen, [true; CARES as usize]);
     }
 
-    #[test]
-    fn a_pat_takes_a_fifth_off_once_in_ten_seconds() {
-        let mut r = Rage::default();
-        r.step(ms(0), 0, true);
-        r.step(ms(0), 400, true);
-        r.pet(ms(0));
-        r.pet(ms(5_000));
-        assert_eq!(r.view(ms(0)).heat, 60);
-        r.pet(ms(10_000));
-        assert_eq!(r.view(ms(0)).heat, 40);
-    }
 }

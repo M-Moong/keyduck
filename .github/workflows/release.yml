@@ -2,13 +2,19 @@ name: Release
 
 # A tag such as v1.0.0 makes a draft release. Started by hand, it only builds: the installers
 # are attached to the workflow run.
+#
+# macOS: the two CPUs are compiled at the same time in their own jobs (mac-binary) next to the tests
+# (mac-test); then the mac job joins them into one universal app and packs it.
+# Compiled dependencies are cached (rust-cache). GitHub lets a tag run read only caches made on the
+# default branch, so the first release after a long gap can still start cold. Run this workflow by hand
+# on main to warm it. The app itself is always compiled again; only dependencies come from the cache.
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
       windows_only:
-        description: Quick Windows test round (cached, no cargo test, less optimised, not for release)
+        description: Quick Windows test round (no cargo test, less optimised, not for release)
         type: boolean
         default: false
 
@@ -16,22 +22,131 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  mac-test:
+    if: ${{ !inputs.windows_only }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - name: Check that the tag is the app version
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 --manifest-path src-tauri/Cargo.toml | jq -r '.packages[0].version')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match the app version $version in src-tauri/Cargo.toml"
+            exit 1
+          fi
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm test
+      - run: cargo test --locked
+        working-directory: src-tauri
+
+  mac-binary:
+    if: ${{ !inputs.windows_only }}
     strategy:
       fail-fast: false
       matrix:
-        name: ${{ fromJSON(inputs.windows_only && '["windows"]' || '["macos","windows"]') }}
-    runs-on: ${{ matrix.name }}-latest
+        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+    runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
-          targets: ${{ runner.os == 'macOS' && 'aarch64-apple-darwin,x86_64-apple-darwin' || 'x86_64-pc-windows-msvc' }}
-      - name: Reuse compiled dependencies in a test round
-        if: inputs.windows_only
-        uses: Swatinem/rust-cache@v2
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+          key: ${{ matrix.target }}
+          cache-on-failure: true
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      # Builds the frontend, compiles for this CPU and stops before bundling; the mac job bundles.
+      - run: pnpm tauri build --target ${{ matrix.target }} --no-bundle
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-binary-${{ matrix.target }}
+          path: src-tauri/target/${{ matrix.target }}/release/desktrace
+          if-no-files-found: error
+
+  mac:
+    if: ${{ !inputs.windows_only }}
+    needs: [mac-test, mac-binary]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-binary-aarch64-apple-darwin
+          path: src-tauri/target/aarch64-apple-darwin/release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-binary-x86_64-apple-darwin
+          path: src-tauri/target/x86_64-apple-darwin/release
+      # The updater files (.sig) are signed with this key; the app checks them against the public key in tauri.conf.json.
+      # PREBUILT: join the two binaries made above instead of compiling again.
+      - run: sh src-tauri/scripts/build-macos.sh
+        env:
+          PREBUILT: "1"
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+      # One flat folder: upload-artifact keeps the folders below the paths' common parent, and the draft job reads installers/*.
+      - name: Collect the release files
+        run: |
+          mkdir release-files
+          out=src-tauri/target/universal-apple-darwin/release/bundle
+          cp $out/dmg/*.dmg $out/macos/*.app.tar.gz $out/macos/*.app.tar.gz.sig release-files/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos
+          path: release-files
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: src-tauri
           cache-on-failure: true
@@ -50,11 +165,10 @@ jobs:
             echo "::error::tag $GITHUB_REF_NAME does not match the app version $version in src-tauri/Cargo.toml"
             exit 1
           fi
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12
-      # No dependency caches in a release or a full run: what is released is built from a clean state.
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           package-manager-cache: false
@@ -65,13 +179,7 @@ jobs:
         if: ${{ !inputs.windows_only }}
         working-directory: src-tauri
       # The updater files (.sig) are signed with this key; the app checks them against the public key in tauri.conf.json.
-      - run: sh src-tauri/scripts/build-macos.sh
-        if: runner.os == 'macOS'
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
       - run: pnpm tauri build --bundles nsis
-        if: runner.os == 'Windows'
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -80,39 +188,33 @@ jobs:
         shell: bash
         run: |
           mkdir release-files
-          if [ "$RUNNER_OS" = macOS ]; then
-            out=src-tauri/target/universal-apple-darwin/release/bundle
-            cp $out/dmg/*.dmg $out/macos/*.app.tar.gz $out/macos/*.app.tar.gz.sig release-files/
-          else
-            cp src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/nsis/*.exe.sig release-files/
-          fi
-      - uses: actions/upload-artifact@v7
+          cp src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/nsis/*.exe.sig release-files/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ matrix.name }}
+          name: windows
           path: release-files
           if-no-files-found: error
       - name: Smoke check the installer
-        if: runner.os == 'Windows'
         timeout-minutes: 8
         shell: pwsh
         run: |
           $setup = Get-Item src-tauri/target/release/bundle/nsis/*.exe
           Start-Process $setup.FullName -ArgumentList '/S' -Wait
           python .github/smoke-windows.py "$env:LOCALAPPDATA\Keyduck\desktrace.exe"
-      - uses: actions/upload-artifact@v7
-        if: always() && runner.os == 'Windows'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
         with:
           name: windows-smoke-pictures
           path: smoke
 
   draft:
     if: github.event_name == 'push'
-    needs: build
+    needs: [mac, windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: installers
           pattern: '{macos,windows}'

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Universal macOS release: build the app, re-sign it, then pack it into a .dmg.
+# Universal macOS release: build the app (or, with PREBUILT=1, join the two per-CPU binaries and bundle), re-sign it, then pack it into a .dmg.
 # The .dmg is made here with hdiutil, because Tauri's dmg bundler would rebuild the app without the
 # re-signing (and opens Finder windows).
 # Signing with an Apple Developer ID later: give Tauri its APPLE_* variables (it then signs and
@@ -13,7 +13,15 @@ if [ -z "$TAURI_SIGNING_PRIVATE_KEY" ] && [ -f "$HOME/.tauri/keyduck.key" ]; the
   export TAURI_SIGNING_PRIVATE_KEY TAURI_SIGNING_PRIVATE_KEY_PASSWORD
 fi
 OUT=src-tauri/target/universal-apple-darwin/release/bundle
-pnpm tauri build --target universal-apple-darwin --bundles app
+if [ -n "$PREBUILT" ]; then
+  # CI compiles each CPU in its own job (src-tauri/target/<triple>/release/desktrace); join them and only bundle.
+  mkdir -p src-tauri/target/universal-apple-darwin/release
+  lipo -create -output src-tauri/target/universal-apple-darwin/release/desktrace \
+    src-tauri/target/aarch64-apple-darwin/release/desktrace src-tauri/target/x86_64-apple-darwin/release/desktrace
+  pnpm tauri bundle --target universal-apple-darwin --bundles app
+else
+  pnpm tauri build --target universal-apple-darwin --bundles app
+fi
 sh src-tauri/scripts/resign-macos.sh "$OUT/macos/Keyduck.app"
 # The updater file is made from the re-signed app (Tauri's own copy was packed before the re-signing).
 # COPYFILE_DISABLE: macOS tar would add ._ metadata entries, which the updater cannot unpack.

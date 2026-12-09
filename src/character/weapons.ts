@@ -1,7 +1,6 @@
 // What the character is hit with, the cat's boxing gloves, and the marks that stay for a while.
 // Soft, chubby shapes from plain geometry. Each weapon's striking part is at its origin.
 import {
-  BoxGeometry,
   CapsuleGeometry,
   Color,
   CylinderGeometry,
@@ -27,12 +26,34 @@ function add(g: Group, geo: BufferGeometry, m: MeshPhysicalMaterial, pos: number
 }
 const ball = new SphereGeometry(1, 24, 18);
 
-// A white cartoon mitten that slaps with its palm; the thumb is on top.
-function hand() {
+// An open palm that slaps flat: four fingers up and a thumb out, a puffy cuff behind. The palm faces -x.
+function palm() {
   const g = new Group();
-  const skin = soft("#fffaf2", 0.5);
-  add(g, ball, skin, [0, 0, 0], [0.28, 0.32, 0.17]);
-  add(g, ball, skin, [-0.02, 0.28, 0], [0.11, 0.15, 0.11], [0, 0, 0.7]);
+  const skin = soft("#ffe3c4", 0.5), pad = soft("#ffb9a0", 0.5);
+  add(g, ball, skin, [0, -0.04, 0], [0.13, 0.3, 0.27]);
+  add(g, ball, pad, [-0.1, -0.06, 0], [0.04, 0.17, 0.17]);
+  [[-0.21, 0.32, 0.3], [-0.07, 0.4, 0.36], [0.07, 0.4, 0.36], [0.21, 0.32, 0.3]].forEach(([z, y, h], i) => {
+    add(g, new CapsuleGeometry(0.055, h, 6, 12), skin, [0, 0.1 + y / 2, z], [1, 1, 1], [-(z * 0.9), 0, 0]);
+    add(g, ball, pad, [-0.05, 0.1 + y * 0.5 + (i % 3 === 0 ? 0 : 0.03), z], [0.012, 0.05, 0.035]);
+  });
+  add(g, new CapsuleGeometry(0.065, 0.22, 6, 12), skin, [0, -0.02, 0.34], [1, 1, 1], [-1.0, 0, 0]);
+  add(g, new CylinderGeometry(0.2, 0.2, 0.17, 24), soft("#ff6b35"), [0.3, -0.04, 0], [1, 1, 0.9], [0, 0, Math.PI / 2]);
+  add(g, new CapsuleGeometry(0.13, 0.4, 6, 14), soft("#2f9469"), [0.62, -0.04, 0], [1, 1, 1], [0, 0, Math.PI / 2]);
+  return g;
+}
+
+// A clenched fist: a round block, four finger knuckles in a row at the front, the thumb folded over them. Knuckles to -x.
+function fist() {
+  const g = new Group();
+  const skin = soft("#ffd9b3", 0.5), crease = soft("#e8a37a", 0.5);
+  add(g, ball, skin, [0.02, 0, 0], [0.27, 0.27, 0.3]);
+  for (let i = 0; i < 4; i++) {
+    const z = -0.2 + i * 0.133;
+    add(g, ball, skin, [-0.2, 0.1, z], [0.12, 0.1, 0.075]); // knuckle
+    add(g, ball, crease, [-0.255, 0.0, z], [0.03, 0.12, 0.06]); // the curled finger's seam
+    add(g, ball, skin, [-0.2, -0.1, z], [0.1, 0.09, 0.07]); // finger tip
+  }
+  add(g, new CapsuleGeometry(0.075, 0.3, 6, 12), skin, [-0.2, -0.17, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
   add(g, new CylinderGeometry(0.2, 0.2, 0.17, 24), soft("#ff6b35"), [0.34, 0, 0], [1, 1, 0.9], [0, 0, Math.PI / 2]);
   add(g, new CapsuleGeometry(0.13, 0.4, 6, 14), soft("#2f9469"), [0.66, 0, 0], [1, 1, 1], [0, 0, Math.PI / 2]);
   return g;
@@ -75,7 +96,12 @@ function fish() {
   return g;
 }
 
-export const makeWeapon = (id: Weapon, key: BufferGeometry): Group => (id === "hand" ? hand() : id === "hammer" ? hammer() : id === "cap" ? keycap(key) : fish());
+// The hands are drawn bigger than a real one, so that they are seen against the character.
+const big = (g: Group, k: number) => {
+  g.scale.setScalar(k);
+  return new Group().add(g);
+};
+export const makeWeapon = (id: Weapon, key: BufferGeometry): Group => (id === "hand" ? big(palm(), 1.4) : id === "fist" ? big(fist(), 1.4) : id === "hammer" ? hammer() : id === "cap" ? keycap(key) : fish());
 
 /** A boxing glove, thumb towards the middle of the body (`s` -1 left, 1 right). */
 export function glove(s: number) {
@@ -95,19 +121,16 @@ export function swelling() {
   return g;
 }
 
-/** Two sticking plasters crossed, lying in the xy plane. */
-export function plaster() {
+/** A bruise on the body: a purple blotch with a green-yellow rim and two little stars beside it, lying in the xy plane. */
+export function bruise() {
   const g = new Group();
-  const tan = soft("#f2bd85", 0.7), pad = soft("#ffe6c8", 0.8);
-  const strip = new BoxGeometry(0.27, 0.115, 0.018);
-  const end = new CylinderGeometry(0.0575, 0.0575, 0.018, 18);
-  for (const turn of [0.75, -0.75]) {
-    const one = new Group();
-    add(one, strip, tan);
-    for (const s of [-1, 1]) add(one, end, tan, [s * 0.135, 0, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
-    add(one, new BoxGeometry(0.1, 0.1, 0.024), pad);
-    one.rotation.z = turn;
-    g.add(one);
+  add(g, ball, soft("#c9a24a", 0.6), [0, 0, 0], [0.24, 0.17, 0.012]);
+  add(g, ball, soft("#8a5fc4", 0.55), [0.01, 0, 0.008], [0.17, 0.115, 0.012]);
+  add(g, ball, soft("#5b3a9c", 0.55), [0.02, 0.01, 0.014], [0.09, 0.06, 0.01]);
+  const star = soft("#ffd24a", 0.4);
+  for (const [x, y, r] of [[-0.2, 0.17, 0.3], [0.22, -0.14, -0.2]]) {
+    for (let i = 0; i < 2; i++) add(g, ball, star, [x, y, 0.02], [0.075, 0.02, 0.012], [0, 0, r + i * 1.0472 * 1.5]);
+    add(g, ball, star, [x, y, 0.02], [0.03, 0.03, 0.012]);
   }
   return g;
 }

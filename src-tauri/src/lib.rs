@@ -558,11 +558,6 @@ fn get_rage(state: State<'_, AppState>) -> rage::View {
 }
 
 #[tauri::command]
-fn pet_rage(state: State<'_, AppState>) {
-    state.rage.lock().unwrap().pet(state.launched.elapsed());
-}
-
-#[tauri::command]
 fn send_test_notification(app: AppHandle) -> Result<(), String> {
     toast::show(&app, 0, true)
 }
@@ -784,8 +779,7 @@ pub fn run() {
             hide_panel,
             get_hits,
             add_hit,
-            get_rage,
-            pet_rage
+            get_rage
         ])
         .build(tauri::generate_context!())
         .expect("error while running Keyduck")
