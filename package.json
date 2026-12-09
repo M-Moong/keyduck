@@ -6,7 +6,6 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
     "tauri": "tauri",
     "e2e": "sh src-tauri/scripts/build-e2e-macos.sh >/dev/null && wdio run e2e/wdio.conf.mjs"

@@ -105,6 +105,9 @@ let focused: number | null = null;
 // Bumped by every tracking-changed event, so a dashboard read that started earlier cannot overwrite it.
 let trackingSeq = 0;
 
+// The "모션 보기" panel: `pnpm dev`, and builds made with VITE_DEV_PANEL=1 (the e2e build). Never in a release.
+const DEV_PANEL = import.meta.env.DEV || !!import.meta.env.VITE_DEV_PANEL;
+
 const clicksOf = (c: Counts) => c.left + c.right + c.middle;
 
 // Waiting for the permission is not a pause.
@@ -270,13 +273,15 @@ function sayHeal(done: boolean) {
 const PREVIEWS = [10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 let previews = 0;
 function previewCare() {
-  const care = PREVIEWS[previews % PREVIEWS.length];
-  const boom = Math.random() < 0.5;
-  if (!stage.preview(care, boom, care === 10)) return;
-  previews++;
+  if (playCare(PREVIEWS[previews % PREVIEWS.length], Math.random() < 0.5)) previews++;
+}
+
+function playCare(care: number, boom: boolean) {
+  if (!stage.preview(care, boom, care === 10)) return false;
   visit.forEach(clearTimeout);
   sayRage(boom ? "boom" : "tired");
   if (care === 10) startVisit(0);
+  return true;
 }
 
 function onReport(r: Report) {
@@ -309,7 +314,9 @@ function onReport(r: Report) {
   void record(["hit", r.weapon, ...(r.outcome === "crit" ? ["crit"] : []), ...(r.ko ? ["ko"] : [])], r.combo);
 }
 
+let quietUntil = 0; // the dev panel's motions are not recorded
 async function record(kinds: string[], combo: number) {
+  if (performance.now() < quietUntil) return;
   try {
     hitStats = await invoke<HitStats>("add_hit", { kinds, combo });
     renderHits();
@@ -898,7 +905,7 @@ function bindUi() {
 async function init() {
   if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
   stage = new Stage($("stage"));
-  if (import.meta.env.DEV || import.meta.env.VITE_E2E) Object.assign(window, { __stage: stage, __spots: SPOTS }); // for looking at motions from a test page and from pnpm e2e
+  if (DEV_PANEL) Object.assign(window, { __stage: stage, __spots: SPOTS }); // for looking at motions from a test page and from pnpm e2e
   stage.onReport = onReport;
   stage.onPoke = () => (blown ? sayResting("patient") : running ? sayHit("hit") : say("stopped", true));
   stage.popWord = (boom) => t(boom ? "popBoom" : "popSpent");
@@ -923,6 +930,20 @@ async function init() {
   addEventListener("keydown", (e) => e.key === "Escape" && stage.stopHeal());
   buildTiles();
   bindHits();
+  if (DEV_PANEL)
+    (await import("./dev-panel")).mountDevPanel({
+      stage,
+      care: playCare,
+      hush: () => visit.forEach(clearTimeout),
+      milestone: () => playMilestone((Math.floor(counts.keys / MILESTONE) + 1) * MILESTONE),
+      wear: (character) => {
+        settings = { ...settings, character };
+        renderSettings();
+        void applyLook();
+      },
+      sync: syncStage,
+      quiet: (ms) => (quietUntil = performance.now() + ms),
+    });
 
   // All listeners are registered and awaited before the first dashboard read, so no event is missed.
   try {

@@ -1,0 +1,343 @@
+// Dev only: "모션 보기", a button for everything the character can show. main.ts loads it behind DEV_PANEL, so a
+// release build has none of it. Nothing played here is recorded, and the marks stuck on here are not saved.
+// It reaches into the stage's private fields on purpose, so the shipped code needs no hooks for it.
+import "./dev-panel.css";
+import type { CharId } from "./character/chars";
+import { Hits, WEAPONS, type Outcome, type Weapon } from "./character/hit";
+import { Mood, type Tier } from "./character/mood";
+import { FIDGETS, MOTIONS, type MotionId } from "./character/motions";
+import type { Marks } from "./character/marks";
+import type { Blown } from "./character/rest";
+import type { Show } from "./character/show";
+import type { Stage } from "./character/stage";
+import * as wounds from "./character/wounds";
+
+export interface DevHooks {
+  stage: Stage;
+  /** One care scene with its talk; false when the stage is not ready for it. */
+  care(care: number, boom: boolean): boolean;
+  /** Stops the doctor's talk. */
+  hush(): void;
+  milestone(): void;
+  /** Another character, on screen only. */
+  wear(id: CharId): void;
+  /** Back to counting or paused, as the app really is. */
+  sync(): void;
+  /** Nothing is recorded for this many milliseconds. */
+  quiet(ms: number): void;
+}
+
+type Inside = { show: Show | null; previewing: Blown | null; wake(): void };
+type Act = [id: string, label: string, run: () => void];
+
+const NAMES: Record<MotionId, string> = {
+  blown: "", // the care scenes drive this one
+  idle: "대기", sleep: "잠", rest: "일시정지 휴식",
+  hold: "안고 치기", sit: "앉아 치기", toe: "발끝", peck: "쪼기", bored: "지루함", lounge: "비스듬히 눕기", peep: "숨었다 내밀기", crane: "학 자세",
+  stomp: "발 구르기", tramp: "트램펄린", dance: "춤", butt: "엉덩이", drum: "드럼", carry: "들고 치기", surf: "서핑", piano: "피아노", wheel: "옆돌기",
+  smash: "내려치기", flop: "배치기", spin: "회전", butt2: "엉덩이 연타", juggle: "저글링", slam: "키보드 휘두르기", run: "달리기", headspin: "헤드스핀", mill: "풍차", rodeo: "로데오",
+  pant: "헉헉", fan: "부채질",
+  faceplant: "얼굴 박기", puddle: "녹아내림", timber: "통나무 쓰러짐", soul: "영혼 가출", crawl: "기어가기", overheat: "과열", beetle: "뒤집힘", balloon: "풍선",
+  greet: "인사",
+  down: "뻗음", getup: "일어나기", cry: "울며 치기 (강아지)", strike: "파업 (오리)", guard: "가드 (고양이)",
+  flip: "공중제비", trophy: "트로피", disco: "디스코",
+};
+const FIDGET_NAMES: Record<keyof typeof FIDGETS, string> = { stretch: "기지개", yawn: "하품", tilt: "갸웃", hop: "깡충", flap: "파닥", shake: "부르르", wash: "세수", peek: "엿보기" };
+const CARE_NAMES = ["반창고", "얼음주머니", "붕대", "링거", "알약", "충전", "파스", "목욕", "죽", "공중 스트레칭", "병원 (염소 의사)"];
+const WEAPON_NAMES: Record<Weapon, string> = { hand: "손바닥", fist: "주먹", hammer: "뿅망치", cap: "키캡", fish: "생선" };
+// Keys a second that look like each kind of work.
+const PACE: Record<Tier, number> = { slow: 500, normal: 200, fast: 100 };
+
+export function mountDevPanel(h: DevHooks) {
+  const { stage } = h;
+  const inside = stage as unknown as Inside;
+  let timers: number[] = [];
+  let tool = stage.tool;
+  let petting = false;
+  // During a first-aid round: puts the stored marks back as they were before it, since the round saves what is left.
+  let aid: (() => void) | null = null;
+  const endAid = () => {
+    stage.stopHeal();
+    aid?.();
+  };
+
+  // While something plays, real typing and the real gauge stay out of it; a real rest still comes and goes.
+  let playing = false;
+  const keys = stage.keys.bind(stage);
+  const rage = stage.rage.bind(stage);
+  stage.keys = (n) => void (playing || keys(n));
+  stage.rage = (heat, blown) => void ((playing && !blown && !inside.show?.blown) || rage(heat, blown));
+
+  const later = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
+  const every = (ms: number, fn: () => void) => {
+    const id = window.setInterval(fn, ms);
+    timers.push(id);
+    return id;
+  };
+  const marksOf = (show: Show) => (show as unknown as { marks: Marks }).marks;
+  const wear = (show: Show, list: wounds.Wound[]) => marksOf(show).set((show.marked = list));
+  const saved = (show: Show) => wounds.load(localStorage, show.ch.id);
+
+  // Drops whatever is being shown, so the next one starts at once. False during a real rest or before the 3D stage.
+  function reset() {
+    const { show, previewing } = inside;
+    if (!show || (show.blown && !previewing)) return false;
+    timers.forEach(clearTimeout); // clears intervals as well
+    timers = [];
+    playing = false;
+    h.hush();
+    h.quiet(500);
+    if (petting) {
+      petting = false;
+      show.pet.down = false;
+      show.pet.point(show.pet.px, show.pet.py, false);
+      stage.tool = tool;
+    }
+    if (previewing) previewing.until = 0;
+    endAid();
+    stage.rage(0, null);
+    show.brawl.reset();
+    delete (show.brawl.hits as Partial<Hits>).hit;
+    const mood = (show as unknown as { mood: Mood }).mood;
+    delete (mood as Partial<Mood>).press;
+    mood.reset();
+    Object.assign(show, { due: [], fid: null });
+    h.sync();
+    show.home();
+    inside.wake();
+    return true;
+  }
+
+  // Plays for `ms`, unrecorded, and then it is itself again.
+  function play(ms: number, run: (show: Show) => void) {
+    if (!reset()) return;
+    const show = inside.show!;
+    h.quiet(ms + 500);
+    stage.setRunning(true);
+    playing = true;
+    run(show);
+    inside.wake();
+    later(ms, reset);
+  }
+
+  const typing = (ms: number, until: number) => {
+    keys(1);
+    const id = every(ms, () => keys(1));
+    later(until, () => clearInterval(id)); // this one only: clearInterval would stop the way back as well
+  };
+
+  function motion(id: MotionId, variant?: number) {
+    const m = MOTIONS[id];
+    play((m.dur ?? 5) * 1000, (show) => {
+      const tier = m.group as Tier;
+      if (!(tier in PACE)) return show.play(id, variant);
+      // Working motions only last while keys come in, and the pace must not pick another one.
+      const mood = (show as unknown as { mood: Mood }).mood;
+      mood.press = (now) => (Mood.prototype.press.call(mood, now), (mood.tier = tier));
+      mood.tier = tier;
+      show.play(id, variant);
+      typing(PACE[tier], 5000);
+    });
+  }
+
+  // One blow with the outcome already decided; `daze` makes it the one that staggers or knocks out.
+  function blow(show: Show, weapon: Weapon, outcome: Outcome = "hit", { x = 0.2, y = 0, daze }: { x?: number; y?: number; daze?: number } = {}) {
+    const { hits } = show.brawl;
+    hits.hit = (now, who) => {
+      delete (hits as Partial<Hits>).hit;
+      if (outcome === "miss" || outcome === "block" || outcome === "counter") return { outcome, combo: 0, ko: false };
+      if (daze !== undefined) hits.daze = daze;
+      const rolls = [0.999, outcome === "crit" ? 0 : 0.999]; // no dodge, then the critical or not
+      return Hits.prototype.hit.call(hits, now, who, () => rolls.shift()!);
+    };
+    const c = canvas();
+    show.brawl.strike(weapon, x, y, c.clientWidth / 2, c.clientHeight / 2);
+  }
+  const canvas = () => document.querySelector<HTMLCanvasElement>("#stage canvas")!;
+
+  const hit = (weapon: Weapon, outcome?: Outcome, opts?: Parameters<typeof blow>[3], ms = 2500) => play(ms, (show) => blow(show, weapon, outcome, opts));
+  const knockOut = (then?: (show: Show) => void, ms = 13_000) =>
+    play(ms, (show) => {
+      blow(show, "hammer", "hit", { y: 0.7, daze: 29 });
+      then?.(show);
+    });
+
+  // The petting hand over the character, at a place given as in Show.locate.
+  function stroke(x: number, y: number, ms = 3000) {
+    const show = inside.show!;
+    const c = canvas().getBoundingClientRect();
+    const host = document.querySelector("#stage")!.getBoundingClientRect();
+    const cx = host.x + host.width / 2 - c.x;
+    const cy = host.y + host.height / 2 - c.y;
+    const a = show.locate(cx, cy);
+    const b = show.locate(cx + 20, cy + 20);
+    if (!a || !b) return;
+    const px = cx + ((x - a.x) * 20) / (b.x - a.x);
+    const py = cy + ((y - a.y) * 20) / (b.y - a.y);
+    if (!petting) tool = stage.tool;
+    petting = true;
+    stage.tool = "pet";
+    let t = 0;
+    const move = () => {
+      show.pet.point(px + Math.sin((t += 0.3)) * 10, py, true);
+      show.pet.down = true;
+      inside.wake();
+    };
+    move();
+    every(50, move);
+    later(ms, () => {
+      show.pet.down = false;
+    });
+  }
+
+  function addMarks(n: number) {
+    const show = inside.show;
+    if (!show) return;
+    let list = show.marked;
+    for (let i = 0; i < n; i++) list = wounds.add(list, [0, 1, 2, 6][list.length % 4]); // one of each kind in turn
+    wear(show, list);
+    inside.wake();
+  }
+
+  function firstAid() {
+    if (!reset()) return;
+    const show = inside.show!;
+    if (!show.marked.length) addMarks(5);
+    if (!stage.heal()) return;
+    h.quiet(Infinity);
+    const before = saved(show);
+    const id = show.ch.id;
+    const watch = window.setInterval(() => {
+      if (show.healing) return;
+      aid?.();
+      h.quiet(500);
+      later(2000, () => show.ch.id === id && wear(show, before));
+    }, 100);
+    aid = () => {
+      aid = null;
+      clearInterval(watch);
+      wounds.save(localStorage, id, before);
+    };
+  }
+
+  // The real kit button, over marks stuck on here: that round is not to be recorded either.
+  document.querySelector(".arena")!.addEventListener(
+    "click",
+    (e) => {
+      const { show } = inside;
+      if (!show || !(e.target as Element).closest("#kit") || JSON.stringify(show.marked) === JSON.stringify(saved(show))) return;
+      e.stopPropagation();
+      firstAid();
+    },
+    true,
+  );
+
+  // Other marks on the character, not saved.
+  const stick = (list: (show: Show) => wounds.Wound[], more = 0) => () => {
+    const { show } = inside;
+    if (!show) return;
+    endAid();
+    wear(show, list(show));
+    addMarks(more);
+    inside.wake();
+  };
+
+  const motions = (...groups: string[]): Act[] =>
+    (Object.keys(MOTIONS) as MotionId[])
+      .filter((id) => groups.includes(MOTIONS[id].group) && id !== "getup")
+      .map((id) => [`motion:${id}`, NAMES[id], () => motion(id)]);
+
+  const groups: [string, Act[]][] = [
+    ["타자: 느리게", motions("slow")],
+    ["타자: 보통", motions("normal")],
+    ["타자: 빠르게", motions("fast")],
+    ["연타 · 열받음", [
+      ...[30, 60, 85].map((heat): Act => [`heat:${heat}`, `게이지 ${heat}%`, () => play(8000, () => (rage(heat, null), typing(120, 4000)))]),
+      ["rush", "연타 후 헉헉", () => play(9000, () => (rage(70, null), typing(100, 3000)))],
+      ...motions("pant"),
+    ]],
+    ["쓰러짐 동작", motions("collapse")],
+    ["대기 · 쉬기", [
+      ...motions("idle", "paused", "greet"),
+      ...(Object.keys(FIDGETS) as (keyof typeof FIDGETS)[]).map((k): Act => [`fidget:${k}`, FIDGET_NAMES[k], () => play(FIDGETS[k].d * 1000 + 300, (show) => Object.assign(show, { fid: { ...FIDGETS[k], t: 0 } }))]),
+      ["stir", "클릭에 출렁", () => play(1500, () => stage.stir(2.4))],
+    ]],
+    ["타격", [
+      ...WEAPONS.flatMap((w): Act[] => [
+        [`hit:${w}`, WEAPON_NAMES[w], () => hit(w)],
+        [`crit:${w}`, `${WEAPON_NAMES[w]} 치명타·날아가기`, () => hit(w, "crit")],
+      ]),
+      ["combo", "콤보 8연타", () => play(5000, (show) => { for (let i = 0; i < 8; i++) later(i * 220, () => blow(show, "fist", "hit", { x: i % 2 ? 0.5 : -0.5 })); })],
+      ["lump", "머리에 혹", () => hit("hammer", "crit", { y: 0.8 }, 6000)],
+      ["bruise", "몸에 멍", () => hit("fist", "crit", { y: -0.3 }, 6000)],
+      ["typinghit", "타자 중 맞고 울기", () => play(4500, (show) => (typing(150, 3500), later(300, () => blow(show, "hand"))))],
+      ["dizzy:wobbly", "비틀비틀", () => hit("hand", "hit", { daze: 9 })],
+      ["dizzy:stars", "별 보임", () => hit("hand", "hit", { daze: 19 })],
+      ["miss", "피하기 (MISS)", () => hit("hand", "miss")],
+      ["block", "막기 (고양이)", () => hit("hand", "block")],
+      ["counter", "반격 (고양이)", () => hit("hand", "counter")],
+    ]],
+    ["넉아웃", [
+      ["ko", "넉아웃 (10초 눕기)", () => knockOut()],
+      ["kick", "누운 채 툭툭 차기", () => knockOut((show) => [1500, 2300, 3100].forEach((at) => later(at, () => blow(show, "fist"))))],
+      ...[0, 1, 2].map((v): Act => [`getup:${v}`, `일어나기 ${v + 1}`, () => motion("getup", v)]),
+      ...motions("hurt").filter(([id]) => id !== "motion:down"),
+    ]],
+    ["쓰다듬기", [
+      ["pet:head", "머리", () => play(4000, () => stroke(0, 0.7))],
+      ["pet:cheek", "볼", () => play(4000, () => stroke(0.6, 0))],
+      ["pet:belly", "배", () => play(4000, () => stroke(0, -0.7))],
+      ["pet:long", "오래 (녹아내림)", () => play(11_000, () => stroke(0, 0.7, 10_000))],
+      ["pet:makeup", "맞은 뒤 화해", () => knockOut(() => later(1500, () => stroke(0, 0.7)), 6000)],
+    ]],
+    ["폭발 · 치료", CARE_NAMES.flatMap((name, care): Act[] =>
+      [true, false].map((boom): Act => [`care:${care}:${boom ? "boom" : "tired"}`, `${boom ? "폭발" : "탈진"} ${name}`, () => {
+        if (!reset()) return;
+        stage.setRunning(true);
+        // The stage ends the scene by itself after twenty seconds.
+        if (h.care(care, boom)) later(20_200, reset);
+      }]),
+    )],
+    ["상처 · 구급상자", [
+      ["marks:1", "상처 +1", stick((show) => show.marked, 1)],
+      ["marks:5", "상처 5개 (상자 등장)", stick(() => [], 5)],
+      ["marks:10", "상처 10개 (상자 들썩)", stick(() => [], 10)],
+      ["marks:all", "온몸 12개", stick((show) => show.marked, wounds.SPOTS.length)],
+      ["heal", "구급상자 치료 시작", firstAid],
+      ["healall", "치료 중 한 번에 떼기", () => { if (!inside.show?.healing) firstAid(); later(800, () => stage.healAll()); }],
+      ["marks:0", "모두 떼기", stick(() => [])],
+      ["marks:saved", "저장된 상처로", stick(saved)],
+    ]],
+    ["연출 · 캐릭터", [
+      ...(["duck", "dog", "cat"] as const).map((id, i): Act => [`char:${id}`, `${["오리", "강아지", "고양이"][i]}로 바꾸기`, () => reset() && h.wear(id)]),
+      ["twirl", "얼굴 바꿀 때 빙글", () => play(1500, (show) => show.twirl(() => {}))],
+      ["milestone", "마일스톤 축하·토스트", () => play(4500, () => h.milestone())],
+      ...motions("party"),
+    ]],
+  ];
+
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => Object.assign(document.createElement(tag), { textContent: text });
+  const panel = el("details");
+  panel.id = "devpanel";
+  const body = el("div");
+  const stop = el("button", "■ 원래대로");
+  stop.type = "button";
+  stop.dataset.act = "reset";
+  stop.addEventListener("click", reset);
+  body.append(stop);
+  for (const [title, acts] of groups) {
+    const group = el("details");
+    const list = el("div");
+    for (const [id, label, run] of acts) {
+      const b = el("button", label);
+      b.type = "button";
+      b.dataset.act = id;
+      b.addEventListener("click", run);
+      list.append(b);
+    }
+    group.append(el("summary", title), list);
+    body.append(group);
+  }
+  panel.append(el("summary", "모션 보기"), body);
+  document.querySelector(".scene")!.append(panel);
+}

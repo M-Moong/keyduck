@@ -14,7 +14,6 @@ The files that fall under this reservation are:
 - `src/assets/`
 - `src-tauri/icons/`
 - `docs/images/`
-- `legacy/orange-character/`
 
 ## What you may do
 
