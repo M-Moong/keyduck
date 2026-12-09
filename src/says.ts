@@ -377,6 +377,158 @@ export const HIT_LINES = {
 } satisfies Record<Day["character"], Record<string, Line[]>>;
 export type HitSay = keyof (typeof HIT_LINES)["cat"];
 
+// The rage gauge: what each says on the way up, at the top and back again.
+export const RAGE_LINES = {
+  duck: {
+    warm: [
+      ["하나도 안 힘든데요?", "Me? Not tired at all."],
+      ["땀 아니에요. 물기예요.", "Not sweat. I'm a duck."],
+      ["이 정도는 몸풀기죠, 꽥.", "That was just a warm-up."],
+    ],
+    hot: [
+      ["안 힘들다니까요!", "I SAID I'm fine!"],
+      ["김 나는 건 기분 탓이에요.", "You're imagining the steam."],
+      ["씩… 씩… 거뜬해요!", "Huff… puff… easy!"],
+    ],
+    boiling: [
+      ["더는 못 참아요!", "I can't take it any more!"],
+      ["삐이이! 물 끓어요!", "WHEEE! Kettle's boiling!"],
+    ],
+    boom: [
+      ["꽤애애액!!", "QUAAACK!!"],
+      ["꽥!! 결국 터졌어요!", "QUACK!! There I go!"],
+    ],
+    tired: [
+      ["안 힘든… 데… 요…", "Not… tired… at all…"],
+      ["꽥… 배터리가…", "Quack… battery…"],
+    ],
+    back: [
+      ["봤죠? 멀쩡해요!", "See? Good as new!"],
+      ["아무 일도 없었어요, 꽥.", "Nothing happened. Quack."],
+      ["다시 갑시다!", "Back to it!"],
+    ],
+  },
+  dog: {
+    warm: [
+      ["헥헥, 잘 따라가고 있죠?", "Pant, keeping up, right?"],
+      ["더워도 재밌어요, 멍!", "Warm but fun! Woof!"],
+      ["저 아직 쌩쌩해요!", "Still going strong!"],
+    ],
+    hot: [
+      ["따, 따라갈게요, 멍!", "I-I'll keep up! Woof!"],
+      ["헥헥헥… 같이 가요!", "Pant pant… wait for me!"],
+      ["김이 나요… 좋은 건가요?", "I'm steaming… is that good?"],
+    ],
+    boiling: [
+      ["더는 못 참아요!", "I can't take it any more!"],
+      ["눈이 빙글빙글해요…", "Everything's spinning…"],
+    ],
+    boom: [
+      ["미안해요오오!!", "SORRYYYY!!"],
+      ["멍!! 터져서 미안해요!", "WOOF!! Sorry I popped!"],
+    ],
+    tired: [
+      ["미안… 발이 안 움직여요…", "Sorry… my paws stopped…"],
+      ["멍… 잠깐만 누울게요…", "Woof… lying down a sec…"],
+    ],
+    back: [
+      ["다 나았어요! 또 해요!", "All better! Again!"],
+      ["기다려 줘서 고마워요, 멍!", "Thanks for waiting! Woof!"],
+      ["꼬리 다시 돌아요!", "Tail's wagging again!"],
+    ],
+  },
+  cat: {
+    warm: [
+      ["…좀 덥다냥.", "…It's a bit warm."],
+      ["꼬리가 그냥 움직인 거다냥.", "The tail moves on its own."],
+      ["슬슬 적당히 하라냥.", "Time to ease off."],
+    ],
+    hot: [
+      ["그만 좀 치라냥!", "Enough typing already!"],
+      ["털이 서기 시작했다냥.", "My fur is standing up."],
+      ["씩씩… 봐주고 있는 거다냥.", "Huff… I'm being patient."],
+    ],
+    boiling: [
+      ["더는 못 참는다냥!", "I can't take it any more!"],
+      ["크르르… 마지막 경고다냥.", "Grrr… last warning."],
+    ],
+    boom: [
+      ["하아아악!!", "HISSSSS!!"],
+      ["캬악!! 경고했다냥!", "HSSS!! I warned you!"],
+    ],
+    tired: [
+      ["…오늘 영업 끝이다냥.", "…Closed for the day."],
+      ["손가락 하나 못 든다냥…", "Can't lift a toe…"],
+    ],
+    back: [
+      ["흥, 낮잠 좀 잔 거다냥.", "Hmph. Just a catnap."],
+      ["이번만 다시 해 준다냥.", "One more time, for you."],
+      ["털 다 골랐다냥.", "Fur's in order again."],
+    ],
+  },
+} satisfies Record<Day["character"], Record<string, Line[]>>;
+export type RageSay = keyof (typeof RAGE_LINES)["cat"];
+
+// While resting: what a key or a blow gets.
+export const REST_LINES = {
+  keys: [
+    ["회복 중이에요.", "Recovering…"],
+    ["조금만 기다려 봐요.", "Give me a moment."],
+    ["지금은 손만 까딱할게요.", "Just a finger for now."],
+    ["아직이에요, 아직!", "Not yet, not yet!"],
+    ["치료 먼저 받을게요.", "Treatment first."],
+    ["20초만 쉬게 해 줘요.", "Twenty seconds, please."],
+    ["타수는 잘 세고 있어요.", "I'm still counting your keys."],
+    ["손목도 같이 쉬어요.", "Rest your wrists too."],
+    ["물 한 잔 어때요?", "How about some water?"],
+    ["기지개 한 번 켜요.", "Have a good stretch."],
+    ["곧 돌아올게요!", "Back soon!"],
+    ["재촉하면 더 아파요.", "Rushing makes it worse."],
+    ["충전 중… 삐빅.", "Charging… beep."],
+    ["눈 좀 감았다 떠요.", "Close your eyes a bit."],
+  ],
+  patient: [
+    ["환자를 때려요?!", "Hitting a patient?!"],
+    ["치료 중엔 반칙이에요!", "No hits during treatment!"],
+    ["아픈 애한테 너무해요!", "I'm hurt already!"],
+    ["지금은 휴전이에요!", "Truce! Truce!"],
+    ["그 손 내려놓으세요!", "Put that hand down!"],
+    ["병문안은 빈손으로요!", "Visitors, no weapons!"],
+    ["쓰다듬는 건 받아요.", "Pats are welcome, though."],
+  ],
+} satisfies Record<string, Line[]>;
+
+// The doctor's visit: the old goat, then the patient answers in its own way.
+export const VISIT_LINES = {
+  greet: [
+    ["에헴, 또 왔구먼… 메에", "Ahem, you again… meeeh."],
+    ["어디 보세… 자네구먼, 메에.", "Let's see… ah, you. Meeh."],
+    ["앉게나. 천천히, 천천히… 메에", "Sit. Slowly, slowly… meeh."],
+  ],
+  consult: [
+    ["오늘 {keys} 타? 무리했구먼.", "{keys} keys today? Too much."],
+    ["차트를 보니 {keys} 타라… 허허.", "Chart says {keys} keys. Hoo."],
+    ["{keys} 타라니, 젊구먼그래.", "{keys} keys? Ah, youth."],
+  ],
+  advice: [
+    ["처방은 휴식일세. 메에.", "I prescribe rest. Meeh."],
+    ["물 마시고 손목 돌리게나.", "Drink water, roll your wrists."],
+    ["또 오지는 말게… 또 올 테지만.", "Don't come back… you will."],
+  ],
+  duck: [
+    ["하나도 안 아픈데요?", "Doesn't hurt a bit."],
+    ["주사는 안 맞을 거예요, 꽥!", "No needles! Quack!"],
+  ],
+  dog: [
+    ["선생님, 죄송해요… 멍", "Sorry, doctor… woof."],
+    ["약 먹으면 또 놀아도 돼요?", "Can I play after the pill?"],
+  ],
+  cat: [
+    ["진료비는 집사가 낸다냥.", "My human pays the bill."],
+    ["수염 만지지 마라냥.", "Hands off the whiskers."],
+  ],
+} satisfies Record<string, Line[]>;
+
 export interface Day {
   hour: number;
   weekday: number; // 0 is Sunday

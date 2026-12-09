@@ -2,6 +2,11 @@ export type Lang = "ko" | "en";
 
 const en = {
   appName: "Keyduck",
+  popBoom: "BOOM!!",
+  popSpent: "Drained…",
+  booms: "Blow-ups",
+  spents: "Burnouts",
+  visits: "Doctor visits",
   counting: "Counting",
   stopped: "Paused",
   resume: "Resume",
@@ -99,6 +104,11 @@ export type Key = keyof typeof en;
 
 const ko: Record<Key, string> = {
   appName: "키덕",
+  popBoom: "펑!!",
+  popSpent: "방전…",
+  booms: "폭발",
+  spents: "탈진",
+  visits: "병원",
   counting: "집계 중",
   stopped: "일시정지",
   resume: "재개",

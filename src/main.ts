@@ -7,11 +7,12 @@ import type { Report } from "./character/brawl";
 import type { CharId } from "./character/chars";
 import { WEAPONS, type Weapon } from "./character/hit";
 import { lookOf } from "./character/look";
-import { Bag } from "./character/mood";
+import { Bag, level } from "./character/mood";
+import type { Blown } from "./character/rest";
 import { Stage } from "./character/stage";
 import { STILLS } from "./character/still";
 import { PictureError, savePicture } from "./picture";
-import { greetings, HIT_LINES, LINES, occasions, type HitSay, type Line, type Say } from "./says";
+import { greetings, HIT_LINES, LINES, occasions, RAGE_LINES, REST_LINES, VISIT_LINES, type HitSay, type Line, type RageSay, type Say } from "./says";
 
 interface HourKeys {
   keys: number;
@@ -52,6 +53,12 @@ interface Counts {
   wheel: number;
   since: string | null;
   top: TopKey[];
+}
+
+interface Rage {
+  heat: number;
+  rest: { boom: boolean; care: number; hospital: boolean } | null;
+  left: number; // milliseconds of rest
 }
 
 interface HitStats {
@@ -115,12 +122,12 @@ function showView(v: View) {
   syncStage();
 }
 
-const sayText = ({ line, goal }: { line: Line; goal: number }) => line[state.lang === "ko" ? 0 : 1].replace("{goal}", stepLabel(goal));
+const sayText = ({ line, goal }: { line: Line; goal: number }) => line[state.lang === "ko" ? 0 : 1].replace("{goal}", stepLabel(goal)).replace("{keys}", state.lang === "ko" && goal >= 10_000 ? `${Math.floor(goal / 10_000)}만` : fmt(goal));
 
 // Speech bubble: one line of a fitting kind. Global gap plus a repeat window per kind; `force` for state changes.
 function say(cats: Say | Say[], force = false, goal = (Math.floor(counts.keys / MILESTONE) + 1) * MILESTONE) {
   const now = Date.now();
-  if (!force && now - lastSay < SAY_GAP) return;
+  if (blown || (!force && now - lastSay < SAY_GAP)) return;
   const ready = [cats].flat().filter((c) => force || now - (saidAt[c] ?? 0) >= SAY_REPEAT);
   if (!ready.length) return;
   const cat = ready[(Math.random() * ready.length) | 0];
@@ -152,7 +159,65 @@ function sayHit(cat: HitSay) {
   bubble({ line: (hitBags[who + cat] ??= new Bag<Line>(own[cat] ?? HIT_LINES[who].dodge)).next(), goal: 0 });
 }
 
+// The gauge. The backend decides; here it is only shown and talked about.
+let blown: Blown | null = null;
+let heatLevel = 0;
+let visit: number[] = [];
+
+const rageLine = (key: string, lines: Line[], goal = 0, line = (hitBags[key] ??= new Bag<Line>(lines)).next()) => {
+  lastSay = Date.now();
+  bubble({ line, goal });
+};
+const sayRage = (cat: RageSay) => rageLine(`rage${settings.character}${cat}`, RAGE_LINES[settings.character][cat]);
+// Quick keys or blows during the rest leave a line up long enough to read.
+function sayResting(cat: "keys" | "patient") {
+  if (Date.now() - hitSaidAt < HIT_SAY_GAP) return;
+  hitSaidAt = Date.now();
+  rageLine(`rest${cat}`, REST_LINES[cat]);
+}
+
+// The doctor's visit is a short talk, timed from the start of the rest.
+function startVisit(since: number) {
+  const who = settings.character;
+  const talk: [number, string, Line[]][] = [
+    [4.5, "greet", VISIT_LINES.greet],
+    [8, "consult", VISIT_LINES.consult],
+    [11.5, "reply", VISIT_LINES[who]],
+    [15, "advice", VISIT_LINES.advice],
+  ];
+  visit = talk
+    .filter(([at]) => at > since)
+    .map(([at, key, lines]) => window.setTimeout(() => rageLine(`visit${who}${key}`, lines, counts.keys), (at - since) * 1000));
+}
+
+function onRage(r: Rage) {
+  const next = level(r.heat);
+  if (r.rest) {
+    const since = 20 - r.left / 1000;
+    const fresh = !blown;
+    blown = { ...r.rest, until: performance.now() + r.left };
+    stage.rage(r.heat, blown);
+    if (fresh) {
+      // The window may be opened in the middle of a rest.
+      if (since < 2) sayRage(r.rest.boom ? "boom" : "tired");
+      else rageLine("restkeys", REST_LINES.keys);
+      if (r.rest.hospital) startVisit(since);
+      if (!$("page-hits").hidden) void loadHits();
+    }
+  } else {
+    const was = blown;
+    blown = null;
+    stage.rage(r.heat, null);
+    visit.forEach(clearTimeout);
+    if (was) sayRage("back");
+    else if (next > heatLevel && running) sayRage((["warm", "hot", "boiling"] as const)[next - 1]);
+  }
+  heatLevel = next;
+}
+
 function onReport(r: Report) {
+  if (r.type === "pop") return;
+  if (r.type === "patient") return sayResting("patient");
   if (r.type === "up") return sayHit("up");
   if (r.type === "sulk") {
     if (Date.now() - sulkAt < 3500) return;
@@ -160,7 +225,8 @@ function onReport(r: Report) {
     return sayHit("kotype");
   }
   if (r.type === "pet") {
-    sayHit("pet");
+    if (!blown) sayHit("pet");
+    void invoke("pet_rage").catch((e) => showError(String(e)));
     return void record(["pet"], 0);
   }
   if (r.outcome !== "hit" && r.outcome !== "crit") return sayHit(r.outcome === "miss" ? "dodge" : r.outcome);
@@ -526,6 +592,7 @@ function noteKeys(n: number) {
   recent.push({ t: now, n });
   const kps = recent.reduce((a, s) => a + s.n, 0) / 2;
   stage.keys(n);
+  if (blown) return sayResting("keys");
   say(
     occasions({
       ...clock(),
@@ -738,7 +805,8 @@ async function init() {
   if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
   stage = new Stage($("stage"));
   stage.onReport = onReport;
-  stage.onPoke = () => (running ? sayHit("hit") : say("stopped", true));
+  stage.onPoke = () => (blown ? sayResting("patient") : running ? sayHit("hit") : say("stopped", true));
+  stage.popWord = (boom) => t(boom ? "popBoom" : "popSpent");
   buildTiles();
   bindHits();
 
@@ -746,6 +814,7 @@ async function init() {
   try {
     await Promise.all([
       listen<CountsPayload>("counts-updated", (e) => onCounts(e.payload)),
+      listen<Rage>("rage", (e) => onRage(e.payload)),
       listen<string>("last-key", (e) => showLastKey(e.payload)),
       listen<{ keys: number }>("milestone", (e) => {
         if (document.hidden || !document.hasFocus()) pendingMilestone = e.payload.keys;
@@ -794,6 +863,8 @@ async function init() {
     await loadDashboard();
     showView("dashboard");
   }
+  // A rest may be under way: the window can be opened at any time.
+  await invoke<Rage>("get_rage").then(onRage, () => {});
 }
 
 void init();

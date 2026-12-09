@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { greetings, LINES, occasions } from "../src/says.ts";
+import { greetings, LINES, occasions, RAGE_LINES, REST_LINES, VISIT_LINES } from "../src/says.ts";
 
 const DAY = { hour: 15, weekday: 3, keys: 100, clicks: 10, metres: 5, wheel: 3, minutes: 5, rate: 1, character: "duck" };
 
@@ -26,4 +26,10 @@ test("every line has both languages and appears once", () => {
   }
   for (const [cat, lines] of Object.entries(LINES))
     for (const l of lines) for (const s of l) assert.equal(s.includes("{goal}"), cat === "near" || cat === "goal", s);
+});
+
+test("every rage, rest and visit line has both languages and fits the bubble", () => {
+  const all = [...Object.values(RAGE_LINES).flatMap((c) => Object.values(c)), ...Object.values(REST_LINES), ...Object.values(VISIT_LINES)].flat();
+  assert.ok(REST_LINES.keys.length >= 12);
+  for (const [ko, en] of all) assert.ok(ko && en && ko.length <= 24 && en.length <= 34, `${ko} / ${en}`);
 });
