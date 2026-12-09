@@ -1,193 +1,147 @@
-<div align="center">
-
-**English** · [한국어](README.ko.md)
-
-<img src="src-tauri/icons/128x128.png" width="96" alt="Keyduck icon">
-
-# Keyduck (키덕)
-
-**A keycap duck that counts your key presses, and wears itself out when you type fast.**
-
-<img src="docs/images/hero-en.gif" width="880" alt="The Keyduck dashboard while typing: the duck works the keyboard and today's numbers roll up">
-
-### [Download for macOS or Windows](https://github.com/M-Moong/keyduck/releases/latest)
-
-</div>
-
-## Why Keyduck
-
-Keyduck counts how much you used your keyboard and mouse today: key presses, clicks, mouse distance and wheel turns. The fun part is who does the counting.
-
-- **A 3D keycap character that works with you.** Duck, puppy or cat. It types along, shows off when you speed up, pants after a long rush and finally collapses.
-- **A living menu bar keyboard.** The tiny icon breathes, blinks, presses its keys as you type and melts when you overdo it.
-- **Your own face on a keycap.** Put any picture on the character.
-- **A party every 10,000 keys.**
-- **Your typing stays yours.** Only totals are saved, on your computer. Nothing is sent over the network.
+**한국어** · [English](README.en.md)
 
 <div align="center">
 
-<img src="docs/images/tired.gif" width="360" alt="The duck, red and steaming after a long rush, collapses and later gets up again">
+<img src="docs/images/logo.png" width="96" alt="키덕 앱 아이콘">
+
+# 키덕 (Keyduck)
+
+**내가 누른 키를 세어 주고, 빨리 치면 지쳐서 뻗어 버리는 키캡 오리예요.**
+
+<a href="https://github.com/M-Moong/keyduck/releases/latest/download/Keyduck_macOS.dmg"><img src="docs/images/download-macos-ko.png" width="220" alt="macOS용 내려받기"></a>
+<a href="https://github.com/M-Moong/keyduck/releases/latest/download/Keyduck_Windows_setup.exe"><img src="docs/images/download-windows-ko.png" width="220" alt="Windows용 내려받기"></a>
+
+macOS (Apple Silicon · Intel) · Windows (64비트)
+
+<img src="docs/images/hero-ko.gif" width="880" alt="타자를 치면 오리가 키보드를 두드리고 오늘의 숫자가 올라가요">
+
+<sub>화면 속 숫자는 모두 예시예요.</sub>
 
 </div>
 
-## Install and first launch
+## 주요 기능
 
-Download from the [latest release](https://github.com/M-Moong/keyduck/releases/latest).
+### 오늘의 대시보드
 
-**macOS** (Apple Silicon and Intel)
+<img src="docs/images/dashboard-ko.png" width="880" alt="오늘 누른 키, 클릭, 휠 회전, 마우스 이동, 많이 누른 키, 시간대별 그래프">
 
-1. Open the `.dmg` and drag **Keyduck** into **Applications**.
-2. Open Keyduck.
-3. Click **Open System Settings** in the app and turn on **Keyduck** under **Input Monitoring**. Keyduck cannot count without it.
-4. Counting starts by itself. If the screen stays, click **Turned it on? Restart the app**.
+- 오늘 누른 키, 클릭(왼쪽·오른쪽·휠 버튼), 휠 회전, 마우스 이동 거리. 휠과 거리는 추정치예요.
+- 많이 누른 키 1·2·3등. 한글로 친 것(ㅇ)과 영어로 친 것(D)은 따로 세요.
+- 시간대별 그래프. 막대에 마우스를 올리면 그 시간에 많이 누른 키가 나와요.
+- 하루 10,000타마다 축하 팝업이 떠요.
+- 숫자는 자정에 새로 시작해요.
 
-**Windows** (64-bit)
+<img src="docs/images/hourly-ko.png" width="880" alt="14시 막대에 올리면 그 시간의 키 입력 수와 많이 누른 키가 나와요">
 
-1. Run the `-setup.exe` installer. If your computer lacks Microsoft's WebView2 runtime, the installer downloads it.
-2. Open Keyduck. There is no permission screen; counting starts at once.
+### 타자에 반응하는 캐릭터
 
-### If your computer warns you the first time
+속도에 따라 동작이 달라지고, 쉬면 졸고, 오래 몰아치면 헐떡이다가 뻗어요.
 
-Keyduck is not signed with a paid Apple or Microsoft certificate, so the first launch of a downloaded copy is stopped. Only continue if you downloaded it from this repository's releases page.
+<img src="docs/images/tired.gif" width="317" alt="오래 몰아친 뒤 빨갛게 달아오른 오리가 뻗었다가 일어나요">
 
-- **macOS:** try to open Keyduck once and close the warning (do not choose *Move to Trash*). Then open **System Settings → Privacy & Security**, scroll to **Security**, click **Open Anyway** and enter your password. The button is there for about an hour after you tried to open the app. ([Apple's guide](https://support.apple.com/guide/mac-help/mh40616/mac))
-- **Windows:** on **Windows protected your PC**, click **More info**, then **Run anyway**. Smart App Control on Windows 11, or a company policy, can block unsigned apps with no way to continue. ([Microsoft's explanation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation))
+### 때리기와 쓰다듬기
 
-## The screens
+<img src="docs/images/hit-ko.gif" width="317" alt="손바닥, 주먹, 뿅망치, 키캡, 대왕 생선으로 오리를 때려요"> <img src="docs/images/pet-ko.gif" width="317" alt="하트 손으로 오리를 쓰다듬어요">
 
-### Dashboard
+캐릭터 왼쪽에서 손바닥, 주먹, 뿅망치, 키캡 던지기, 대왕 생선을 골라 눌러요. 크리티컬과 콤보가 있고 계속 맞으면 KO돼요. 하트 손으로 쓰다듬으면 바로 화해해요. 기록은 **때리기 기록** 탭에 모여요.
 
-<img src="docs/images/dashboard-en.png" width="880" alt="Dashboard with today's key presses, clicks, wheel turns, mouse distance, top keys and the hourly chart">
+<img src="docs/images/hits-ko.png" width="880" alt="때리기 기록 탭: 때린 횟수, 크리티컬, 최고 콤보, KO, 쓰다듬기, 많이 쓴 무기">
 
-- **Key presses today**, the time counting started today, and a bar toward the next 10,000.
-- **Clicks**, split into left, right and wheel button.
-- **Wheel turns.** This is an estimate. Scrolling on a trackpad counts too.
-- **Mouse moved**, also an estimate, compared with a football field (or, if you really travel, Seoul to Busan).
-- **Most pressed today:** your top three keys. A letter key typed in Korean and in English counts apart (ㅇ and D). The key you just pressed pops up beside the number for a moment ([see Privacy](#privacy)).
-- **Counting / Pause** under the character. The character says a few words now and then. Click it to make it wobble, drag it to turn it.
+### 메뉴 막대·트레이
 
-Numbers start again at midnight. The window follows your system's light or dark appearance.
+<img src="docs/images/menubar.gif" width="320" alt="메뉴 막대 키보드가 숨 쉬고, 타자 치고, 헐떡이고, 뻗어요"> <img src="docs/images/panel-ko.gif" width="360" alt="요약 패널">
 
-### Hourly chart
+작은 키보드가 타자에 맞춰 움직여요. 왼쪽 클릭은 요약 패널, 오른쪽 클릭은 메뉴(일시정지, 대시보드, 설정, 종료)예요. **창을 닫아도 키덕은 계속 세요.**
 
-<img src="docs/images/hourly-en.png" width="880" alt="Hovering the 2 PM bar shows its key presses and the three most pressed keys">
+<img src="docs/images/toast-ko.png" width="364" alt="키보드 1만 타 돌파 팝업">
 
-Each bar is one hour of key presses and clicks together; the current hour is highlighted. Hover a bar (or move to it with Tab) to see that hour's key presses and its three most pressed keys.
+### 내 사진을 얼굴로
 
-### Menu bar or tray icon
+<img src="docs/images/picture-ko.png" width="880" alt="계란 프라이 사진을 오리 얼굴로 쓰고 크기와 위치를 맞춰요">
 
-<div align="center">
+설정에서 사진을 고르고 크기와 위치를 맞춰요. JPEG, PNG, WebP, GIF(정지 화면)를 20 MB까지 쓸 수 있어요.
 
-<img src="docs/images/menubar.gif" width="320" alt="The menu bar keyboard breathing, blinking, typing, panting, collapsing and pausing">
+## 캐릭터 소개
 
-</div>
+<img src="docs/images/characters-ko.gif" width="880" alt="설정에서 강아지, 고양이, 오리를 골라요">
 
-A small keyboard lives in the macOS menu bar or the Windows tray. It breathes and blinks while you rest, presses its keys as you type, pants after a long rush, turns into a smoking puddle after a very long one, and closes its eyes while counting is paused. On macOS it holds still when **Reduce Motion** is on.
+| <img src="docs/images/char-duck.png" width="180" alt="오리"> | <img src="docs/images/char-dog.png" width="180" alt="강아지"> | <img src="docs/images/char-cat.png" width="180" alt="고양이"> |
+| :---: | :---: | :---: |
+| **오리** | **강아지** | **고양이** |
+| 허세 많은 자신감파. 안 아픈 척, 안 힘든 척해요. | 해맑은 응원단. 뭐든 놀이예요. | 새침한 츤데레 집사 감독. 유일하게 막고 냥펀치로 반격해요. |
+| “안 아픈데요? 꽥!” | “멍! 같이 놀아요!” | “냥. 특별히 세어 줄게요.” |
+| “일부러 누운 거라니까요, 꽥.” | “놀아주는 거예요? 멍!” | “집사가 감히냥?” |
 
-**Closing the window does not quit Keyduck.** It keeps counting, and you get the window back from this icon.
+## 설치 방법
 
-### Left click: the summary panel
+위의 버튼이나 [최신 릴리스](https://github.com/M-Moong/keyduck/releases/latest)에서 내려받아요. 키덕은 유료 Apple·Microsoft 인증서로 서명하지 않아서 처음 열 때 경고가 떠요. 이 저장소에서 받은 파일일 때만 계속해 주세요.
 
-<div align="center">
+### macOS
 
-<img src="docs/images/panel-en.gif" width="360" alt="The small panel: a keycap character bounces with each key while the count rises">
+1. `Keyduck_macOS.dmg`를 열고 **Keyduck**을 **응용 프로그램** 폴더로 끌어다 놓아요.
+2. 키덕을 한 번 열어요. “확인되지 않은 개발자” 같은 경고가 뜨면 닫아요(*휴지통으로 이동*은 누르지 마세요).
+3. **시스템 설정 → 개인정보 보호 및 보안**의 **보안** 항목에서 **그래도 열기**를 누르고 암호를 입력해요. 이 버튼은 열려고 한 뒤 약 한 시간 동안 보여요. ([Apple 안내](https://support.apple.com/ko-kr/guide/mac-help/mh40616/mac))
+4. 앱에서 **시스템 설정 열기**를 누르고 **입력 모니터링**에서 **Keyduck**을 켜요. 화면이 그대로면 **켰다면 앱 다시 시작**을 눌러요.
 
-</div>
+### Windows
 
-Today's key presses, the 10,000 bar, clicks, wheel turns and mouse distance, with your character as a squishy keycap. Click the card to open the dashboard, or the gear for settings. Press Esc or click elsewhere to close it.
+1. `Keyduck_Windows_setup.exe`를 실행해요.
+2. **Windows의 PC 보호** 창(SmartScreen)이 뜨면 **추가 정보**를 누른 다음 **실행**을 눌러요. 스마트 앱 컨트롤이나 회사 정책은 서명 없는 앱을 아예 막을 수 있어요. ([Microsoft 설명](https://learn.microsoft.com/ko-kr/windows/apps/package-and-deploy/smartscreen-reputation))
+3. WebView2 런타임이 없으면 설치 파일이 내려받아요. 설치 후 바로 세기 시작해요.
 
-### Right click: the menu
+## 개인정보
 
-- Today's key presses, clicks, mouse distance and wheel turns
-- **Pause** / **Resume**
-- **Open dashboard**
-- **Settings**
-- **Quit**, which is how you stop Keyduck completely
+- **키별 1시간 합계만 이 컴퓨터에 저장해요.** 그 밖에 시간대별 클릭·마우스 이동·휠 합계, 날마다 처음 측정한 시각, 날짜별 때리기 기록, 설정, 내 사진을 저장해요.
+- **입력한 내용, 키를 누른 순서, 누른 정확한 시각은 저장하지 않아요.**
+- **입력 기록은 밖으로 보내지 않아요.** 네트워크는 업데이트를 확인하고 내려받을 때만 써요.
+- 한글·영어를 따로 세려고 글자 키를 누르는 순간 한/영 상태만 확인해요. 입력되는 글자는 읽지 않아요.
+- 대시보드가 보이는 동안에는 방금 누른 키 하나를 약 1초 보여 줘요(메모리에만 있어요). **화면 공유나 녹화를 보는 사람은 이 키로 비밀번호를 읽어 낼 수 있어요.** macOS는 보안 입력이 켜진 동안 숨기지만 켜지 않는 앱도 있고, Windows는 비밀번호 칸의 키도 보여요. 화면을 공유하기 전에 대시보드를 닫거나 일시정지해 주세요.
 
-### Milestone toast
+## 자주 묻는 질문
 
-<div align="center">
+**어떤 권한이 필요한가요?**
+macOS는 **입력 모니터링** 하나예요. 켜져 있는데도 숫자가 안 올라가면 목록에서 − 버튼으로 Keyduck을 지우고 다시 허용해 주세요. Windows는 권한 화면이 없어요.
 
-<img src="docs/images/toast-en.png" width="388" alt="A popup that says 10,000 keystrokes">
+**자동 업데이트가 되나요?**
+앱을 켠 뒤와 6시간마다 새 버전을 확인하고, 있으면 알림의 설치 버튼으로 업데이트해요. 설정의 **업데이트 확인**으로도 할 수 있어요. 1.0.0을 쓰고 있다면 앱 안 업데이트가 안 되니 한 번만 새 설치 파일을 받아 설치해 주세요.
 
-</div>
-
-Every 10,000 key presses in a day, a small card appears at the top right of the screen your pointer is on, and the character celebrates. It does not take the keyboard away from what you are typing. It leaves after a few seconds; click it to open the dashboard, or × to close it.
-
-## The characters
-
-<img src="docs/images/characters-en.gif" width="880" alt="Choosing the puppy, the cat and the duck again in settings">
-
-| You | The character |
-| --- | --- |
-| Type slowly, normally or fast | Has different moves for each pace |
-| Rest | Breathes, looks around, fidgets, and in the end falls asleep |
-| Stop after a long rush | Pants |
-| Stop after a very long rush | Gives up and collapses in one of several ways. One key press brings it back |
-| Pause counting | Sits down with the keyboard and enjoys the break |
-| Reach 10,000 keys | Celebrates |
-
-Tiredness builds up with fast typing, more slowly with normal typing, and wears off during breaks. If your system asks for reduced motion, the character is much calmer.
-
-## Your own picture as the face
-
-<img src="docs/images/picture-en.png" width="880" alt="A picture of a fried egg used as the duck's face, with size and position sliders">
-
-In **Settings**, click **Choose picture**, then adjust **Size**, **Left and right** and **Up and down**. **Normal face** brings the original back. JPEG, PNG, WebP and GIF work (a GIF does not move), up to 20 MB. iPhone HEIC photos work on macOS and usually not on Windows. A shrunk copy is saved on your computer.
-
-## Settings
-
-<img src="docs/images/settings-en.png" width="880" alt="The settings page">
-
-| Setting | What it does |
-| --- | --- |
-| Language | 한국어 or English. At first it follows your system language |
-| Character | Duck, Puppy or Cat |
-| Your own picture as the face | See above |
-| Milestone celebrations | Turns the 10,000-key popup and message on or off |
-| Send test notification | Shows the popup once |
-
-## Privacy
-
-- Saved: **per-key totals per hour, on this computer only**, together with the hourly totals of key presses, clicks, mouse distance and wheel turns, the time counting first started each day, your settings and your picture.
-- **Never saved: the text you type, the order of keys or the exact time of any key press.**
-- To count Korean and English letters apart, Keyduck checks whether the input is in Korean or English at the moment a letter key is pressed. It needs no extra permission, never reads the characters, and the result is only part of the key's name in the hourly totals. If it cannot tell, the key counts as before (D ㅇ).
-- While the dashboard window is shown, it displays the one key you pressed last, for about a second. **Anyone who can see your screen, including through screen sharing or recording, can see it, and so can read a password as you type it.** That key is held in memory only: never saved, logged or sent anywhere, and the menu bar panel and the popup do not get it. On macOS nothing is shown while secure input is on (most password fields); some apps do not turn it on. Windows has no such signal, so keys typed into password fields are shown too. Close or minimise the dashboard, or pause counting, before you share your screen.
-- **Nothing is sent over the network.**
-
-The data is in one folder. Quit Keyduck and delete the folder to erase everything:
-
+**데이터는 어디에 있나요?**
 - macOS: `~/Library/Application Support/com.desktrace.app`
 - Windows: `%APPDATA%\com.desktrace.app`
 
-## FAQ and troubleshooting
+**어떻게 삭제하나요?**
+메뉴에서 **종료**한 뒤 앱을 지우고(Windows는 설정에서 제거), 위의 데이터 폴더를 지워요.
 
-**The numbers do not move on macOS.**
-Check that Keyduck is on under **System Settings → Privacy & Security → Input Monitoring**, then restart the app. If it is on and still nothing is counted, remove Keyduck from that list with the − button, open the app and allow it again. Also check that counting is not paused.
+**창을 닫았는데 어디 갔나요?**
+메뉴 막대·트레이의 키보드 아이콘을 누르거나 키덕을 다시 실행해요. Windows는 **^** 화살표 뒤에 숨어 있을 수 있어요.
 
-**I closed the window. Where is it?**
-Click the keyboard icon in the menu bar or tray, click the Dock icon on macOS, or just open Keyduck again: only one copy runs. On Windows it may be among the hidden icons behind the **^** arrow.
+**어제 기록도 볼 수 있나요?**
+아니요. 오늘만 보여 줘요(때리기 누적은 예외예요).
 
-**How do I quit?**
-Right-click the keyboard icon and choose **Quit**.
+**어떤 키를 세나요?**
+누르고 있어도 한 번이에요. macOS는 Shift·Control·Option·Command·Caps Lock을 세지 않고, Windows는 합계에만 넣어요.
 
-**Does it start when I log in?**
-Keyduck has no setting for that.
+## 버전 기록
 
-**Can I see yesterday?**
-Not in the app. Keyduck shows today only.
+**v1.1.0** (출시 예정)
 
-**Which keys are counted?**
-Holding a key down counts once. On macOS, Shift, Control, Option, Command and Caps Lock are not counted. On Windows they are part of the total but not of the key ranking. Function keys and the number pad may count toward the total without appearing in the ranking.
+- 무기 5종으로 때리고 하트 손으로 쓰다듬기
+- 대시보드에 때리기 기록 탭 추가
+- 측정 시작 시각이 오전 12:00으로 나오던 문제 수정
 
-**Why are wheel turns and distance only estimates?**
-Mice and trackpads differ, and the system does not report real turns or centimetres.
+전체 내용은 [CHANGELOG.md](CHANGELOG.md)에 있어요.
 
-**How do I uninstall?**
-Quit, delete the app (on Windows, uninstall it from Settings), then delete the data folder above.
+## 직접 빌드하기
 
-## License
+[Node.js](https://nodejs.org), [pnpm](https://pnpm.io), [Rust](https://rustup.rs), [Tauri 2 준비물](https://v2.tauri.app/start/prerequisites/)이 필요해요.
 
-The code is under the [GNU General Public License v3.0](LICENSE): you may use, change and share it, but anything you distribute that is built on it must be released under the GPL with its full source code. The Keyduck / 키덕 name, the icons, the character designs and the pictures are **not** covered: all rights reserved, see [ASSETS-LICENSE.md](ASSETS-LICENSE.md). Version 1.0.0 was released under the MIT License.
+```sh
+pnpm install
+pnpm tauri dev
+```
 
-Building from source: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+설치 파일 빌드와 테스트는 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)(영어)를 봐 주세요.
+
+## 라이선스
+
+코드는 [GNU GPL v3.0](LICENSE)이에요. 이 코드로 만든 것을 배포하려면 전체 소스를 GPL로 공개해야 해요. 키덕 / Keyduck 이름, 아이콘, 캐릭터 디자인과 그림은 **GPL에 포함되지 않고 모든 권리가 보호돼요**([ASSETS-LICENSE.md](ASSETS-LICENSE.md)). 1.0.0 버전은 MIT 라이선스로 배포됐어요.

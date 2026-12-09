@@ -135,13 +135,13 @@ export function installMock(params: URLSearchParams) {
     send_test_notification: () =>
       params.has("testfail") ? Promise.reject("mock: notification not allowed") : undefined,
     restart_app: () => undefined,
-    "plugin:app|version": () => "1.0.0",
+    "plugin:app|version": () => "1.1.0",
     check_update: () =>
       new Promise((resolve, reject) =>
         setTimeout(() => {
           const u = params.get("update");
           if (u === "latest") resolve(null);
-          else if (u === "available") resolve("1.1.0");
+          else if (u === "available") resolve("1.2.0");
           else reject("mock: no release");
         }, 400),
       ),

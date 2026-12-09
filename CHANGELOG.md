@@ -1,10 +1,28 @@
-# Changelog
+# 버전 기록
 
-## 1.0.0
+## v1.1.0 — 출시 예정
 
-First release.
+### 추가
 
-- Daily counts of key presses, clicks, mouse distance and wheel turns, with an hourly chart and the most pressed keys, with Korean and English letters counted apart. The dashboard shows the key you just pressed.
-- 3D keycap duck, puppy and cat that react to your typing, with your own picture as the face if you like.
-- Living menu bar / tray keyboard, summary panel and a celebration every 10,000 keys.
-- English and Korean. macOS and Windows.
+- 캐릭터 때리기: 손바닥, 주먹, 뿅망치, 키캡 던지기, 대왕 생선. 크리티컬, 콤보, 어지러움, KO(10초)가 있고 캐릭터마다 다르게 맞고 피해요. 일어나는 모습은 캐릭터별로 3가지예요.
+- 쓰다듬기 손: 때린 뒤에도 쓰다듬으면 바로 화해해요.
+- 대시보드의 **때리기 기록** 탭: 때린 횟수, 크리티컬, 최고 콤보, KO, 쓰다듬기, 많이 쓴 무기.
+
+### 바뀜
+
+- 설치 파일 이름이 `Keyduck_macOS.dmg`, `Keyduck_Windows_setup.exe`로 고정됐어요.
+- 자동 업데이트 파일을 GitHub Pages에서 받아요. 1.0.0에서는 앱 안 업데이트가 안 되니 한 번만 새 설치 파일을 받아 설치해 주세요.
+- 코드 라이선스를 MIT에서 GPL-3.0으로 바꿨어요. 이름, 아이콘, 캐릭터는 계속 모든 권리를 보유해요.
+
+### 고침
+
+- 밤새 켜 두면 측정 시작 시각이 오전 12:00으로 나오던 문제. 이제 그날 첫 키를 친 시각이 나와요.
+
+## v1.0.0 — 2026-12-09
+
+### 추가
+
+- 하루 키 입력, 클릭, 마우스 이동, 휠 회전 세기. 시간대별 그래프와 많이 누른 키(한글·영어 따로).
+- 타자에 반응하는 3D 키캡 오리·강아지·고양이, 내 사진을 얼굴로 쓰기.
+- 살아 있는 메뉴 막대·트레이 키보드, 요약 패널, 1만 타 축하.
+- 한국어·영어, macOS·Windows.

@@ -189,7 +189,9 @@ jobs:
         shell: bash
         run: |
           mkdir release-files
-          cp src-tauri/target/release/bundle/nsis/*.exe src-tauri/target/release/bundle/nsis/*.exe.sig release-files/
+          # Fixed names, so that releases/latest/download/<name> in the README always works.
+          cp src-tauri/target/release/bundle/nsis/*.exe release-files/Keyduck_Windows_setup.exe
+          cp src-tauri/target/release/bundle/nsis/*.exe.sig release-files/Keyduck_Windows_setup.exe.sig
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows
