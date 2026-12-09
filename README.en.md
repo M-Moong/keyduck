@@ -103,7 +103,7 @@ Use the buttons above or the [latest release](https://github.com/M-Moong/keyduck
 On macOS only **Input Monitoring**. If it is on but nothing counts, remove Keyduck from that list with − and allow it again. Windows has no permission screen.
 
 **Does it update itself?**
-It checks after launch and every 6 hours, and offers an install button when there is a new version. You can also use **Check for updates** in Settings. Version 1.0.0 cannot update from inside the app: download and install the new file once.
+It checks after launch and every 6 hours, and offers an install button when there is a new version. You can also use **Check for updates** in Settings.
 
 **Where is the data?**
 - macOS: `~/Library/Application Support/com.desktrace.app`
