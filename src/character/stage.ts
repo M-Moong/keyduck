@@ -4,7 +4,6 @@ import type { Report } from "./brawl";
 import { FACE, type BodyId, type CharId } from "./chars";
 import type { Weapon } from "./hit";
 import { cover, type Look } from "./look";
-import { PetHand } from "./pethand";
 import type { Character } from "./rig";
 import type { Blown } from "./rest";
 import type { Shape } from "./sdf";
@@ -39,20 +38,12 @@ export class Stage {
   private last = 0;
   private recent: [number, number][] = []; // [time, keys] of the last second
   private shake = [0, 0, 0]; // px, px, degrees of the stage: kicked by each key report, decays in tick
-  private hand = document.createElement("div"); // the big soft hand that takes the cursor's place while petting
-  private mover: PetHand;
   private chosen: Weapon | "pet" = "hand";
   private previewing: Blown | null = null;
   private marked = -1; // how many marks the character on the stage has, as last told
 
   constructor(private host: HTMLElement) {
     this.still = new Still(host);
-    this.hand.className = "pethand";
-    this.hand.hidden = true;
-    this.hand.setAttribute("aria-hidden", "true");
-    this.hand.innerHTML = '<svg viewBox="0 0 32 32"><use href="#w-pet"/></svg>';
-    host.append(this.hand);
-    this.mover = new PetHand(this.hand, () => calm.matches);
     this.still.set(this.look);
     calm.addEventListener("change", () => {
       this.show?.setCalm(calm.matches);
@@ -109,7 +100,6 @@ export class Stage {
   /** The first-aid round: marks come off one by one at a click. False when there is nothing to treat. */
   heal() {
     if (!this.show?.startHeal()) return false;
-    this.hand.hidden = true;
     this.onHeal?.(true);
     this.wake();
     return true;
@@ -276,6 +266,7 @@ export class Stage {
       if (show.st.r.domElement !== this.canvas) return;
       show.setRunning(this.running); // may have changed while loading
       this.show = show;
+      show.petTool = this.chosen === "pet";
       this.rage(this.heat, this.blown); // may have changed while loading
       this.resize();
       show.step(1 / 60);
@@ -333,8 +324,8 @@ export class Stage {
   }
   set tool(t: Weapon | "pet") {
     this.chosen = t;
-    this.hand.hidden = true;
-    if (this.canvas) this.canvas.style.cursor = "";
+    if (this.show) this.show.petTool = t === "pet";
+    if (t !== "pet") this.host.closest<HTMLElement>(".scene")!.style.cursor = "";
   }
   /** Something happened between the user and the character. */
   onReport?: (r: Report) => void;
@@ -354,35 +345,26 @@ export class Stage {
   private bindPointer(canvas: HTMLCanvasElement) {
     let from: number | null = null;
     let moved = false;
-    let down = false; // the petting hand is down on the character
     const where = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
       return { px: e.clientX - r.x, py: e.clientY - r.y };
     };
-    // The hand follows the pointer over the character, lifted; pressed, it lies on the character and strokes.
-    const follow = (e: PointerEvent) => {
+    // The petting hand is in the scene and follows the pointer anywhere over the whole panel, not only the canvas.
+    const panel = this.host.closest<HTMLElement>(".scene") ?? this.host;
+    const track = (e: PointerEvent) => {
+      if (!this.show || this.chosen !== "pet") return;
       const { px, py } = where(e);
-      const at = this.show?.locate(px, py);
-      const over = this.chosen === "pet" && !!at;
-      const h = this.host.getBoundingClientRect();
-      const appeared = over && this.hand.hidden === true;
-      this.hand.hidden = !over;
-      canvas.style.cursor = over ? "none" : "";
-      if (!over) {
-        lift();
-        return;
-      }
-      this.mover.to(e.clientX - h.x, e.clientY - h.y, appeared);
-      if (down && at) this.show!.brawl.stroking(at.x, this.mover.vx / 160);
+      const over = e.target instanceof Element && !!e.target.closest("button, a, input");
+      this.show.pet.point(px, py, !over);
+      panel.style.cursor = over ? "" : "none";
       this.wake();
     };
-    // Lifting the hand ends one petting.
-    const lift = () => {
-      if (!down) return;
-      down = false;
-      this.mover.press(false);
-      this.show?.brawl.stroke(false);
-    };
+    panel.addEventListener("pointermove", track);
+    panel.addEventListener("pointerdown", track);
+    panel.addEventListener("pointerleave", () => {
+      this.show?.pet.point(this.show.pet.px, this.show.pet.py, false);
+      panel.style.cursor = "";
+    });
     canvas.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       if (this.show?.healing) return;
@@ -390,30 +372,20 @@ export class Stage {
       moved = false;
       canvas.setPointerCapture(e.pointerId);
       if (this.chosen === "pet") {
-        const { px, py } = where(e);
-        const at = this.show?.locate(px, py);
-        follow(e);
-        if (at && this.show) {
-          down = true;
-          this.mover.press(true);
-          this.show.brawl.stroke(true, at.x);
-        } else this.stir(2.4);
+        track(e);
+        if (this.show) this.show.pet.down = true;
       }
     });
     canvas.addEventListener("pointermove", (e) => {
       if (this.show?.healing) return;
-      if (this.chosen === "pet") return follow(e);
+      if (this.chosen === "pet") return;
       if (from === null || !this.show) return;
       moved ||= Math.abs(e.clientX - from) > 5;
       if (moved) this.show.orbitTo = (from - e.clientX) * 0.008;
       this.wake();
     });
-    canvas.addEventListener("pointerleave", () => {
-      lift();
-      this.hand.hidden = true;
-    });
     const end = (e: PointerEvent) => {
-      lift();
+      if (this.show) this.show.pet.down = false;
       if (this.show?.healing) {
         // First aid: a click takes a mark off, and nothing else happens.
         if (e.type === "pointerup" && e.button === 0) {
@@ -495,7 +467,6 @@ export class Stage {
     this.last = now;
     for (let left = dt; left > 1e-5; left -= 1 / 30) show.step(Math.min(left, 1 / 30));
     show.draw();
-    if (!this.hand.hidden) this.mover.step(dt);
     if (this.previewing && this.previewing.until <= performance.now()) this.rage(this.heat, null);
     if (show.marked.length !== this.marked) this.onMarks?.((this.marked = show.marked.length));
     if (this.shake.some(Boolean)) {
@@ -504,7 +475,7 @@ export class Stage {
       const [x, y, r] = this.shake;
       this.host.style.transform = this.shake.some(Boolean) ? `translate3d(${x}px,${y}px,0) rotate(${r}deg)` : "";
     }
-    this.next(this.hand.hidden ? show.want() : 60);
+    this.next(show.pet.shown || show.pet.inside ? 60 : show.want());
   };
 
   private next(fps: number) {

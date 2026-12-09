@@ -116,9 +116,6 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 .weapons button:hover { opacity: 1; }
 .weapons .rule { width: 20px; height: 2px; margin: 1px auto; border-radius: 1px; background: var(--line); }
 /* The petting hand: a big soft hand in place of the cursor, shown over the character. */
-.pethand { position: absolute; z-index: 4; left: 0; top: 0; width: 96px; height: 96px; margin: -86px 0 0 -48px; will-change: transform; pointer-events: none; filter: drop-shadow(0 8px 6px rgba(120, 40, 70, 0.28)); }
-.pethand[hidden] { display: none; }
-.pethand svg { display: block; width: 100%; height: 100%; transform-origin: 50% 85%; }
 :root[data-view="onboarding"] .weapons, :root[data-view="onboarding"] .kit { display: none; }
 /* First aid: the kit in the lower right corner, opposite the weapons. From 5 marks it shows up, from 10 it jumps. */
 .kit { position: absolute; z-index: 6; right: -10px; bottom: -8px; width: 40px; height: 40px; padding: 3px; border-radius: 50%; background: var(--chip-bg); box-shadow: var(--shadow); transform-origin: 50% 100%; }

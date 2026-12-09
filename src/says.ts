@@ -281,6 +281,16 @@ export const HIT_LINES = {
       ["이러다 녹아내리겠어요, 꽥.", "I'm melting. Quack."],
       ["세상에서 제일 좋은 손이에요.", "Best hand in the world."],
     ],
+    petcheek: [
+      ["볼은 비비는 거 아니에요, 꽥!", "No cheek rubbing, quack!"],
+      ["볼이 말랑해졌어요, 꽥.", "My cheek's gone squishy."],
+      ["손이 따뜻해서 좋아요.", "Your hand is so warm."],
+    ],
+    petbelly: [
+      ["꽥! 간지러워요, 꽈악!", "Quack! That tickles!"],
+      ["거긴 안 돼요! 푸하하!", "Not there! Hahaha!"],
+      ["배는 반칙이에요, 꽥!", "The belly is a foul, quack!"],
+    ],
     hint: [
       ["미안하면 손을 골라 쓰다듬어 보세요!", "Feeling sorry? Pick the hand and pet me!"],
       ["아래 하트 손으로 쓰다듬어 봐요.", "Try the heart hand below to pet me."],
@@ -362,6 +372,16 @@ export const HIT_LINES = {
       ["배도 만져 줄 거예요?", "Will you rub my belly too?"],
       ["계속 계속 계속요, 멍!", "Keep going, keep going!"],
       ["행복해서 눈이 감겨요…", "I'm so happy my eyes close…"],
+    ],
+    petcheek: [
+      ["볼 비비는 거 좋아요, 멍!", "I love cheek rubs, woof!"],
+      ["손에 얼굴 비빌래요, 멍멍.", "Rubbing my face on your hand."],
+      ["킁킁, 손 냄새 좋아요.", "Sniff sniff, nice hand."],
+    ],
+    petbelly: [
+      ["배 보여 줄게요! 쓱쓱, 멍!", "Belly rubs! Woof!"],
+      ["벌러덩! 더 해 주세요!", "Flop! More, please!"],
+      ["간지러워요! 하하, 멍!", "Tickles! Haha, woof!"],
     ],
     hint: [
       ["손을 골라 쓰다듬어 보세요, 멍!", "Pick the hand and pet me, woof!"],
@@ -455,6 +475,16 @@ export const HIT_LINES = {
       ["이제 그만… 아니, 계속해라냥.", "Enough… no, keep going."],
       ["골골골골… 쉿, 비밀이다냥.", "Purrrr… shh, a secret."],
       ["눈이 스르륵 감긴다냥…", "My eyes are drifting shut…"],
+    ],
+    petcheek: [
+      ["볼은 골골… 좋아요, 냥.", "Cheeks are purr-fect, meow."],
+      ["얼굴 비빌게요, 냥.", "Rubbing my face on you."],
+      ["거기, 거기가 좋아요… 골골.", "Right there… purr."],
+    ],
+    petbelly: [
+      ["배는 위험해요, 냥!", "Belly is dangerous, meow!"],
+      ["냥펀치 간다, 냥!", "Paw-punch incoming!"],
+      ["거기 만지면 물어요… 안 물게요, 냥.", "Touch that and… okay, no biting."],
     ],
     hint: [
       ["…손을 골라 쓰다듬어도 된다냥.", "…You may pick the hand and pet me."],

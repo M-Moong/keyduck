@@ -1,5 +1,6 @@
 // Director: turns key presses into motions, blends between them and decides how often to draw.
-import { Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, Vector3 } from "three";
+import { Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, Vector3 } from "three";
+import { PetHand } from "./pethand";
 import { Brawl } from "./brawl";
 import { Change } from "./change";
 import { CHARS, type CharId } from "./chars";
@@ -34,6 +35,9 @@ const storage = (): Pick<Storage, "getItem" | "setItem"> => {
     return kept;
   }
 };
+const TOUCH_M = new Matrix4();
+const V = new Vector3();
+const D = new Vector3();
 const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
 
 /** The part of the canvas, in CSS pixels, that the character is framed in. The rest is room for confetti. */
@@ -53,6 +57,9 @@ export class Show {
   readonly brawl: Brawl;
   readonly rest: Rest;
   private marks: Marks;
+  /** The petting hand in the scene; `tool` says whether the petting hand is the chosen tool. */
+  readonly pet: PetHand;
+  petTool = false;
   /** The marks this character carries: kept for each apart, over days and restarts. */
   marked: wounds.Wound[] = [];
   /** First aid is on: nothing is hit and the stage stays put until it is over. */
@@ -114,6 +121,7 @@ export class Show {
     this.brawl.calm = calm;
     this.rest = new Rest(this.st.scene, this.fx);
     this.marks = new Marks(this.st.scene);
+    this.pet = new PetHand(this.st.scene);
     const c: Cue = {
       ch: null as unknown as Character, // set by the first character()
       kb: this.kb,
@@ -310,6 +318,22 @@ export class Show {
     return Math.abs(x) <= 1.35 && y <= 1.7 && y >= -1.5 ? { x, y } : null;
   }
 
+  // The petting hand: where it is, whether it floats or lies on the character, and what the character feels.
+  private touch(dt: number) {
+    const h = this.pet;
+    const { cam } = this.st;
+    h.on = this.petTool && !this.resting && !this.healing && !this.away;
+    const at = h.on && h.inside ? this.locate(h.px, h.py) : null;
+    const by = at ? 0.75 + 0.75 * at.y : 0;
+    const to = at ? this.ch.surface(at.x, by, TOUCH_M) : null;
+    const target = to ? V.setFromMatrixPosition(to) : this.ch.bodyPoint(0, 0.75, 0.6);
+    cam.getWorldDirection(D);
+    const depth = D.dot(target.sub(cam.position));
+    const touching = !!at && h.down && h.on;
+    this.brawl.touching(touching, at, dt);
+    h.step(dt, cam, this.frame.width, this.frame.height, depth, this.calm, this.brawl.rubSpeed);
+  }
+
   setRunning(on: boolean) {
     this.running = on;
     this.due = [];
@@ -490,6 +514,7 @@ export class Show {
     this.place(p);
     this.kb.apply(p, dt);
     this.brawl.after(dt);
+    this.touch(dt);
     this.rest.after(dt, this.ch, this.now, this.away || this.id !== "blown" ? null : this.resting, this.running ? this.heat : 0, this.calm);
     if (this.fresh && (!this.resting || this.rest.elapsed(this.resting) >= this.rest.attachAt(this.resting))) {
       this.fresh = null;

@@ -149,7 +149,7 @@ function bubble(said: { line: Line; goal: number }) {
 // Being hit or petted is answered in the character's own way. Quick blows leave the line up long enough to read;
 // the big moments speak at once.
 const HIT_SAY_GAP = 2500;
-const AT_ONCE: HitSay[] = ["crit", "ko", "up", "kotype", "makeup", "petfirst", "petlong", "hint"];
+const AT_ONCE: HitSay[] = ["crit", "ko", "up", "kotype", "makeup", "petfirst", "petlong", "petcheek", "petbelly", "hint"];
 let hitSaidAt = 0;
 // `pick` names one line of the category, for the lines that go with one particular motion.
 function sayHit(cat: HitSay, pick?: number) {
@@ -188,6 +188,7 @@ function onPet(r: Extract<Report, { type: "pet" }>) {
   if (blown) return;
   if (r.makeup) sayHit("makeup");
   else if (r.nth === 1 && !petted.has(who)) sayHit("petfirst");
+  else if (r.area !== "head" && (r.nth === 1 || r.nth % 3 === 0)) sayHit(r.area === "cheek" ? "petcheek" : "petbelly");
   else if (r.nth === 8) sayHit("petlong");
   else if (r.nth % 4 === 1) sayHit("pet");
   petted.add(who);

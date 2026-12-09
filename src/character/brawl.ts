@@ -12,7 +12,7 @@ import { bruise, glove, makeWeapon, swelling } from "./weapons";
 
 export type Report =
   | { type: "hit"; outcome: Outcome; weapon: Weapon; combo: number; ko: boolean; typing: boolean; x: number; y: number }
-  | { type: "pet"; nth: number; makeup: boolean } // nth: how many pats in this go; makeup: it had been beaten
+  | { type: "pet"; nth: number; makeup: boolean; area: "head" | "cheek" | "belly" } // nth: how many pats in this go; makeup: it had been beaten
   | { type: "stroked" } // the hand was lifted: one petting is over
   | { type: "up"; variant: number }
   | { type: "sulk" }
@@ -57,7 +57,7 @@ export class Brawl {
   private react: Reaction | null = null;
   // The petting hand is down on the character. `t` is how long it has stayed, `k` how much it is felt,
   // `x` where it is across the body (-1 to 1) and `vx` how fast it sweeps, in half bodies a second.
-  private rub = { on: false, t: 0, k: 0, x: 0, vx: 0, nth: 0, heart: 0 };
+  private rub = { on: false, t: 0, k: 0, x: 0, y: 0, vx: 0, vy: 0, hx: 0, hy: 0, near: 0, nth: 0, heart: 0, area: "head" as "head" | "cheek" | "belly" };
   private dodge: { t: number; push: number } | null = null; // apart from react, so the next hit does not cut it short
   private tears = 0; // seconds of crying left
   private halo: Mesh[] = [];
@@ -91,7 +91,7 @@ export class Brawl {
 
   /** Something here still moves, so frames are worth drawing. */
   get busy() {
-    return !!this.swings.length || !!this.react || !!this.dodge || this.tears > 0 || this.rub.k > 0.002 || this.hits.down || this.hits.grudge || this.hits.daze > 0;
+    return !!this.swings.length || !!this.react || !!this.dodge || this.tears > 0 || this.rub.k > 0.002 || this.rub.near > 0.01 || this.hits.down || this.hits.grudge || this.hits.daze > 0;
   }
 
   reset() {
@@ -194,31 +194,55 @@ export class Brawl {
     }
   }
 
-  /** The petting hand comes down on the character at `x` (-1 to 1 across the body): all is forgiven. */
-  stroke(on: boolean, x = 0) {
-    const { show } = this;
-    const rub = this.rub;
-    if (on === rub.on) return;
-    rub.on = on;
-    if (!on) return void this.onReport?.({ type: "stroked" });
-    rub.x = x;
-    rub.vx = rub.t = rub.heart = 0;
-    rub.nth = 1;
-    if (show.id === "sleep") show.home();
-    show.stir(0);
-    const makeup = this.hits.down || this.hits.grudge || this.hits.daze >= WOBBLY_AT || this.tears > 0;
-    this.hits.reset();
-    this.tears = this.lumpLeft = this.patchLeft = this.gloved = 0;
-    this.react = null;
-    this.fx.love(show.ch.headTop());
-    if (show.id === "down" || show.id === "cry" || show.id === "strike" || show.id === "guard") show.home();
-    this.onReport?.({ type: "pet", nth: 1, makeup });
+  /** How fast the hand sweeps over the character, in half bodies a second; 0 when it is not on it. */
+  get rubSpeed() {
+    return this.rub.on ? Math.min(3, Math.hypot(this.rub.vx, this.rub.vy)) : 0;
   }
 
-  /** The hand moves while it is down. */
-  stroking(x: number, vx: number) {
-    this.rub.x = x;
-    this.rub.vx = vx;
+  /**
+   * Called every frame with where the hand is on the character (-1 to 1 across the body and up it), or null.
+   * Pressed on it, the character is stroked; floating over it, its eyes follow the hand.
+   */
+  touching(down: boolean, at: { x: number; y: number } | null, dt: number) {
+    const { show } = this;
+    const rub = this.rub;
+    rub.hx = at ? at.x : rub.hx;
+    rub.hy = at ? at.y : rub.hy;
+    rub.near += ((at && !show.blown ? 1 : 0) - rub.near) * (1 - Math.exp(-dt * 8));
+    if (down && at && !show.blown) {
+      if (!rub.on) {
+        rub.on = true;
+        rub.x = at.x;
+        rub.y = at.y;
+        rub.vx = rub.vy = rub.t = rub.heart = 0;
+        rub.nth = 1;
+        if (show.id === "sleep") show.home();
+        show.stir(0);
+        const makeup = this.hits.down || this.hits.grudge || this.hits.daze >= WOBBLY_AT || this.tears > 0;
+        this.hits.reset();
+        this.tears = this.lumpLeft = this.patchLeft = this.gloved = 0;
+        this.react = null;
+        show.ch.kick("s", 3);
+        this.fx.love(show.ch.headTop());
+        if (show.id === "down" || show.id === "cry" || show.id === "strike" || show.id === "guard") show.home();
+        this.onReport?.({ type: "pet", nth: 1, makeup, area: this.area() });
+      } else {
+        const k = 1 - Math.exp(-dt * 12);
+        rub.vx += ((at.x - rub.x) / Math.max(dt, 1e-3) - rub.vx) * k;
+        rub.vy += ((at.y - rub.y) / Math.max(dt, 1e-3) - rub.vy) * k;
+        rub.x = at.x;
+        rub.y = at.y;
+      }
+    } else if (rub.on) {
+      rub.on = false;
+      this.onReport?.({ type: "stroked" });
+    }
+  }
+
+  /** Which part the hand is on: the belly low down, a cheek to the side, otherwise the head. */
+  private area(): "head" | "cheek" | "belly" {
+    const { x, y } = this.rub;
+    return y < -0.45 ? "belly" : y < 0.25 && Math.abs(x) > 0.4 ? "cheek" : "head";
   }
 
   /** A key came in. While the grudge lasts, the character takes it its own way; true then. */
@@ -252,8 +276,11 @@ export class Brawl {
     if (rub.on) {
       rub.t += dt;
       rub.vx *= Math.exp(-dt * 3); // a hand held still stops sweeping
-      // A pat every second or so, for the lines.
-      if (rub.t > rub.nth * 1.1) this.onReport?.({ type: "pet", nth: ++rub.nth, makeup: false });
+      rub.vy *= Math.exp(-dt * 3);
+      rub.area = this.area();
+      // Only moving counts: the longer it is stroked, the more it melts.
+      rub.t += dt * (Math.max(0.15, Math.min(1, Math.hypot(rub.vx, rub.vy) * 1.5)) - 1);
+      if (rub.t > rub.nth * 1.1) this.onReport?.({ type: "pet", nth: ++rub.nth, makeup: false, area: rub.area });
     } else if (rub.k < 0.01) rub.k = rub.t = 0;
     if (this.react) {
       this.react.t += dt;
@@ -280,6 +307,7 @@ export class Brawl {
       p.mouth = max(p.mouth, 0.35);
     }
     if (this.rub.k > 0.01 && !hurt && !this.show.blown) this.rubbed(p, c, who, soft);
+    else if (this.rub.near > 0.02 && !hurt) this.watch(p);
     if (this.dodge && !hurt) this.evade(p, this.dodge.t, this.dodge.push, who, soft);
     const r = this.react;
     if (r) this.takeIt(p, c, r, who, soft, hurt, typing);
@@ -299,45 +327,106 @@ export class Brawl {
   }
 
   /**
-   * Being stroked: it leans into the hand, is pressed down a little and sways as the hand sweeps. The longer
-   * the hand stays, the more it melts: eyes shut, cheeks red, a purr, a wagging tail, fluffed up feathers.
+   * Being stroked: it is pressed under the hand, dragged along after it and springs back. Where the hand is decides
+   * the rest: the head melts, a cheek is rubbed against the hand, the belly tickles. The longer it is stroked
+   * slowly the more it melts; rubbed fast it only shakes.
    */
   private rubbed(p: Pose, c: Cue, who: CharId, soft: number) {
-    const { x, vx, t } = this.rub;
+    const { x, vx, t, area } = this.rub;
     const k = this.rub.k * soft;
-    const melt = smooth(1.5, 8, t); // 0 pleased, 1 melted
+    const fast = smooth(1.3, 2.6, Math.hypot(this.rub.vx, this.rub.vy));
+    const melt = smooth(1.5, 8, t) * (1 - fast); // 0 pleased, 1 melted
     const sweep = Math.max(-1.5, Math.min(1.5, vx)) * k;
+    const side = x < 0 ? -1 : 1;
+    // Dragged along by the hand, and eased back when it lets go.
+    p.x += x * 0.1 * k;
+    p.roll -= (x * 0.06 + sweep * 0.035) * k * (1 + melt * 0.5);
+    p.bx += (x * 0.04 + sweep * 0.1) * k;
+    p.y -= (0.05 + melt * 0.07) * k; // pressed down, and sinking as it melts
+    p.sq += (0.05 + melt * 0.07) * k;
+    p.pitch += melt * 0.1 * k;
+    p.roll += sin(this.now * 19) * 0.05 * fast * k; // rubbed too fast: it is shaken
     p.happy = Math.max(p.happy, this.rub.k);
     p.squint = p.ko = p.brow = 0;
     p.mouth = who === "cat" ? 0.08 : 0.3 + melt * 0.25;
     p.blush = Math.max(p.blush, this.rub.k * (0.35 + melt * 0.65));
-    p.roll -= (x * 0.09 + sweep * 0.05) * k * (1 + melt * 0.5); // leans into the hand
-    p.bx += (x * 0.06 + sweep * 0.12) * k; // sways with the strokes
-    p.y -= (0.05 + melt * 0.07) * k; // pressed down, and sinking as it melts
-    p.sq += (0.05 + melt * 0.07) * k;
-    p.pitch += melt * 0.1 * k;
+    // Fur and feathers lie down in the direction of the stroke.
+    p.earL -= sweep * 0.45;
+    p.earR -= sweep * 0.45;
+    if (area === "cheek") {
+      // Rubs its cheek against the hand.
+      p.roll -= side * 0.16 * k;
+      p.yaw -= side * 0.22 * k;
+      p.bx += sin(this.now * 5) * 0.08 * k;
+      p.mouth = 0.15;
+    } else if (area === "belly") {
+      // Ticklish: wriggles and laughs.
+      p.tw += sin(this.now * 23) * 0.09 * k;
+      p.sq += sin(this.now * 31) * 0.03 * k;
+      p.y += Math.abs(sin(this.now * 11)) * 0.05 * k;
+      p.mouth = 0.55 + abs(sin(this.now * 13)) * 0.35;
+      p.mouth = who === "cat" ? 0.3 + abs(sin(this.now * 13)) * 0.2 : p.mouth;
+    }
     if (who === "cat") {
       // Purring: a fast tremble that grows, a slow tail.
       p.sq += sin(this.now * 28) * (0.012 + melt * 0.02) * k;
       p.wag = sin(this.now * 2.4) * 0.5;
       p.tailUp = 0.5 + melt * 0.4;
-      p.earL = p.earR = 0.1;
+      if (area === "belly") {
+        // A little paw-punch every few seconds.
+        const u = t % 3;
+        const punch = bump(u / 0.4) * (u < 0.4 ? 1 : 0) * k;
+        p.hRx = lerp(p.hRx, 0.1, punch);
+        p.hRy = lerp(p.hRy, 1.0, punch);
+        p.hRz = lerp(p.hRz, 2.4, punch);
+        p.brow = punch > 0.3 ? 1 : 0;
+        p.browA = 0.6;
+        p.happy = lerp(p.happy, 0.3, punch);
+      }
     } else if (who === "dog") {
       p.wag = sin(this.now * (16 + melt * 8)) * (0.9 + melt * 0.7) * k;
       p.tailUp = 0.7;
-      p.earL = p.earR = 0.3 * k;
       p.tongue = Math.max(p.tongue, smooth(0.3, 0.6, melt));
+      if (area === "belly") {
+        // Rolls over to show its belly, paws in the air.
+        const flop = smooth(0.2, 1.1, t) * k;
+        p.pitch -= 0.35 * flop;
+        p.y -= 0.08 * flop;
+        for (const s of [-1, 1]) {
+          const S = s < 0 ? "L" : "R";
+          p[`h${S}x`] = lerp(p[`h${S}x`], s * 0.95, flop);
+          p[`h${S}y`] = lerp(p[`h${S}y`], 1.15 + sin(this.now * 9 + s) * 0.12, flop);
+          p[`h${S}z`] = lerp(p[`h${S}z`], 0.5, flop);
+        }
+        p.tongue = 1;
+      }
     } else {
-      // Feathers puff up, and the whole body wiggles a little.
+      // Feathers puff up, and the whole body wiggles a little. At first it puts on a brave face.
       p.puff = Math.max(p.puff, (0.05 + melt * 0.12) * k);
       p.wag = sin(this.now * 9) * 0.5 * k;
       p.tailUp = 0.5;
+      const brave = (1 - smooth(1, 2.6, t)) * (area === "head" ? 1 : 0.5) * k;
+      if (brave > 0.05) {
+        p.happy = lerp(p.happy, 0.15, brave);
+        p.brow = 1;
+        p.browA = 0.8;
+        p.lid = Math.max(p.lid, 0.3 * brave);
+        p.mouth = 0;
+        p.puff = Math.max(p.puff, 0.2 * brave);
+      }
     }
     this.rub.heart -= c.dt;
     if (this.rub.heart <= 0 && this.rub.k > 0.5) {
       this.rub.heart = 1.8 - melt * 1.1;
       this.fx.love(c.ch.headTop());
     }
+  }
+
+  // Before it is touched its eyes follow the hand, as it comes near.
+  private watch(p: Pose) {
+    const n = this.rub.near * (1 - this.rub.k);
+    p.lx = lerp(p.lx, Math.max(-1, Math.min(1, this.rub.hx)) * 0.9, n);
+    p.ly = lerp(p.ly, Math.max(-1, Math.min(1, this.rub.hy - 0.2)) * 0.6, n);
   }
 
   /** The duck ducks, the dog hops over it, the cat twirls aside; then each looks pleased with itself. */
