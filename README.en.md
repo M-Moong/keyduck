@@ -131,17 +131,6 @@ Holding a key counts once. macOS does not count Shift, Control, Option, Command 
 
 See [CHANGELOG.md](CHANGELOG.md) (Korean).
 
-## Build from source
-
-You need [Node.js](https://nodejs.org), [pnpm](https://pnpm.io), [Rust](https://rustup.rs) and the [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/).
-
-```sh
-pnpm install
-pnpm tauri dev
-```
-
-Installers and tests: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
-
 ## License
 
 The code is under the [GNU GPL v3.0](LICENSE): anything you distribute that is built on it must be released under the GPL with full source. The Keyduck / 키덕 name, icons, character designs and pictures are **not** covered: all rights reserved ([ASSETS-LICENSE.md](ASSETS-LICENSE.md)). Version 1.0.0 was released under the MIT License.

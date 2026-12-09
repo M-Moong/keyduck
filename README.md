@@ -131,17 +131,6 @@ macOS는 **입력 모니터링** 하나예요. 켜져 있는데도 숫자가 안
 
 전체 내용은 [CHANGELOG.md](CHANGELOG.md)에 있어요.
 
-## 직접 빌드하기
-
-[Node.js](https://nodejs.org), [pnpm](https://pnpm.io), [Rust](https://rustup.rs), [Tauri 2 준비물](https://v2.tauri.app/start/prerequisites/)이 필요해요.
-
-```sh
-pnpm install
-pnpm tauri dev
-```
-
-설치 파일 빌드와 테스트는 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)(영어)를 봐 주세요.
-
 ## 라이선스
 
 코드는 [GNU GPL v3.0](LICENSE)이에요. 이 코드로 만든 것을 배포하려면 전체 소스를 GPL로 공개해야 해요. 키덕 / Keyduck 이름, 아이콘, 캐릭터 디자인과 그림은 **GPL에 포함되지 않고 모든 권리가 보호돼요**([ASSETS-LICENSE.md](ASSETS-LICENSE.md)). 1.0.0 버전은 MIT 라이선스로 배포됐어요.
