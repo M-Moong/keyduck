@@ -16,7 +16,8 @@ OUT=src-tauri/target/universal-apple-darwin/release/bundle
 pnpm tauri build --target universal-apple-darwin --bundles app
 sh src-tauri/scripts/resign-macos.sh "$OUT/macos/Keyduck.app"
 # The updater file is made from the re-signed app (Tauri's own copy was packed before the re-signing).
-tar -czf "$OUT/macos/Keyduck.app.tar.gz" -C "$OUT/macos" Keyduck.app
+# COPYFILE_DISABLE: macOS tar would add ._ metadata entries, which the updater cannot unpack.
+COPYFILE_DISABLE=1 tar -czf "$OUT/macos/Keyduck.app.tar.gz" -C "$OUT/macos" Keyduck.app
 pnpm tauri signer sign "$OUT/macos/Keyduck.app.tar.gz"
 VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$OUT/macos/Keyduck.app/Contents/Info.plist")
 rm -rf "$OUT/dmg"
