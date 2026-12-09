@@ -5,15 +5,15 @@ import type { CharId } from "./chars";
 export const WEAPONS = ["hand", "hammer", "cap", "fish"] as const;
 export type Weapon = (typeof WEAPONS)[number];
 
-export const CRIT = { body: 0.03, head: 0.05 };
+export const CRIT = 0.02;
 /** Dizziness from here on: a hit adds 1, a critical 3. */
-export const WOBBLY_AT = 4;
-export const STARS_AT = 8;
-export const KO_AT = 12;
+export const WOBBLY_AT = 10;
+export const STARS_AT = 20;
+export const KO_AT = 30;
 export const COMBO_GAP = 1.5; // a longer pause ends the combo and lets the head clear
 export const DOWN = 3; // lying after a KO
 export const GRUDGE = 7; // without a hit this long after a KO, all is forgiven
-const CLEARS = 4; // dizziness lost per second of peace
+const CLEARS = 10; // dizziness lost per second of peace
 
 export type Outcome = "hit" | "crit" | "miss" | "block" | "counter";
 export type Dizzy = "fine" | "wobbly" | "stars" | "ko";
@@ -43,7 +43,7 @@ export class Hits {
     return this.down ? "ko" : this.daze >= STARS_AT ? "stars" : this.daze >= WOBBLY_AT ? "wobbly" : "fine";
   }
 
-  hit(now: number, who: CharId, head: boolean, random = Math.random): { outcome: Outcome; combo: number; ko: boolean } {
+  hit(now: number, who: CharId, random = Math.random): { outcome: Outcome; combo: number; ko: boolean } {
     if (now - this.last > COMBO_GAP) this.combo = 0;
     this.last = now;
     if (this.grudge) this.grudgeUntil = now + GRUDGE;
@@ -53,7 +53,7 @@ export class Hits {
       const dodge = r < block ? "block" : r < block + counter ? "counter" : r < block + counter + miss ? "miss" : null;
       if (dodge) return { outcome: dodge, combo: this.combo, ko: false };
     }
-    const crit = !this.down && random() < (head ? CRIT.head : CRIT.body);
+    const crit = !this.down && random() < CRIT;
     this.combo++;
     let ko = false;
     if (!this.down) {

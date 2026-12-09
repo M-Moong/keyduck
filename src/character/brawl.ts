@@ -20,6 +20,7 @@ const SULK: Record<CharId, MotionId> = { dog: "cry", duck: "strike", cat: "guard
 const IMPACT: Record<Weapon, number> = { hand: 0.09, hammer: 0.13, cap: 0.16, fish: 0.13 }; // seconds of swing
 const AFTER = 0.34; // the weapon stays this long after it landed
 const FLIGHT = 1.15;
+const DODGE_TIME = 0.75;
 const MARKS = 14; // seconds a bump or plaster stays
 const { sin, cos, abs, PI, max, min } = Math;
 const bump = (u: number) => sin(PI * clamp(u));
@@ -48,6 +49,7 @@ export class Brawl {
   private swings: Swing[] = [];
   private spare: Record<Weapon, Group[]>;
   private react: Reaction | null = null;
+  private dodge: { t: number; push: number } | null = null; // apart from react, so the next hit does not cut it short
   private tears = 0; // seconds of crying left
   private halo: Mesh[] = [];
   private gloves = [glove(-1), glove(1)];
@@ -80,14 +82,14 @@ export class Brawl {
 
   /** Something here still moves, so frames are worth drawing. */
   get busy() {
-    return !!this.swings.length || !!this.react || this.tears > 0 || this.hits.down || this.hits.grudge || this.hits.daze > 0;
+    return !!this.swings.length || !!this.react || !!this.dodge || this.tears > 0 || this.hits.down || this.hits.grudge || this.hits.daze > 0;
   }
 
   reset() {
     this.hits.reset();
     for (const s of this.swings) this.putAway(s);
     this.swings = [];
-    this.react = null;
+    this.react = this.dodge = null;
     this.tears = this.freeze = this.gloved = this.lumpLeft = this.patchLeft = 0;
   }
 
@@ -99,18 +101,22 @@ export class Brawl {
     show.stir(0);
     const who = ch.id as CharId;
     const head = y > 0.35;
-    const r = this.hits.hit(this.now, who, head);
+    const r = this.hits.hit(this.now, who);
     const from = abs(x) < 0.12 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(x);
     const at = ch.bodyPoint(clamp((x + 1) / 2) * 1.5 - 0.75, 0.75 + max(-0.6, min(y, 1)) * 0.65, 1.05);
     const g = this.spare[weapon].pop() ?? this.putAway(this.swings.splice(this.swings.findIndex((s) => s.id === weapon), 1)[0]);
     this.spare[weapon] = this.spare[weapon].filter((o) => o !== g);
     g.visible = true;
     const typing = show.typing;
+    // Out of the way while the weapon is still coming.
+    if (r.outcome === "miss") {
+      this.react = null;
+      this.dodge = { t: 0, push: -from };
+    }
     const land = () => {
-      this.react = { t: 0, push: -from, outcome: r.outcome, combo: r.combo };
+      if (r.outcome !== "miss") this.react = { t: 0, push: -from, outcome: r.outcome, combo: r.combo };
       if (r.outcome === "block" || r.outcome === "counter") this.gloved = this.hits.grudge ? 1.2 : 0;
       if (r.outcome === "hit" || r.outcome === "crit") this.feel(weapon, -from, at, head, x, y, r.outcome === "crit", r.combo, typing);
-      else if (r.outcome === "miss") ch.kick("s", 2.5);
       else if (r.outcome === "block") {
         ch.kick("belly", 1.5);
         this.fx.hit(at.x, at.y, at.z + 0.2, 4);
@@ -201,6 +207,7 @@ export class Brawl {
     this.gloved -= dt;
     this.lumpLeft -= dt;
     this.patchLeft -= dt;
+    if (this.dodge && (this.dodge.t += dt) > DODGE_TIME + 0.4) this.dodge = null;
     if (this.react) {
       this.react.t += dt;
       if (this.react.t > (this.react.outcome === "crit" ? 2 : 1.4)) this.react = null;
@@ -225,6 +232,7 @@ export class Brawl {
       p.ly = cos(this.now * 8) * (dizzy === "stars" ? 0.7 : 0);
       p.mouth = max(p.mouth, 0.35);
     }
+    if (this.dodge && !hurt) this.evade(p, this.dodge.t, this.dodge.push, who, soft);
     const r = this.react;
     if (r) this.takeIt(p, c, r, who, soft, hurt, typing);
     if (this.tears > 0 && !hurt) {
@@ -240,6 +248,33 @@ export class Brawl {
       p.earR = min(p.earR, -0.5);
       if (c.every(0.11)) for (const s of [-1, 1]) this.fx.tear(c.ch.bodyPoint(s * 0.45, 0.92, 0.85), s);
     }
+  }
+
+  /** The duck ducks, the dog hops over it, the cat twirls aside; then each looks pleased with itself. */
+  private evade(p: Pose, t: number, d: number, who: CharId, soft: number) {
+    const k = smooth(0, 0.1, t) * smooth(DODGE_TIME, 0.45, t) * soft;
+    if (who === "duck") {
+      shift(p, d * 0.35 * k, 0);
+      p.sq -= 0.26 * k;
+      p.roll -= d * 0.12 * k;
+    } else if (who === "dog") {
+      p.fb = 1;
+      shift(p, d * 0.45 * k, 1.1 * bump(t / DODGE_TIME) * soft);
+      p.roll -= d * 0.3 * k;
+    } else {
+      shift(p, d * 0.6 * k, 0.15 * k);
+      p.roll -= d * 0.15 * k;
+      if (!this.calm) {
+        p.fb = 1;
+        p.fy += d * PI * 2 * smooth(0, 0.6, t);
+      }
+    }
+    p.happy = who === "dog" ? 1 : 0;
+    p.squint = 0;
+    p.lid = who === "dog" ? 0 : 0.55;
+    p.lx = -d * 0.8;
+    p.mouth = who === "duck" ? 0.5 * bump((t - 0.4) / 0.6) : 0.15;
+    p.tongue = who === "cat" ? 0.6 : 0;
   }
 
   private takeIt(p: Pose, c: Cue, r: Reaction, who: CharId, soft: number, hurt: boolean, typing: boolean) {
@@ -259,21 +294,6 @@ export class Brawl {
       p.tailUp = 0.7;
       p.earL = p.earR = who === "cat" ? 0.1 : 0.4 * k;
       p.tongue = who === "dog" ? 1 : p.tongue;
-      return;
-    }
-    if (r.outcome === "miss") {
-      // Leans out of the way, looking pleased with itself.
-      const k = bump(t / 0.7);
-      shift(p, d * 0.85 * k * soft, 0);
-      p.bx += d * 0.5 * k * soft;
-      p.roll -= d * 0.2 * k * soft;
-      if (t < 0.9) {
-        p.happy = who === "dog" ? 1 : 0;
-        p.lid = who === "dog" ? 0 : 0.55;
-        p.lx = -d * 0.8;
-        p.mouth = who === "duck" ? 0.5 * bump((t - 0.3) / 0.5) : 0.15;
-        p.tongue = who === "cat" ? 0.6 : 0;
-      }
       return;
     }
     if (r.outcome === "block" || r.outcome === "counter") {
