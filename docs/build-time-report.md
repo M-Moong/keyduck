@@ -90,3 +90,11 @@ objc2-app-kit 21.7 · libsqlite3-sys 빌드 스크립트 16.7 (`rusqlite`의 `bu
 ## 재현
 
 벤치 스크립트와 `--timings` 결과는 작업 폴더의 scratchpad에 있었고(저장소에는 안 넣음) 명령은 본문에 적은 그대로다.
+
+## 적용 결과 (오너 선택 3가지)
+
+1. 릴리스 워크플로: macOS arm64·x86_64를 `mac-binary` 두 작업으로 동시에 컴파일하고, `mac-test`(`pnpm build`·`pnpm test`·`cargo test`)도 따로 병렬로 돈다. 그다음 `mac` 작업이 두 바이너리를 `lipo`로 합쳐(`PREBUILT=1 build-macos.sh`) 번들·재서명(`com.desktrace.app`)·updater 서명·dmg를 만든다. 의존성은 `Swatinem/rust-cache`로 캐시한다(Windows 포함). 액션은 전부 전체 SHA로 고정했다. 태그 릴리스 캐시는 기본 브랜치에서 만든 것만 읽을 수 있어서, 처음 한 번은 main에서 수동 실행으로 데워야 한다.
+2. 배포 프로필: `lto = "thin"`, `codegen-units = 1` 유지(보고서 표: 시간 약 25% 단축, 크기 +7%. `cu=16`은 더 빠르지만 +20%라 택하지 않음). 로컬 `build-macos.sh` 전체 빌드 3분 22초(부하 있는 상태, 아키텍처별 1분 46초·1분 27초).
+3. 미리보기 `opt-level=1`(c49e8b1) 유지.
+
+로컬 확인: `cargo test` 60개 통과, `build-preview-macos.sh` 통과, `build-macos.sh`(기본 경로)와 `PREBUILT=1` 경로 둘 다 통과(universal `x86_64 arm64`, designated requirement 확인). CI 실제 시간은 dev push 후 수동 실행으로 재야 한다.
