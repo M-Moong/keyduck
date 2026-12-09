@@ -1,0 +1,10 @@
+/* Dev only (see dev-panel.ts). At the foot of the left column, under the character, so nothing is covered. */
+#devpanel { position: relative; z-index: 7; flex: none; margin-top: 6px; border-radius: 12px; background: var(--chip-bg); box-shadow: var(--shadow); font-size: 11px; }
+#devpanel > summary { padding: 5px 10px; font-weight: 800; cursor: pointer; }
+#devpanel > div { max-height: min(30vh, 240px); overflow: auto; padding: 0 8px 8px; }
+#devpanel details summary { padding: 4px 0; font-weight: 700; color: var(--sub); cursor: pointer; }
+#devpanel details > div { display: flex; flex-wrap: wrap; gap: 3px; }
+#devpanel button { padding: 3px 7px; border-radius: 7px; background: var(--track); font-size: 11px; }
+/* In the HUD layout the column fills the window: a narrow box between the keys card and the numbers. */
+:root[data-layout="hud"][data-view="dashboard"] #devpanel { position: absolute; left: 56px; bottom: 126px; width: 140px; }
+:root[data-layout="hud"][data-view="dashboard"] #devpanel > div { max-height: min(calc(100vh - 400px), 300px); }
