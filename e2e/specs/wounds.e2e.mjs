@@ -17,7 +17,11 @@ async function measure(who, pose, spots, kinds, shot, done) {
   const random = Math.random;
   let seed = 1;
   Math.random = () => (seed = (seed * 48271) % 2147483647) / 2147483647; // the same glances and blinks every run
-  if (show.ch.id !== who) show.character(await stage.built(show, who));
+  // A new character and the same clock, so that it stands the same whatever ran before.
+  stage.chars.delete(who);
+  show.character(await stage.built(show, who));
+  show.now = show.lastStir = 100;
+  show.orbit = show.orbitTo = 0;
   show.setRunning(true);
   show.setCalm(true);
   show.petTool = false; // another test may have left the petting hand chosen, which would float in front

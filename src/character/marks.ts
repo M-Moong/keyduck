@@ -106,7 +106,7 @@ const FACE: Partial<Record<Spot, [number, number]>> = {
   forehead: [0.02, 1.22],
   temple: [0.62, 1.2],
   // Between an eye and the edge of the keycap there is little room: these two are drawn smaller.
-  sideL: [-0.73, 0.97],
+  sideL: [-0.74, 0.93],
   sideR: [0.8, 0.96],
   cheekL: [-0.74, 0.48],
   cheekR: [0.74, 0.48],
@@ -216,7 +216,7 @@ export class Marks {
         it.wrapped = wantWrap;
       }
       this.place(ch, it, M);
-      const k = smooth(0, 0.3, it.age) * (1 + sin(Math.min(it.age, 0.5) * PI * 2) * 0.12 * (it.age < 0.5 ? 1 : 0)) * (it.wrapped ? 1 : it.spot in LIMBS ? 0.75 : it.spot.startsWith("side") ? 0.8 : 1);
+      const k = smooth(0, 0.3, it.age) * (1 + sin(Math.min(it.age, 0.5) * PI * 2) * 0.12 * (it.age < 0.5 ? 1 : 0)) * (it.wrapped ? 1 : it.spot in LIMBS ? 0.75 : it.spot.startsWith("side") ? 0.75 : 1);
       it.g.matrix.copy(M).multiply(new Matrix4().makeScale(k, k, k));
       it.g.matrixWorldNeedsUpdate = true;
     }
