@@ -188,6 +188,6 @@ Quit, delete the app (on Windows, uninstall it from Settings), then delete the d
 
 ## License
 
-The code is under the [MIT License](LICENSE). The Keyduck / 키덕 name, the icons, the character designs and the pictures are **not**: see [ASSETS-LICENSE.md](ASSETS-LICENSE.md).
+The code is under the [GNU General Public License v3.0](LICENSE): you may use, change and share it, but anything you distribute that is built on it must be released under the GPL with its full source code. The Keyduck / 키덕 name, the icons, the character designs and the pictures are **not** covered: all rights reserved, see [ASSETS-LICENSE.md](ASSETS-LICENSE.md). Version 1.0.0 was released under the MIT License.
 
 Building from source: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

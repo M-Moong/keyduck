@@ -188,6 +188,6 @@ macOS 메뉴 막대나 Windows 트레이에 작은 키보드가 살아요. 쉴 �
 
 ## 라이선스
 
-코드는 [MIT 라이선스](LICENSE)예요. 키덕 / Keyduck 이름, 아이콘, 캐릭터 디자인과 그림은 **MIT가 아니에요**. [ASSETS-LICENSE.md](ASSETS-LICENSE.md)를 확인해 주세요.
+코드는 [GNU GPL v3.0](LICENSE)이에요. 자유롭게 쓰고 고치고 나눌 수 있지만, 이 코드로 만든 것을 배포하려면 전체 소스 코드를 GPL로 공개해야 해요. 키덕 / Keyduck 이름, 아이콘, 캐릭터 디자인과 그림은 **GPL에 포함되지 않고 모든 권리가 보호돼요**. [ASSETS-LICENSE.md](ASSETS-LICENSE.md)를 확인해 주세요. 1.0.0 버전은 MIT 라이선스로 배포됐어요.
 
 소스에서 빌드하기: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) (영어).

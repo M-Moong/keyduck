@@ -2,7 +2,7 @@
 
 Copyright (c) 2026 M-Moong. All rights reserved.
 
-The [MIT License](LICENSE) covers the code of this repository **except** the following, which it does not license:
+The [GNU GPL v3](LICENSE) covers the code of this repository **except** the following, which it does not license:
 
 - the names **Keyduck** and **키덕**;
 - the app icon and the menu bar / tray icons;
@@ -21,4 +21,4 @@ The files that fall under this reservation are:
 - Build and run the app unmodified.
 - Fork the repository to work on a contribution to this project.
 
-Anything else with the reserved material, such as shipping a modified or renamed app that uses these names, icons or characters, or reusing the artwork elsewhere, needs written permission. If you build your own product from the MIT-licensed code, replace the reserved files and the name.
+Anything else with the reserved material, such as shipping a modified or renamed app that uses these names, icons or characters, or reusing the artwork elsewhere, needs written permission. If you build your own product from the GPL-licensed code (which must then be released under the GPL as well), replace the reserved files and the name.
