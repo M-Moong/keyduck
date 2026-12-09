@@ -280,7 +280,7 @@ def toast(window, label):
     """Clicks the test button and watches the screen: the card itself must appear, not only its window."""
     x, y, width, _ = in_window(window)
     before_windows, before = set(windows_of(app.pid)), grab()
-    click_at(x + width - 124, y + 521)  # "Send test notification", the last row (English, 880 px wide)
+    click_at(x + width - 124, y + 602)  # "Send test notification", below "Preview the care scene" (English, 880 px wide)
     if not wait(lambda: set(windows_of(app.pid)) - before_windows, 5):
         check(False, f"toast, {label}: its window appears")
         return
