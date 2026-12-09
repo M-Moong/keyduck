@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CRIT, DOWN, GRUDGE, Hits, KO_AT, STARS_AT, WOBBLY_AT } from "../src/character/hit.ts";
+import { CRIT, DOWN, GRUDGE, Hits, KO_AT, STARS_AT, WEAPONS, WOBBLY_AT } from "../src/character/hit.ts";
+import { DICT } from "../src/i18n.ts";
 import { HIT_LINES, LINES } from "../src/says.ts";
 
 // Rolls in the order asked: first the dodge, then the critical.
@@ -39,7 +40,8 @@ test("up again after the KO, forgiving after the grudge, at once when petted", (
   assert.equal(h.step(DOWN - 0.1, 0.1), null);
   assert.equal(h.step(DOWN, 0.1), "up");
   assert.ok(h.grudge);
-  assert.equal(h.step(GRUDGE, 0.1), "calm");
+  assert.equal(h.step(DOWN + GRUDGE - 0.1, 0.1), null);
+  assert.equal(h.step(DOWN + GRUDGE, 0.1), "calm");
   for (let i = 0; i < KO_AT; i++) plain(h, 20);
   h.reset();
   assert.ok(!h.grudge && !h.down);
@@ -64,4 +66,45 @@ test("every character has its own lines for everything, in both languages", () =
   }
   const all = [...Object.values(LINES), ...Object.values(HIT_LINES).flatMap(Object.values)].flat();
   for (const i of [0, 1]) assert.equal(new Set(all.map((l) => l[i])).size, all.length);
+});
+
+test("a KO lasts 10 seconds", () => {
+  assert.equal(DOWN, 10);
+  const h = new Hits();
+  for (let i = 0; i < KO_AT; i++) plain(h, 0);
+  assert.ok(h.down);
+  assert.equal(h.step(9.9, 0.1), null);
+  assert.ok(h.down);
+  assert.equal(h.step(10, 0.1), "up");
+});
+
+test("lying down, a hit only counts as a hit: no critical, combo or KO, and no longer on the floor", () => {
+  const h = new Hits();
+  let ko;
+  for (let i = 0; i < KO_AT; i++) ko = plain(h, 0);
+  assert.ok(ko.ko);
+  const combo = h.combo;
+  for (let t = 1; t < 9.5; t += 0.5) {
+    // Rolls that would be a miss and a critical when standing.
+    const r = h.hit(t, "cat", rolls(0, 0));
+    assert.deepEqual(r, { outcome: "down", combo: 0, ko: false });
+  }
+  assert.equal(h.combo, combo);
+  assert.equal(h.dizzy, "ko");
+  assert.equal(h.step(9.9, 0.1), null);
+  assert.equal(h.step(10, 0.1), "up");
+});
+
+test("the weapons are in order, and records of the bare hand go on as the palm's", () => {
+  assert.deepEqual([...WEAPONS], ["hand", "fist", "hammer", "cap", "fish"]);
+  assert.equal(DICT.ko.hand, "손바닥");
+  assert.equal(DICT.ko.fist, "주먹");
+});
+
+test("petting has lines for the first time, a long go, making up and any other, at least 12 each", () => {
+  for (const who of ["duck", "dog", "cat"]) {
+    const n = ["pet", "petfirst", "petlong", "makeup"].reduce((sum, k) => sum + HIT_LINES[who][k].length, 0);
+    assert.ok(n >= 12, `${who} ${n}`);
+    assert.equal(HIT_LINES[who].up.length, 3, `${who} gets up three ways`);
+  }
 });

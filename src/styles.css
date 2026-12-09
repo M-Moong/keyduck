@@ -114,6 +114,13 @@ button:focus-visible, .switch input:focus-visible + span { outline: 2px solid va
 .weapons button svg { display: block; width: 100%; height: 100%; }
 .weapons button[aria-pressed="true"] { opacity: 1; box-shadow: 0 0 0 2.5px var(--c-keys), var(--shadow); transform: scale(1.1); }
 .weapons button:hover { opacity: 1; }
+.weapons .rule { width: 20px; height: 2px; margin: 1px auto; border-radius: 1px; background: var(--line); }
+/* The petting hand: a big soft hand in place of the cursor, shown over the character. */
+.pethand { position: absolute; z-index: 4; left: 0; top: 0; width: 96px; height: 96px; margin: -86px 0 0 -48px; pointer-events: none; filter: drop-shadow(0 8px 6px rgba(120, 40, 70, 0.28)); }
+.pethand[hidden] { display: none; }
+.pethand svg { display: block; width: 100%; height: 100%; transform-origin: 50% 85%; }
+.pethand.pat svg { animation: pat 0.34s ease-out; }
+@keyframes pat { 0% { transform: none; } 35% { transform: translateY(9px) scale(1.12, 0.84); } 70% { transform: translateY(-3px) scale(0.97, 1.05); } 100% { transform: none; } }
 :root[data-view="onboarding"] .weapons { display: none; }
 
 /* Words that pop up over the stage: fat letters with a thick rim, like in a party game. */

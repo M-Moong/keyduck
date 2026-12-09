@@ -105,7 +105,7 @@ export function installMock(params: URLSearchParams) {
   };
 
   const hits: { today: Record<string, number>; total: Record<string, number> } = params.has("demo")
-    ? { today: { hit: 128, crit: 5, combo: 23, ko: 3, pet: 11, hand: 52, hammer: 41, cap: 12, fish: 23 }, total: { hit: 12840, crit: 402, combo: 57, ko: 233, pet: 918, hand: 5200, hammer: 4100, cap: 1240, fish: 2300 } }
+    ? { today: { hit: 128, crit: 5, combo: 23, ko: 3, pet: 11, hand: 52, fist: 30, hammer: 41, cap: 12, fish: 23 }, total: { hit: 12840, crit: 402, combo: 57, ko: 233, pet: 918, hand: 5200, fist: 3000, hammer: 4100, cap: 1240, fish: 2300 } }
     : { today: {}, total: {} };
 
   const commands: Record<string, (args: any) => unknown> = {

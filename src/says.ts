@@ -203,6 +203,7 @@ export const LINES = {
 export type Say = keyof typeof LINES;
 
 // Lines for being hit and petted: each character takes it its own way.
+// `up` has one line for each of the three ways to get up (c.m.v of the getup motion in motions.ts), in that order.
 export const HIT_LINES = {
   duck: {
     hit: [
@@ -230,9 +231,15 @@ export const HIT_LINES = {
       ["눈앞에 오리가 셋…", "I see three ducks…"],
     ],
     up: [
+      ["하나도 안 아팠거든요?", "That didn't hurt one bit!"],
+      ["일부러 누운 거라니까요, 꽥.", "I lay down on purpose. Quack."],
       ["봤죠? 멀쩡하다니까요!", "See? Totally fine!"],
-      ["일부러 누운 거예요, 꽥.", "I lay down on purpose."],
-      ["흥, 다시 일어났지롱!", "Ha, up again!"],
+    ],
+    // Lying knocked out and poked: it cannot do more than groan.
+    groan: [
+      ["으윽… 꽥…", "Ugh… quack…"],
+      ["아야… 낮잠 중이에요…", "Ow… napping here…"],
+      ["쿡쿡 찌르지 마요…", "Quit poking me…"],
     ],
     typing: [
       ["일하는 중이잖아요, 꽥!", "I'm working here, quack!"],
@@ -251,10 +258,33 @@ export const HIT_LINES = {
       ["느려요, 느려. 꽥!", "Too slow. Quack!"],
       ["이게 바로 오리 스텝!", "Behold, the duck step!"],
     ],
-    pet: [
+    // Petted after a beating: all is forgiven.
+    makeup: [
       ["흠흠, 이번만 봐줄게요.", "Ahem. I'll let it slide."],
       ["거기 좋네… 아, 아니!", "Right there… I mean, no!"],
       ["사과는 받아 줄게요, 꽥.", "Apology accepted. Quack."],
+    ],
+    // Petting with the petting hand: the first time, a long go, and any other.
+    pet: [
+      ["으쓱, 기분 좋네요. 꽥.", "Mm, that feels nice. Quack."],
+      ["머리는 살살요, 꽥!", "Gently on the head, quack!"],
+      ["깃털이 보송해졌어요.", "My feathers are all fluffy."],
+      ["더 해도 돼요… 아니, 됐어요!", "More is fine… I mean, no!"],
+    ],
+    petfirst: [
+      ["어, 이건 뭐예요? 따뜻해요.", "Oh, what's this? It's warm."],
+      ["손이다! 쓰담쓰담이다 꽥!", "A hand! Petting time, quack!"],
+      ["이런 건 처음 받아 봐요.", "Nobody's done this before."],
+    ],
+    petlong: [
+      ["계속 해 줘요… 졸려요…", "Keep going… so sleepy…"],
+      ["이러다 녹아내리겠어요, 꽥.", "I'm melting. Quack."],
+      ["세상에서 제일 좋은 손이에요.", "Best hand in the world."],
+    ],
+    hint: [
+      ["미안하면 손을 골라 쓰다듬어 보세요!", "Feeling sorry? Pick the hand and pet me!"],
+      ["아래 하트 손으로 쓰다듬어 봐요.", "Try the heart hand below to pet me."],
+      ["때리기만 하면 서운해요, 꽥…", "All hits and no pats? Quack…"],
     ],
   },
   dog: {
@@ -283,9 +313,15 @@ export const HIT_LINES = {
       ["깨꼬닥…", "Bleh…"],
     ],
     up: [
-      ["다 나았어요! 놀아요!", "All better! Let's play!"],
+      ["다시 놀아요!", "Let's play again!"],
+      ["놀아줘요, 놀아줘요!", "Play with me, play with me!"],
       ["멍! 안 삐졌어요!", "Woof! Not upset!"],
-      ["그래도 좋아해요, 헤헤.", "I still love you. Hehe."],
+    ],
+    // Lying knocked out and poked: it cannot do more than groan.
+    groan: [
+      ["으윽… 멍…", "Ugh… woof…"],
+      ["낑… 아파요…", "Whimper… that hurts…"],
+      ["눈 감고 쉬는 거예요…", "I'm only resting my eyes…"],
     ],
     typing: [
       ["흑, 치고 있잖아요…", "Sniff, I'm typing…"],
@@ -304,10 +340,33 @@ export const HIT_LINES = {
       ["잡기 놀이다, 멍!", "Tag! Woof!"],
       ["빙글! 못 맞혔죠?", "Spin! Missed, huh?"],
     ],
-    pet: [
+    // Petted after a beating: all is forgiven.
+    makeup: [
       ["헤헤, 다 풀렸어요!", "Hehe, all forgiven!"],
       ["거기요 거기! 멍!", "Yes, right there! Woof!"],
       ["꼬리가 안 멈춰요!", "My tail won't stop!"],
+    ],
+    // Petting with the petting hand: the first time, a long go, and any other.
+    pet: [
+      ["머리 쓰담 최고예요, 멍!", "Head pats are the best, woof!"],
+      ["귀 뒤도요, 귀 뒤!", "Behind the ears too!"],
+      ["꼬리가 신나서 난리예요!", "My tail is going wild!"],
+      ["더요, 더!", "More, more!"],
+    ],
+    petfirst: [
+      ["와, 쓰다듬어 주는 거예요?", "Wow, are you petting me?"],
+      ["처음이에요! 심장이 쿵쿵!", "A first! My heart's pounding!"],
+      ["손이 따뜻해요, 멍!", "Your hand is warm, woof!"],
+    ],
+    petlong: [
+      ["배도 만져 줄 거예요?", "Will you rub my belly too?"],
+      ["계속 계속 계속요, 멍!", "Keep going, keep going!"],
+      ["행복해서 눈이 감겨요…", "I'm so happy my eyes close…"],
+    ],
+    hint: [
+      ["손을 골라 쓰다듬어 보세요, 멍!", "Pick the hand and pet me, woof!"],
+      ["하트 손으로 쓰담쓰담해 줘요!", "Pet me with the heart hand!"],
+      ["때리기만 말고 쓰다듬어 줘요…", "Pats too, not just hits…"],
     ],
   },
   cat: {
@@ -336,9 +395,15 @@ export const HIT_LINES = {
       ["분하다냥…", "How humiliating…"],
     ],
     up: [
+      ["…기억해 둔다냥.", "…I'll remember this."],
       ["방심했을 뿐이다냥.", "I merely let my guard down."],
       ["2라운드다냥.", "Round two."],
-      ["못 본 걸로 해라냥.", "You saw nothing."],
+    ],
+    // Lying knocked out and poked: it cannot do more than groan.
+    groan: [
+      ["으윽… 냥…", "Ugh… meow…"],
+      ["누운 고양이는 치는 거 아니다냥…", "Don't hit a cat that's down…"],
+      ["…나중에 두고 보자냥.", "…You'll pay for this later."],
     ],
     typing: [
       ["일하는데 건드리지 마라냥!", "Don't touch me at work!"],
@@ -368,10 +433,33 @@ export const HIT_LINES = {
       ["받은 건 갚는다냥!", "Right back at you!"],
       ["앞발 매운맛이다냥!", "Taste my paw!"],
     ],
-    pet: [
+    // Petted after a beating: all is forgiven.
+    makeup: [
       ["…한 번만 봐준다냥.", "…Just this once."],
       ["골골… 따, 딱히 좋진 않다냥.", "Purr… n-not that I like it."],
       ["턱 밑도 해라냥.", "Under the chin too."],
+    ],
+    // Petting with the petting hand: the first time, a long go, and any other.
+    pet: [
+      ["…나쁘지 않다냥.", "…Not bad, meow."],
+      ["거기 말고 이마다냥.", "Not there. The forehead."],
+      ["골골… 아니, 안 골골거렸다냥.", "Purr… I did not purr."],
+      ["귀 뒤를 긁어라냥.", "Scratch behind the ears."],
+    ],
+    petfirst: [
+      ["…감히 머리를 만지다니냥.", "…You dare touch my head?"],
+      ["흠, 손은 따뜻하구나냥.", "Hm, your hand is warm."],
+      ["처음 허락해 주는 거다냥.", "I'm allowing this. Once."],
+    ],
+    petlong: [
+      ["이제 그만… 아니, 계속해라냥.", "Enough… no, keep going."],
+      ["골골골골… 쉿, 비밀이다냥.", "Purrrr… shh, a secret."],
+      ["눈이 스르륵 감긴다냥…", "My eyes are drifting shut…"],
+    ],
+    hint: [
+      ["…손을 골라 쓰다듬어도 된다냥.", "…You may pick the hand and pet me."],
+      ["하트 손으로 달래 봐라냥.", "Try soothing me with the heart hand."],
+      ["때리기만 하냐냥. 쓰다듬기도 있다냥.", "Hitting only? There's petting too."],
     ],
   },
 } satisfies Record<Day["character"], Record<string, Line[]>>;

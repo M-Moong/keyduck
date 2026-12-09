@@ -14,8 +14,9 @@ const FADE_MS = 250; // matches .stage in styles.css
 const MAX_KEYS = 8; // per report; more only happens after a stall
 const SHAKE = [10, 10, 3]; // limits of the key shake: px, px, degrees
 const RETRY_MS = [500, 5_000, 60_000]; // after a lost WebGL context
-const PET_MS = 450; // held this long without moving, a press is petting
-const PURR_MS = 400; // and goes on this often
+const RUB_PX = 70; // rubbing this far over the character is one more pat
+const PAT_GAP = 350; // but never faster than this, in ms
+const PAT_GO = 1500; // a longer pause ends the go, and the next pat is the first of a new one
 
 type Shapes = Record<string, Shape>;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -36,9 +37,16 @@ export class Stage {
   private last = 0;
   private recent: [number, number][] = []; // [time, keys] of the last second
   private shake = [0, 0, 0]; // px, px, degrees of the stage: kicked by each key report, decays in tick
+  private hand = document.createElement("div"); // the big soft hand that takes the cursor's place while petting
+  private chosen: Weapon | "pet" = "hand";
 
   constructor(private host: HTMLElement) {
     this.still = new Still(host);
+    this.hand.className = "pethand";
+    this.hand.hidden = true;
+    this.hand.setAttribute("aria-hidden", "true");
+    this.hand.innerHTML = '<svg viewBox="0 0 32 32"><use href="#w-pet"/></svg>';
+    host.append(this.hand);
     this.still.set(this.look);
     calm.addEventListener("change", () => {
       this.show?.setCalm(calm.matches);
@@ -74,7 +82,7 @@ export class Stage {
     if (document.hidden) return;
     if (this.show) {
       this.show.keys(Math.min(n, MAX_KEYS), KEY_SPAN);
-      if (!calm.matches) {
+      if (!calm.matches && !this.show.brawl.hits.down) {
         // Shake only from about 5 keys/s, up to full at 14, by the keys of the last second.
         const now = performance.now();
         this.recent = this.recent.filter(([t]) => now - t < 1000);
@@ -241,53 +249,88 @@ export class Stage {
     this.on = null;
   }
 
-  /** What the character is hit with. */
-  weapon: Weapon = "hand";
+  /** What the character is hit with, or "pet": the petting hand, which never hits and never turns the stage. */
+  get tool() {
+    return this.chosen;
+  }
+  set tool(t: Weapon | "pet") {
+    this.chosen = t;
+    this.hand.hidden = true;
+    if (this.canvas) this.canvas.style.cursor = "";
+  }
   /** Something happened between the user and the character. */
   onReport?: (r: Report) => void;
   /** The stage could not be hit: only the still picture is there. */
   onPoke?: () => void;
 
-  // A tap hits the character, holding still pets it, a drag turns the stage for as long as it is held.
+  // A tap hits the character and a drag turns the stage for as long as it is held. With the petting hand, a click
+  // or rubbing over the character pats its head, and the stage stays put.
   private bindPointer(canvas: HTMLCanvasElement) {
     let from: number | null = null;
     let moved = false;
-    let hold = 0;
-    let petted = false;
+    let last: { px: number; py: number } | null = null;
+    let rub = 0;
+    let nth = 0;
+    let lastPat = -1e9;
     const where = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
       return { px: e.clientX - r.x, py: e.clientY - r.y };
     };
+    const pat = (px: number, py: number) => {
+      const at = this.show?.locate(px, py);
+      if (!at || !this.show) return false;
+      const now = performance.now();
+      nth = now - lastPat > PAT_GO ? 1 : nth + 1;
+      lastPat = now;
+      rub = 0;
+      this.show.brawl.pet(nth, at.x);
+      this.hand.classList.remove("pat");
+      void this.hand.offsetWidth; // so that the same animation can start again
+      this.hand.classList.add("pat");
+      this.wake();
+      return true;
+    };
+    // The hand follows the pointer over the character; elsewhere the ordinary cursor is back.
+    const follow = (e: PointerEvent) => {
+      const { px, py } = where(e);
+      const over = this.chosen === "pet" && !!this.show?.locate(px, py);
+      this.hand.hidden = !over;
+      canvas.style.cursor = over ? "none" : "";
+      if (!over) return last = null;
+      const h = this.host.getBoundingClientRect();
+      const lean = last && !calm.matches ? Math.max(-16, Math.min(16, (px - last.px) * 1.5)) : 0;
+      this.hand.style.transform = `translate(${e.clientX - h.x}px, ${e.clientY - h.y}px) rotate(${lean}deg)`;
+      if (last) rub += Math.hypot(px - last.px, py - last.py);
+      last = { px, py };
+      if (rub > RUB_PX && performance.now() - lastPat > PAT_GAP) pat(px, py);
+    };
     canvas.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
       from = e.clientX;
-      moved = petted = false;
+      moved = false;
       canvas.setPointerCapture(e.pointerId);
-      const { px, py } = where(e);
-      const purr = (first: boolean) => {
-        if (!this.show?.locate(px, py)) return;
-        petted = true;
-        this.show.brawl.pet(first);
-        this.wake();
-        hold = window.setTimeout(() => purr(false), PURR_MS);
-      };
-      hold = window.setTimeout(() => purr(true), PET_MS);
+      if (this.chosen === "pet") {
+        const { px, py } = where(e);
+        if (!pat(px, py)) this.stir(2.4);
+        follow(e);
+      }
     });
     canvas.addEventListener("pointermove", (e) => {
+      if (this.chosen === "pet") return follow(e);
       if (from === null || !this.show) return;
       moved ||= Math.abs(e.clientX - from) > 5;
-      if (moved) {
-        clearTimeout(hold);
-        this.show.orbitTo = (from - e.clientX) * 0.008;
-      }
+      if (moved) this.show.orbitTo = (from - e.clientX) * 0.008;
       this.wake();
     });
+    canvas.addEventListener("pointerleave", () => {
+      this.hand.hidden = true;
+      last = null;
+    });
     const end = (e: PointerEvent) => {
-      clearTimeout(hold);
-      if (from !== null && !moved && !petted && e.type === "pointerup") {
+      if (from !== null && !moved && this.chosen !== "pet" && e.type === "pointerup") {
         const { px, py } = where(e);
         const at = this.show?.locate(px, py);
-        if (at) this.show!.brawl.strike(this.weapon, at.x, at.y, px, py);
+        if (at) this.show!.brawl.strike(this.chosen, at.x, at.y, px, py);
         else this.stir(2.4);
       }
       from = null;

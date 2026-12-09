@@ -24,9 +24,12 @@
           <div id="stage" class="stage"></div>
           <div id="weapons" class="weapons" role="group" data-i18n-label="weapons">
             <button type="button" data-weapon="hand" data-i18n-label="hand"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-hand"/></svg></button>
+            <button type="button" data-weapon="fist" data-i18n-label="fist"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-fist"/></svg></button>
             <button type="button" data-weapon="hammer" data-i18n-label="hammer"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-hammer"/></svg></button>
             <button type="button" data-weapon="cap" data-i18n-label="cap"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-cap"/></svg></button>
             <button type="button" data-weapon="fish" data-i18n-label="fish"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-fish"/></svg></button>
+            <span class="rule" role="separator" aria-hidden="true"></span>
+            <button type="button" data-weapon="pet" data-i18n-label="petHand"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-pet"/></svg></button>
           </div>
         </div>
         <div class="controls">
@@ -108,6 +111,7 @@
             <h2 data-i18n="weaponRank"></h2>
             <ul id="weapon-rank" class="weapon-rank">
               <li data-weapon="hand"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-hand"/></svg><span data-i18n="hand"></span><span class="bar"><i></i></span><b data-total="hand"></b><small><span data-i18n="today"></span> <span data-today="hand">0</span></small></li>
+              <li data-weapon="fist"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-fist"/></svg><span data-i18n="fist"></span><span class="bar"><i></i></span><b data-total="fist"></b><small><span data-i18n="today"></span> <span data-today="fist">0</span></small></li>
               <li data-weapon="hammer"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-hammer"/></svg><span data-i18n="hammer"></span><span class="bar"><i></i></span><b data-total="hammer"></b><small><span data-i18n="today"></span> <span data-today="hammer">0</span></small></li>
               <li data-weapon="cap"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-cap"/></svg><span data-i18n="cap"></span><span class="bar"><i></i></span><b data-total="cap"></b><small><span data-i18n="today"></span> <span data-today="cap">0</span></small></li>
               <li data-weapon="fish"><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-fish"/></svg><span data-i18n="fish"></span><span class="bar"><i></i></span><b data-total="fish"></b><small><span data-i18n="today"></span> <span data-today="fish">0</span></small></li>
@@ -186,7 +190,9 @@
 
     <!-- The weapons, drawn once and used by the picker and the records. -->
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">
-      <symbol id="w-hand" viewBox="0 0 32 32"><path d="M9 15c-3-1-6 1-4.500 3.500L10 26h13V12a7 7 0 0 0-14 0z" fill="#ffe3c4" stroke="#c9825a" stroke-width="1.8" stroke-linejoin="round"/><path d="M10 24h13v5H10z" fill="#ff6b35"/></symbol>
+      <symbol id="w-hand" viewBox="0 0 32 32"><g stroke="#c9825a" stroke-width="5.400" stroke-linecap="round" fill="none"><path d="M11 14L10 5.500M15 13V3.500M19 13.500L20 5M22.500 16L25 8.500M9 21L3.500 15.500"/></g><ellipse cx="16" cy="20" rx="8.500" ry="7.500" fill="#ffe3c4" stroke="#c9825a" stroke-width="1.800"/><g stroke="#ffe3c4" stroke-width="3.200" stroke-linecap="round" fill="none"><path d="M11 14L10 5.500M15 13V3.500M19 13.500L20 5M22.500 16L25 8.500M9 21L3.500 15.500"/></g><ellipse cx="16" cy="19" rx="7" ry="6" fill="#ffe3c4"/><path d="M9 26.500h14l-1 4.500H10z" fill="#ff6b35"/></symbol>
+      <symbol id="w-fist" viewBox="0 0 32 32"><rect x="6" y="9" width="20" height="17" rx="6.500" fill="#ffd9b3" stroke="#c9825a" stroke-width="1.800"/><g fill="#ffd9b3" stroke="#c9825a" stroke-width="1.500"><circle cx="9.800" cy="10.500" r="3.600"/><circle cx="14.300" cy="9.300" r="3.600"/><circle cx="18.800" cy="9.300" r="3.600"/><circle cx="23.200" cy="10.500" r="3.600"/></g><path d="M8.500 12.500v3.500M13 11.500v4M17.500 11.500v4M22 12.500v3.500" stroke="#c9825a" stroke-width="1.500" stroke-linecap="round"/><rect x="6.500" y="17" width="15" height="6" rx="3" fill="#ffd9b3" stroke="#c9825a" stroke-width="1.600"/><path d="M12 22.500v0" stroke="#c9825a"/><path d="M8.500 26h15l-1 5H9.500z" fill="#ff6b35"/><path d="M2 5l3 2.500M1.500 10.500H5M4 .8l1.500 3" stroke="#ff9f1c" stroke-width="1.800" stroke-linecap="round"/></symbol>
+      <symbol id="w-pet" viewBox="0 0 32 32"><g stroke="#e0788f" stroke-width="5.400" stroke-linecap="round" fill="none"><path d="M11 14L10 5.500M15 13V3.500M19 13.500L20 5M22.500 16L25 8.500M9 21L3.500 15.500"/></g><ellipse cx="16" cy="20" rx="8.500" ry="7.500" fill="#ffd3da" stroke="#e0788f" stroke-width="1.800"/><g stroke="#ffd3da" stroke-width="3.200" stroke-linecap="round" fill="none"><path d="M11 14L10 5.500M15 13V3.500M19 13.500L20 5M22.500 16L25 8.500M9 21L3.500 15.500"/></g><ellipse cx="16" cy="19" rx="7" ry="6" fill="#ffd3da"/><path transform="translate(16 20.500) scale(1.350)" d="M0 3.200C-5-.5-3.600-4.600-1.600-4.200-.6-4 0-3.200 0-2.600 0-3.200.6-4 1.600-4.200 3.600-4.600 5-.5 0 3.200z" fill="#ff3d6e"/><path d="M9 26.500h14l-1 4.500H10z" fill="#ff6b35"/></symbol>
       <symbol id="w-hammer" viewBox="0 0 32 32"><path d="M15 15l11 13" stroke="#ffb627" stroke-width="5" stroke-linecap="round"/><g transform="rotate(-40 13 11)"><rect x="3" y="5" width="20" height="12" rx="5" fill="#ff4d5e"/><rect x="3" y="5" width="5" height="12" rx="2.500" fill="#ffcf4a"/><rect x="18" y="5" width="5" height="12" rx="2.500" fill="#ffcf4a"/></g></symbol>
       <symbol id="w-cap" viewBox="0 0 32 32"><rect x="4" y="7" width="24" height="21" rx="7" fill="#d9501f"/><rect x="7" y="4" width="18" height="19" rx="6" fill="#ff7a45"/><path d="M13 18l3-10 3 10m-5-3.500h4" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></symbol>
       <symbol id="w-fish" viewBox="0 0 32 32"><path d="M20 16l10-8v16z" fill="#3f93d1"/><ellipse cx="13" cy="16" rx="11" ry="8" fill="#5fb4ec"/><path d="M3 18c4 8 16 8 20 0z" fill="#e8f7ff"/><circle cx="8" cy="14" r="2" fill="#1c2a3a"/></symbol>

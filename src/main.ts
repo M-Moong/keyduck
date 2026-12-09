@@ -5,7 +5,7 @@ import type { Key, Lang } from "./i18n";
 import { $, anim, count, DEFAULTS, distance, fmt, roll, wheelTurns, compare, hourRange, keyLabel, MILESTONE, renderProgress, setText, state, stepLabel, t, translate, type Settings, type Shown, type TopKey } from "./shared";
 import type { Report } from "./character/brawl";
 import type { CharId } from "./character/chars";
-import { WEAPONS, type Weapon } from "./character/hit";
+import { WEAPONS } from "./character/hit";
 import { lookOf } from "./character/look";
 import { Bag } from "./character/mood";
 import { Stage } from "./character/stage";
@@ -141,30 +141,69 @@ function bubble(said: { line: Line; goal: number }) {
 // Being hit or petted is answered in the character's own way. Quick blows leave the line up long enough to read;
 // the big moments speak at once.
 const HIT_SAY_GAP = 2500;
-const AT_ONCE: HitSay[] = ["crit", "ko", "up", "kotype", "pet"];
+const AT_ONCE: HitSay[] = ["crit", "ko", "up", "kotype", "makeup", "petfirst", "petlong", "hint"];
 let hitSaidAt = 0;
-function sayHit(cat: HitSay) {
+// `pick` names one line of the category, for the lines that go with one particular motion.
+function sayHit(cat: HitSay, pick?: number) {
   if (!AT_ONCE.includes(cat) && Date.now() - hitSaidAt < HIT_SAY_GAP) return;
   hitSaidAt = Date.now();
   const who = settings.character;
   const own: Partial<Record<HitSay, Line[]>> = HIT_LINES[who];
   lastSay = Date.now();
-  bubble({ line: (hitBags[who + cat] ??= new Bag<Line>(own[cat] ?? HIT_LINES[who].dodge)).next(), goal: 0 });
+  const lines = own[cat] ?? HIT_LINES[who].dodge;
+  bubble({ line: pick === undefined ? (hitBags[who + cat] ??= new Bag<Line>(lines)).next() : lines[pick % lines.length], goal: 0 });
+}
+
+// The first time it has had a few hits and has never been petted, the character points at the petting hand. Once only.
+const HINT_KEY = "petHint";
+const HINT_AFTER = 5;
+let hitsSeen = 0;
+const hinted = () => {
+  try {
+    return localStorage.getItem(HINT_KEY) !== null;
+  } catch {
+    return false;
+  }
+};
+function markHinted() {
+  try {
+    localStorage.setItem(HINT_KEY, "1");
+  } catch {
+    // no storage: it may say it once more next time
+  }
+}
+const petted = new Set<string>(); // who has been petted since the window opened
+
+function onPet(r: Extract<Report, { type: "pet" }>) {
+  markHinted();
+  if (r.nth === 1) void record(["pet"], 0);
+  const who = settings.character;
+  if (r.makeup) sayHit("makeup");
+  else if (r.nth === 1 && !petted.has(who)) sayHit("petfirst");
+  else if (r.nth === 8) sayHit("petlong");
+  else if (r.nth % 4 === 1) sayHit("pet");
+  petted.add(who);
 }
 
 function onReport(r: Report) {
-  if (r.type === "up") return sayHit("up");
+  if (r.type === "up") return sayHit("up", r.variant);
   if (r.type === "sulk") {
     if (Date.now() - sulkAt < 3500) return;
     sulkAt = Date.now();
     return sayHit("kotype");
   }
-  if (r.type === "pet") {
-    sayHit("pet");
-    return void record(["pet"], 0);
+  if (r.type === "pet") return onPet(r);
+  // Lying down it is only poked: it groans and the hit is counted, but nothing piles up.
+  if (r.outcome === "down") {
+    sayHit("groan");
+    return void record(["hit", r.weapon], 0);
   }
   if (r.outcome !== "hit" && r.outcome !== "crit") return sayHit(r.outcome === "miss" ? "dodge" : r.outcome);
   sayHit(r.ko ? "ko" : r.typing ? "typing" : r.outcome === "crit" ? "crit" : r.combo >= 5 ? "combo" : "hit");
+  if (++hitsSeen === HINT_AFTER && !hinted()) {
+    markHinted();
+    sayHit("hint");
+  }
   void record(["hit", r.weapon, ...(r.outcome === "crit" ? ["crit"] : []), ...(r.ko ? ["ko"] : [])], r.combo);
 }
 
@@ -209,8 +248,9 @@ function showTab(hits: boolean) {
 }
 
 const WEAPON_KEY = "weapon"; // remembered in this window only
-function chooseWeapon(w: Weapon) {
-  stage.weapon = w;
+const TOOLS = [...WEAPONS, "pet"] as const;
+function chooseWeapon(w: (typeof TOOLS)[number]) {
+  stage.tool = w;
   document.querySelectorAll<HTMLElement>("#weapons button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.weapon === w)));
   try {
     localStorage.setItem(WEAPON_KEY, w);
@@ -220,14 +260,14 @@ function chooseWeapon(w: Weapon) {
 }
 
 function bindHits() {
-  document.querySelectorAll<HTMLButtonElement>("#weapons button").forEach((b) => b.addEventListener("click", () => chooseWeapon(b.dataset.weapon as Weapon)));
+  document.querySelectorAll<HTMLButtonElement>("#weapons button").forEach((b) => b.addEventListener("click", () => chooseWeapon(b.dataset.weapon as (typeof TOOLS)[number])));
   let saved: string | null = null;
   try {
     saved = localStorage.getItem(WEAPON_KEY);
   } catch {
-    // keep the bare hand
+    // keep the palm
   }
-  chooseWeapon(WEAPONS.find((w) => w === saved) ?? "hand");
+  chooseWeapon(TOOLS.find((w) => w === saved) ?? "hand");
   $("tab-typing").addEventListener("click", () => showTab(false));
   $("tab-hits").addEventListener("click", () => showTab(true));
 }
@@ -737,6 +777,7 @@ function bindUi() {
 async function init() {
   if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
   stage = new Stage($("stage"));
+  if (import.meta.env.DEV) Object.assign(window, { __stage: stage }); // for looking at motions from a test page
   stage.onReport = onReport;
   stage.onPoke = () => (running ? sayHit("hit") : say("stopped", true));
   buildTiles();

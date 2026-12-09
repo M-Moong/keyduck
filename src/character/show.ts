@@ -200,13 +200,14 @@ export class Show {
     if (on === (this.id === "rest")) this.play(on ? "idle" : "rest");
   }
 
-  play(id: MotionId) {
+  /** `variant` is for motions that have several ways to go; they read it from `c.m.v`. */
+  play(id: MotionId, variant?: number) {
     const old = MOTIONS[this.id];
     const m = MOTIONS[id];
     old.exit?.(this.c);
     this.id = id;
     this.fid = null;
-    Object.assign(this.c, { t: 0, hits: 0, ht: 9, tL: 9, tR: 9, side: -1, m: {}, hitNow: false, rate: this.mood.rate(this.now) });
+    Object.assign(this.c, { t: 0, hits: 0, ht: 9, tL: 9, tR: 9, side: -1, m: variant === undefined ? {} : { v: variant }, hitNow: false, rate: this.mood.rate(this.now) });
     this.rebase = true;
     if (!!old.on !== !!m.on || m.group === "party") this.hop = 0;
     this.dwell = 0;
@@ -220,7 +221,8 @@ export class Show {
 
   /** `n` keys typed during the last `span` seconds: the first shows at once, the others spread over the next span. */
   keys(n: number, span: number) {
-    if (!this.running) return;
+    // Lying knocked out, it does not type: the keys are counted elsewhere and the body stays as it is.
+    if (!this.running || this.brawl.hits.down) return;
     // Keys still waiting from the last report are late; show them now.
     for (const _ of this.due.splice(0)) this.press();
     this.press();
@@ -228,6 +230,7 @@ export class Show {
   }
 
   private press() {
+    if (this.brawl.hits.down) return; // keys that were already waiting when it went down
     const c = this.c;
     this.lastKey = this.lastStir = this.now;
     const group = MOTIONS[this.id].group;
@@ -260,6 +263,7 @@ export class Show {
 
   /** Other input: keeps the character awake; `k` makes the belly wobble. */
   stir(k: number) {
+    if (this.brawl.hits.down) return;
     this.lastStir = this.now;
     if (this.id === "sleep") this.play("idle");
     if (k) this.ch.kick("belly", k);

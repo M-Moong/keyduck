@@ -2,7 +2,8 @@
 // No drawing in here. Times are in seconds.
 import type { CharId } from "./chars";
 
-export const WEAPONS = ["hand", "hammer", "cap", "fish"] as const;
+// "hand" is the palm; the id stays so that records of the bare hand carry on as the palm's.
+export const WEAPONS = ["hand", "fist", "hammer", "cap", "fish"] as const;
 export type Weapon = (typeof WEAPONS)[number];
 
 export const CRIT = 0.02;
@@ -11,11 +12,12 @@ export const WOBBLY_AT = 10;
 export const STARS_AT = 20;
 export const KO_AT = 30;
 export const COMBO_GAP = 1.5; // a longer pause ends the combo and lets the head clear
-export const DOWN = 3; // lying after a KO
-export const GRUDGE = 7; // without a hit this long after a KO, all is forgiven
+export const DOWN = 10; // lying after a KO; nothing that happens in the meantime makes it longer
+export const GRUDGE = 7; // without a hit this long after getting up, all is forgiven
 const CLEARS = 10; // dizziness lost per second of peace
 
-export type Outcome = "hit" | "crit" | "miss" | "block" | "counter";
+// "down": a hit on someone lying there; it is counted as a hit and does nothing else.
+export type Outcome = "hit" | "crit" | "miss" | "block" | "counter" | "down";
 export type Dizzy = "fine" | "wobbly" | "stars" | "ko";
 
 // Chances of [block, counter, miss]; the cat on its guard after a KO has its own.
@@ -44,26 +46,24 @@ export class Hits {
   }
 
   hit(now: number, who: CharId, random = Math.random): { outcome: Outcome; combo: number; ko: boolean } {
+    // Lying there, it is only nudged: no critical, no combo, no KO, and the time on the floor stays as it was.
+    if (this.down) return { outcome: "down", combo: 0, ko: false };
     if (now - this.last > COMBO_GAP) this.combo = 0;
     this.last = now;
     if (this.grudge) this.grudgeUntil = now + GRUDGE;
-    if (!this.down) {
-      const [block, counter, miss] = DODGE[who === "cat" && this.grudge ? "guard" : who];
-      const r = random();
-      const dodge = r < block ? "block" : r < block + counter ? "counter" : r < block + counter + miss ? "miss" : null;
-      if (dodge) return { outcome: dodge, combo: this.combo, ko: false };
-    }
-    const crit = !this.down && random() < CRIT;
+    const [block, counter, miss] = DODGE[who === "cat" && this.grudge ? "guard" : who];
+    const r = random();
+    const dodge = r < block ? "block" : r < block + counter ? "counter" : r < block + counter + miss ? "miss" : null;
+    if (dodge) return { outcome: dodge, combo: this.combo, ko: false };
+    const crit = random() < CRIT; // the same for every weapon
     this.combo++;
     let ko = false;
-    if (!this.down) {
-      this.daze += crit ? 3 : 1;
-      if (this.daze >= KO_AT) {
-        ko = true;
-        this.daze = 0;
-        this.downUntil = now + DOWN;
-        this.grudgeUntil = now + GRUDGE;
-      }
+    this.daze += crit ? 3 : 1;
+    if (this.daze >= KO_AT) {
+      ko = true;
+      this.daze = 0;
+      this.downUntil = now + DOWN;
+      this.grudgeUntil = now + DOWN + GRUDGE;
     }
     return { outcome: crit ? "crit" : "hit", combo: this.combo, ko };
   }
@@ -73,6 +73,7 @@ export class Hits {
     if (now - this.last > COMBO_GAP) this.daze = Math.max(0, this.daze - CLEARS * dt);
     if (this.down && now >= this.downUntil) {
       this.downUntil = 0;
+      this.grudgeUntil = now + GRUDGE;
       return "up";
     }
     if (!this.down && this.grudge && now >= this.grudgeUntil) {
