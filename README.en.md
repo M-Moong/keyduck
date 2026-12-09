@@ -43,7 +43,11 @@ It moves differently at each pace, dozes when you rest, and pants and collapses 
 
 <img src="docs/images/hit-en.gif" width="317" alt="Hitting the duck with a palm, fist, hammer, keycap and giant fish"> <img src="docs/images/pet-en.gif" width="317" alt="Petting the duck with the heart hand">
 
-Pick a palm, fist, squeaky hammer, keycap toss or giant fish beside the character and click. There are criticals and combos, and enough hits knock it out. Pet it with the heart hand to make up at once. The **Hit records** tab keeps score.
+Pick a palm, fist, squeaky hammer, keycap toss or giant fish beside the character and click. There are criticals and combos, and enough hits knock it out. Pet it with the 3D hand, which follows your mouse: press and stroke, and the head, cheeks and belly each react differently. The **Hit records** tab keeps score.
+
+### Rage gauge and first aid
+
+Typing fills the gauge and the character heats up; when it is full it blows up or burns out and rests for 20 seconds, looking after itself or visiting the goat doctor. Each blow leaves a mark, and you can treat them with the first-aid kit.
 
 <img src="docs/images/hits-en.png" width="880" alt="The Hit records tab: hits, criticals, best combo, KOs, pets and favorite weapons">
 
@@ -122,6 +126,12 @@ No, only today (hit totals are the exception).
 Holding a key counts once. macOS does not count Shift, Control, Option, Command or Caps Lock; Windows counts them in the total only.
 
 ## Changes
+
+**v1.2.0** (2026-12-09)
+
+- Rage gauge with blow-ups and burnouts, self-care and the goat doctor's hospital
+- Marks that pile up, and first aid with the kit
+- A 3D petting hand with different reactions for head, cheeks and belly, and treatments counted on the second tab
 
 **v1.1.0** (2026-12-09)
 
