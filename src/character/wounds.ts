@@ -1,6 +1,6 @@
 // Each blow-up or collapse leaves a mark on the character. This file only decides and remembers which; marks.ts draws them.
 
-export const SPOTS = ["head", "forehead", "cheekL", "cheekR", "armL", "armR", "handL", "handR", "belly", "footL", "footR", "tail"] as const;
+export const SPOTS = ["head", "forehead", "temple", "sideL", "sideR", "cheekL", "cheekR", "belly", "hip", "handL", "handR", "tail"] as const;
 export type Spot = (typeof SPOTS)[number];
 export const KINDS = ["plaster", "bandage", "patch", "ice"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -32,6 +32,9 @@ export function add(wounds: readonly Wound[], care: number, roll: () => number =
 /** Every spot has a mark: the whole body is wrapped. */
 export const wrapped = (wounds: readonly Wound[]) => wounds.length >= SPOTS.length;
 
+// The feet were behind the keyboard and the upper arms behind the body: marks saved there are shown at the spots that took their place.
+const MOVED: Record<string, Spot> = { armL: "sideL", armR: "sideR", footL: "temple", footR: "hip" };
+
 const key = (who: string) => `wounds.${who}`;
 
 /** What was saved for a character; anything unreadable counts as none, and a spot is never taken twice. */
@@ -41,7 +44,8 @@ export function load(store: Pick<Storage, "getItem">, who: string): Wound[] {
     if (!Array.isArray(list)) return [];
     const out: Wound[] = [];
     for (const w of list as Partial<Wound>[]) {
-      if (SPOTS.includes(w?.spot as Spot) && KINDS.includes(w?.kind as Kind) && !out.some((o) => o.spot === w.spot)) out.push({ spot: w.spot!, kind: w.kind! });
+      const spot = (MOVED[w?.spot as string] ?? w?.spot) as Spot;
+      if (SPOTS.includes(spot) && KINDS.includes(w?.kind as Kind) && !out.some((o) => o.spot === spot)) out.push({ spot, kind: w.kind! });
     }
     return out;
   } catch {

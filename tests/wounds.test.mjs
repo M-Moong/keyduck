@@ -29,7 +29,7 @@ test("a new mark never lands on a taken spot, and the twelfth ends it", () => {
 
 test("the spot is taken from the free ones by the roll", () => {
   const taken = SPOTS.slice(0, 10).map((spot) => ({ spot, kind: "plaster" }));
-  assert.equal(pickSpot(taken, () => 0), "footR");
+  assert.equal(pickSpot(taken, () => 0), "handR");
   assert.equal(pickSpot(taken, () => 0.99), "tail");
   assert.equal(pickSpot(taken.slice(0, 11), () => 0.5), "tail");
 });
@@ -52,6 +52,14 @@ test("a damaged save counts as none, and a spot is not taken twice", () => {
   store.setItem("wounds.duck", '[{"spot":"head","kind":"ice"},{"spot":"head","kind":"plaster"},{"spot":"tail","kind":"patch"}]');
   assert.deepEqual(load(store, "duck").map((w) => w.spot), ["head", "tail"]);
   assert.deepEqual(load({ getItem: () => { throw new Error("denied"); } }, "duck"), []);
+});
+
+test("marks saved at a spot that is gone move to the one that took its place", () => {
+  const store = memory();
+  store.setItem("wounds.dog", JSON.stringify(["armL", "armR", "footL", "footR"].map((spot) => ({ spot, kind: "patch" }))));
+  assert.deepEqual(load(store, "dog").map((w) => w.spot), ["sideL", "sideR", "temple", "hip"]);
+  store.setItem("wounds.dog", '[{"spot":"footR","kind":"ice"},{"spot":"hip","kind":"patch"},{"spot":"knee","kind":"patch"}]');
+  assert.deepEqual(load(store, "dog"), [{ spot: "hip", kind: "ice" }]);
 });
 
 test("healing all leaves nothing saved, and the kit goes away", () => {

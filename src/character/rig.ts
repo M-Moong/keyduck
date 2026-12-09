@@ -850,6 +850,27 @@ export class Character {
     return this.frame(new Vector3().fromArray(a.p), out, a.n);
   }
 
+  /**
+   * Matrix on the skin of a limb, `f` along it (0 at its root, 1 at its tip), z pointing out of it. `to` says which
+   * side of the limb, as modelled. Follows the limb as the shader bends it; null when it has no such limb.
+   */
+  limbSurface(name: string, f: number, to: P3, out: Matrix4) {
+    const l = this.limbs[name];
+    if (!l) return null;
+    const { sdf } = this.c.limbs[(l.i - 1) / 2];
+    const axis = f < 0.5 ? l.r.clone().lerp(l.m, f * 2) : l.m.clone().lerp(l.t, (f - 0.5) * 2);
+    const d = Bv.fromArray(to).normalize().toArray();
+    const at = march(sdf, axis.toArray().map((a, i) => a + d[i] * 0.6), d.map((a) => -a));
+    const p = new Vector3().fromArray(at);
+    const w = smooth(0.3, 0.85, p.clone().sub(l.r).dot(l.d) / l.d.lengthSq()); // as in the mesh (see buildBody)
+    const [one, two] = [this.bones[l.i], this.bones[l.i + 1]];
+    const n = new Vector3().fromArray(grad(sdf, at));
+    const z = n.clone().transformDirection(one).lerp(n.transformDirection(two), w).normalize();
+    const x = A.set(0, 1, 0).cross(z).normalize().clone();
+    out.makeBasis(x, z.clone().cross(x), z);
+    return out.setPosition(p.clone().applyMatrix4(one).lerp(p.applyMatrix4(two), w));
+  }
+
   /** Where a hand is now; `s` -1 left, 1 right. */
   hand(s: number) {
     const l = this.limbs[s < 0 ? "armL" : "armR"];

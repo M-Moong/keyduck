@@ -9,7 +9,7 @@ import { WEAPONS } from "./character/hit";
 import { lookOf } from "./character/look";
 import { Bag, level } from "./character/mood";
 import type { Blown } from "./character/rest";
-import { KIT_AT, KIT_LOUD_AT } from "./character/wounds";
+import { KIT_AT, KIT_LOUD_AT, SPOTS } from "./character/wounds";
 import { Stage } from "./character/stage";
 import { STILLS } from "./character/still";
 import { PictureError, savePicture } from "./picture";
@@ -898,7 +898,7 @@ function bindUi() {
 async function init() {
   if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
   stage = new Stage($("stage"));
-  if (import.meta.env.DEV) Object.assign(window, { __stage: stage }); // for looking at motions from a test page
+  if (import.meta.env.DEV || import.meta.env.VITE_E2E) Object.assign(window, { __stage: stage, __spots: SPOTS }); // for looking at motions from a test page and from pnpm e2e
   stage.onReport = onReport;
   stage.onPoke = () => (blown ? sayResting("patient") : running ? sayHit("hit") : say("stopped", true));
   stage.popWord = (boom) => t(boom ? "popBoom" : "popSpent");

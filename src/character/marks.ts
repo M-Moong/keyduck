@@ -18,7 +18,7 @@ import {
   type Scene,
 } from "three";
 import type { Character } from "./rig";
-import { smooth } from "./sdf";
+import { smooth, type P3 } from "./sdf";
 import { wrapped, type Kind, type Spot, type Wound } from "./wounds";
 
 const { PI, sin } = Math;
@@ -86,18 +86,33 @@ function wrap(r: number, turns = 4) {
 
 const PARTS: Record<Kind, () => Group> = { plaster, patch, ice, bandage: () => gauze() };
 
-// The tail spot goes on an ear, or on the tuft of one with no ears: they are what can be seen.
-const LIMBS: Partial<Record<Spot, { name: string | string[]; at: number; r: number }>> = {
-  armL: { name: "armL", at: 0.35, r: 0.16 },
-  armR: { name: "armR", at: 0.35, r: 0.16 },
-  handL: { name: "armL", at: 1, r: 0.13 },
-  handR: { name: "armR", at: 1, r: 0.13 },
-  footL: { name: "legL", at: 0.8, r: 0.17 },
-  footR: { name: "legR", at: 0.8, r: 0.17 },
-  tail: { name: ["earR", "tuft", "tail"], at: 0.7, r: 0.12 },
+// Spots on a limb: which one and how far along it a mark lies, on the side that is turned to the viewer.
+// The tail spot goes on an ear, or on the tuft of one with no ears: they are what can be seen. Too flat to wind round.
+const SIDE: P3 = [0, 0.4, 1];
+interface OnLimb {
+  name: string;
+  at: number;
+  /** Thickness and place of a bandage wound round it; none where it is too flat for that. */
+  wrap?: { r: number; at: number };
+}
+const LIMBS: Partial<Record<Spot, OnLimb[]>> = {
+  handL: [{ name: "armL", at: 1, wrap: { r: 0.2, at: 0.85 } }],
+  handR: [{ name: "armR", at: 1, wrap: { r: 0.2, at: 0.85 } }],
+  tail: [{ name: "earR", at: 0.6 }, { name: "tuft", at: 0.45 }],
 };
-/** Where on the face side of the body the others lie. */
-const FACE: Partial<Record<Spot, [number, number]>> = { forehead: [0.05, 1.12], cheekL: [-0.66, 0.55], cheekR: [0.66, 0.55], belly: [0.05, 0.3] };
+/** Where on the face side of the keycap the others lie, clear of the eyes, nose, bill and a hanging tongue. */
+const FACE: Partial<Record<Spot, [number, number]>> = {
+  head: [-0.43, 1.22],
+  forehead: [0.02, 1.22],
+  temple: [0.62, 1.2],
+  // Between an eye and the edge of the keycap there is little room: these two are drawn smaller.
+  sideL: [-0.73, 0.97],
+  sideR: [0.8, 0.96],
+  cheekL: [-0.74, 0.48],
+  cheekR: [0.74, 0.48],
+  belly: [-0.45, 0.24],
+  hip: [0.45, 0.24],
+};
 
 const M = new Matrix4();
 const T = new Matrix4();
@@ -124,7 +139,7 @@ export class Marks {
     this.root.add(this.straps);
     scene.add(this.root);
     // A band over the forehead and two crossed over the belly.
-    for (const [x, y, w, turn] of [[0.05, 1.15, 1.0, 0.06], [0.05, 0.3, 0.95, 0.55], [0.05, 0.3, 0.95, -0.55]]) {
+    for (const [x, y, w, turn] of [[0.05, 1.15, 1.0, 0.06], [0.05, 0.2, 0.95, 0.4], [0.05, 0.2, 0.95, -0.4]]) {
       const s = new Group();
       add(s, new BoxGeometry(w, 0.13, 0.03), white, [0, 0, 0]);
       add(s, new BoxGeometry(w, 0.025, 0.034), cream, [0, 0.045, 0]);
@@ -193,15 +208,15 @@ export class Marks {
         continue;
       }
       it.age += dt;
-      const wantWrap = this.all || (it.kind === "bandage" && !!LIMBS[it.spot]);
+      const round = LIMBS[it.spot]?.[0].wrap;
+      const wantWrap = !!round && (this.all || it.kind === "bandage");
       if (wantWrap !== it.wrapped || !it.g.children.length) {
         it.g.clear();
-        const limb = LIMBS[it.spot];
-        it.g.add(wantWrap && limb ? wrap(limb.r) : this.all ? gauze(1.15) : PARTS[it.kind]());
+        it.g.add(wantWrap ? wrap(round.r) : this.all ? gauze(1.15) : PARTS[it.kind]());
         it.wrapped = wantWrap;
       }
       this.place(ch, it, M);
-      const k = smooth(0, 0.3, it.age) * (1 + sin(Math.min(it.age, 0.5) * PI * 2) * 0.12 * (it.age < 0.5 ? 1 : 0)) * (it.spot in LIMBS && !it.wrapped ? 0.75 : 1);
+      const k = smooth(0, 0.3, it.age) * (1 + sin(Math.min(it.age, 0.5) * PI * 2) * 0.12 * (it.age < 0.5 ? 1 : 0)) * (it.wrapped ? 1 : it.spot in LIMBS ? 0.75 : it.spot.startsWith("side") ? 0.8 : 1);
       it.g.matrix.copy(M).multiply(new Matrix4().makeScale(k, k, k));
       it.g.matrixWorldNeedsUpdate = true;
     }
@@ -222,14 +237,13 @@ export class Marks {
       ch.surface(face[0], face[1], out);
       return out.multiply(T.makeTranslation(0, 0, 0.045));
     }
-    if (it.spot === "head") {
-      const top = ch.headTop();
-      return out.makeTranslation(top.x - 0.12, top.y - 0.02, top.z + 0.1).multiply(T.makeRotationX(-0.75));
+    const limb = LIMBS[it.spot]!.find((l) => ch.limbs[l.name]);
+    if (!limb) return out.identity();
+    if (it.wrapped) {
+      const at = ch.limbAt(limb.name, limb.wrap!.at)!;
+      return out.makeRotationFromQuaternion(Q.setFromUnitVectors(Z, at.dir)).setPosition(at.p);
     }
-    const limb = LIMBS[it.spot]!;
-    const at = [limb.name].flat().reduce<ReturnType<Character["limbAt"]>>((got, n) => got ?? ch.limbAt(n, limb.at), null);
-    if (!at) return out.identity();
-    if (it.wrapped) return out.makeRotationFromQuaternion(Q.setFromUnitVectors(Z, at.dir)).setPosition(at.p);
-    return out.makeTranslation(at.p.x, at.p.y, at.p.z + 0.12);
+    ch.limbSurface(limb.name, limb.at, SIDE, out);
+    return out.multiply(T.makeTranslation(0, 0, 0.03));
   }
 }
