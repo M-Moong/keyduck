@@ -1,6 +1,7 @@
 name: Release
 
-# A tag such as v1.0.0 makes a draft release. Started by hand, it only builds: the installers
+# A tag such as v1.0.0 makes a draft release with the .dmg and .exe only. The update files wait in the
+# run artifact "pages" and go to GitHub Pages from pages.yml once the release is published. Started by hand, it only builds: the installers
 # are attached to the workflow run.
 #
 # macOS: the two CPUs are compiled at the same time in their own jobs (mac-binary) next to the tests
@@ -220,18 +221,31 @@ jobs:
           pattern: '{macos,windows}'
           merge-multiple: true
       # latest.json is what the app's updater reads. One universal macOS file serves both Mac CPUs.
+      # The Mac update bundle and latest.json go to GitHub Pages (pages.yml, after the release is
+      # published); the Windows update file is the installer itself, taken from the release.
+      # pages/ is kept as a run artifact, not a release file.
       - name: Write latest.json
         run: |
-          base="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          pages="https://m-moong.github.io/keyduck"
+          rel="https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME"
+          mkdir -p "pages/$GITHUB_REF_NAME"
           mac=$(basename installers/*.app.tar.gz)
           win=$(basename installers/*.exe)
+          cp "installers/$mac" "installers/$mac.sig" "pages/$GITHUB_REF_NAME/"
           jq -n --arg v "${GITHUB_REF_NAME#v}" --arg d "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg mu "$base/$mac" --arg ms "$(cat "installers/$mac.sig")" \
-            --arg wu "$base/$win" --arg ws "$(cat "installers/$win.sig")" \
+            --arg mu "$pages/$GITHUB_REF_NAME/$mac" --arg ms "$(cat "installers/$mac.sig")" \
+            --arg wu "$rel/$win" --arg ws "$(cat "installers/$win.sig")" \
             '{version: $v, notes: "See CHANGELOG.md.", pub_date: $d, platforms: {
               "darwin-aarch64": {url: $mu, signature: $ms},
               "darwin-x86_64": {url: $mu, signature: $ms},
-              "windows-x86_64": {url: $wu, signature: $ws}}}' > installers/latest.json
-      - run: gh release create "$GITHUB_REF_NAME" installers/* --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Keyduck $GITHUB_REF_NAME" --notes "See CHANGELOG.md."
+              "windows-x86_64": {url: $wu, signature: $ws}}}' > pages/latest.json
+          cp "installers/$win.sig" "pages/$GITHUB_REF_NAME/"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pages
+          path: pages
+          if-no-files-found: error
+      # The release gets only the two installers.
+      - run: gh release create "$GITHUB_REF_NAME" installers/*.dmg installers/*.exe --repo "$GITHUB_REPOSITORY" --verify-tag --draft --title "Keyduck $GITHUB_REF_NAME" --notes "See CHANGELOG.md."
         env:
           GH_TOKEN: ${{ github.token }}
