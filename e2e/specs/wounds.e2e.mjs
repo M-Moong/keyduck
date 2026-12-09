@@ -20,6 +20,7 @@ async function measure(who, pose, spots, kinds, shot, done) {
   if (show.ch.id !== who) show.character(await stage.built(show, who));
   show.setRunning(true);
   show.setCalm(true);
+  show.petTool = false; // another test may have left the petting hand chosen, which would float in front
   show.rage(0, null);
   show.play("idle");
   const run = (seconds) => {
