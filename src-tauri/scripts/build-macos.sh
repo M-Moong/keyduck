@@ -18,6 +18,8 @@ if [ -n "$PREBUILT" ]; then
   mkdir -p src-tauri/target/universal-apple-darwin/release
   lipo -create -output src-tauri/target/universal-apple-darwin/release/desktrace \
     src-tauri/target/aarch64-apple-darwin/release/desktrace src-tauri/target/x86_64-apple-darwin/release/desktrace
+  # Artifacts lose the execute bit, and lipo keeps the input's mode: without this the app cannot start.
+  chmod +x src-tauri/target/universal-apple-darwin/release/desktrace
   pnpm tauri bundle --target universal-apple-darwin --bundles app
 else
   pnpm tauri build --target universal-apple-darwin --bundles app
