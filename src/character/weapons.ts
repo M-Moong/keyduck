@@ -13,9 +13,17 @@ import {
 } from "three";
 import type { Weapon } from "./hit";
 
-const soft = (color: string, roughness = 0.4) => new MeshPhysicalMaterial({ color: new Color(color), roughness, clearcoat: 0.5, clearcoatRoughness: 0.25 });
+const soft = (color: string, roughness = 0.4) =>
+  new MeshPhysicalMaterial({ color: new Color(color), roughness, clearcoat: 0.5, clearcoatRoughness: 0.25 });
 
-function add(g: Group, geo: BufferGeometry, m: MeshPhysicalMaterial, pos: number[] = [0, 0, 0], scale: number[] = [1, 1, 1], rot: number[] = [0, 0, 0]) {
+function add(
+  g: Group,
+  geo: BufferGeometry,
+  m: MeshPhysicalMaterial,
+  pos: number[] = [0, 0, 0],
+  scale: number[] = [1, 1, 1],
+  rot: number[] = [0, 0, 0],
+) {
   const o = new Mesh(geo, m);
   o.position.fromArray(pos);
   o.scale.fromArray(scale);
@@ -29,10 +37,16 @@ const ball = new SphereGeometry(1, 24, 18);
 // An open palm that slaps flat: four fingers up and a thumb out, a puffy cuff behind. The palm faces -x.
 function palm() {
   const g = new Group();
-  const skin = soft("#ffe3c4", 0.5), pad = soft("#ffb9a0", 0.5);
+  const skin = soft("#ffe3c4", 0.5),
+    pad = soft("#ffb9a0", 0.5);
   add(g, ball, skin, [0, -0.04, 0], [0.13, 0.3, 0.27]);
   add(g, ball, pad, [-0.1, -0.06, 0], [0.04, 0.17, 0.17]);
-  [[-0.21, 0.32, 0.3], [-0.07, 0.4, 0.36], [0.07, 0.4, 0.36], [0.21, 0.32, 0.3]].forEach(([z, y, h], i) => {
+  [
+    [-0.21, 0.32, 0.3],
+    [-0.07, 0.4, 0.36],
+    [0.07, 0.4, 0.36],
+    [0.21, 0.32, 0.3],
+  ].forEach(([z, y, h], i) => {
     add(g, new CapsuleGeometry(0.055, h, 6, 12), skin, [0, 0.1 + y / 2, z], [1, 1, 1], [-(z * 0.9), 0, 0]);
     add(g, ball, pad, [-0.05, 0.1 + y * 0.5 + (i % 3 === 0 ? 0 : 0.03), z], [0.012, 0.05, 0.035]);
   });
@@ -45,7 +59,8 @@ function palm() {
 // A clenched fist: a round block, four finger knuckles in a row at the front, the thumb folded over them. Knuckles to -x.
 function fist() {
   const g = new Group();
-  const skin = soft("#ffd9b3", 0.5), crease = soft("#e8a37a", 0.5);
+  const skin = soft("#ffd9b3", 0.5),
+    crease = soft("#e8a37a", 0.5);
   add(g, ball, skin, [0.02, 0, 0], [0.27, 0.27, 0.3]);
   for (let i = 0; i < 4; i++) {
     const z = -0.2 + i * 0.133;
@@ -62,7 +77,8 @@ function fist() {
 // The toy squeaky hammer: its head lies across, the handle goes to +x.
 function hammer() {
   const g = new Group();
-  const red = soft("#ff4d5e"), yellow = soft("#ffcf4a");
+  const red = soft("#ff4d5e"),
+    yellow = soft("#ffcf4a");
   add(g, new CylinderGeometry(0.24, 0.24, 0.34, 28), red);
   for (const s of [-1, 1]) {
     add(g, new TorusGeometry(0.23, 0.065, 12, 28), red, [0, s * 0.2, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
@@ -82,7 +98,10 @@ function keycap(key: BufferGeometry) {
 // A fish as long as the character is wide, held by its tail towards +x.
 function fish() {
   const g = new Group();
-  const blue = soft("#5fb4ec", 0.3), pale = soft("#e8f7ff", 0.3), ink = soft("#1c2a3a", 0.2), pink = soft("#ff9db0");
+  const blue = soft("#5fb4ec", 0.3),
+    pale = soft("#e8f7ff", 0.3),
+    ink = soft("#1c2a3a", 0.2),
+    pink = soft("#ff9db0");
   add(g, ball, blue, [0.05, 0, 0], [0.62, 0.3, 0.19]);
   add(g, ball, pale, [0, -0.08, 0], [0.55, 0.23, 0.2]);
   add(g, ball, blue, [0.62, 0, 0], [0.2, 0.09, 0.08]);
@@ -101,7 +120,16 @@ const big = (g: Group, k: number) => {
   g.scale.setScalar(k);
   return new Group().add(g);
 };
-export const makeWeapon = (id: Weapon, key: BufferGeometry): Group => (id === "hand" ? big(palm(), 1.4) : id === "fist" ? big(fist(), 1.4) : id === "hammer" ? hammer() : id === "cap" ? keycap(key) : fish());
+export const makeWeapon = (id: Weapon, key: BufferGeometry): Group =>
+  id === "hand"
+    ? big(palm(), 1.4)
+    : id === "fist"
+      ? big(fist(), 1.4)
+      : id === "hammer"
+        ? hammer()
+        : id === "cap"
+          ? keycap(key)
+          : fish();
 
 /** A boxing glove, thumb towards the middle of the body (`s` -1 left, 1 right). */
 export function glove(s: number) {
@@ -128,7 +156,10 @@ export function bruise() {
   add(g, ball, soft("#8a5fc4", 0.55), [0.01, 0, 0.008], [0.17, 0.115, 0.012]);
   add(g, ball, soft("#5b3a9c", 0.55), [0.02, 0.01, 0.014], [0.09, 0.06, 0.01]);
   const star = soft("#ffd24a", 0.4);
-  for (const [x, y, r] of [[-0.2, 0.17, 0.3], [0.22, -0.14, -0.2]]) {
+  for (const [x, y, r] of [
+    [-0.2, 0.17, 0.3],
+    [0.22, -0.14, -0.2],
+  ]) {
     for (let i = 0; i < 2; i++) add(g, ball, star, [x, y, 0.02], [0.075, 0.02, 0.012], [0, 0, r + i * 1.0472 * 1.5]);
     add(g, ball, star, [x, y, 0.02], [0.03, 0.03, 0.012]);
   }

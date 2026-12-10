@@ -5,12 +5,15 @@ const shown = (sel) =>
     const n = document.querySelector(s + " number-flow");
     return n ? String(n.valueAsString ?? n.value) : document.querySelector(s).textContent;
   }, sel);
-const pets = async () => Number(await browser.execute(() => document.querySelector('[data-today="pet"]').textContent.replace(/\D/g, "")));
+const pets = async () =>
+  Number(await browser.execute(() => document.querySelector('[data-today="pet"]').textContent.replace(/\D/g, "")));
 
 describe("Keyduck", () => {
   before(async () => {
     await browser.switchToWindow("main"); // the service starts on the first window it finds, which can be the toast or panel
-    await browser.waitUntil(() => browser.execute(() => document.visibilityState === "visible"), { timeoutMsg: "page never became visible" });
+    await browser.waitUntil(() => browser.execute(() => document.visibilityState === "visible"), {
+      timeoutMsg: "page never became visible",
+    });
   });
 
   it("dashboard shows the numbers", async () => {
@@ -60,6 +63,9 @@ describe("Keyduck", () => {
       .move({ origin: canvas, x: 0, y: 0, duration: 200 })
       .up()
       .perform();
-    await browser.waitUntil(async () => (await pets()) === before + 1, { timeout: 5000, timeoutMsg: `pet count did not go from ${before} to ${before + 1}` });
+    await browser.waitUntil(async () => (await pets()) === before + 1, {
+      timeout: 5000,
+      timeoutMsg: `pet count did not go from ${before} to ${before + 1}`,
+    });
   });
 });

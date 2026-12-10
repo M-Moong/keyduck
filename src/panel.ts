@@ -1,7 +1,20 @@
 // Menu bar summary panel: one small card. Clicking it opens the dashboard.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { $, count, DEFAULTS, distance, renderProgress, roll, setText, t, translate, wheelTurns, within, type Settings } from "./shared";
+import {
+  $,
+  count,
+  DEFAULTS,
+  distance,
+  renderProgress,
+  roll,
+  setText,
+  t,
+  translate,
+  wheelTurns,
+  within,
+  type Settings,
+} from "./shared";
 import { lookOf } from "./character/look";
 import { Keycap } from "./character/keycap";
 

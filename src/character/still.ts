@@ -73,7 +73,11 @@ export class Still {
     if (reduceMotion.matches) return;
     this.el.getAnimations().forEach((a) => a.cancel());
     this.el.animate(
-      [{ transform: "none" }, { transform: `scale(${1 + 0.05 * k}, ${1 - 0.09 * k})`, offset: 0.3 }, { transform: "none" }],
+      [
+        { transform: "none" },
+        { transform: `scale(${1 + 0.05 * k}, ${1 - 0.09 * k})`, offset: 0.3 },
+        { transform: "none" },
+      ],
       { duration: 160, easing: "ease-out" },
     );
   }

@@ -195,7 +195,8 @@ export function word(id: BodyId) {
   return { map, color: WORD_COLOR[id] };
 }
 
-const ink = (c: string) => new MeshPhysicalMaterial({ color: c, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 });
+const ink = (c: string) =>
+  new MeshPhysicalMaterial({ color: c, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 });
 const tube = (pts: P3[], r: number) =>
   new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3().fromArray(p))), 24, r, 10, false);
 function capped(pts: P3[], r: number, mat: Material) {
@@ -330,7 +331,16 @@ export class Character {
   private f: Sdf;
   private plain: Sdf;
   private body = m4();
-  private prev: { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; vw: number } | null = null;
+  private prev: {
+    x: number;
+    y: number;
+    z: number;
+    yaw: number;
+    vx: number;
+    vy: number;
+    vz: number;
+    vw: number;
+  } | null = null;
   private time = 0;
   private blinkT = 9;
   readonly faceGroup = new Group();
@@ -468,7 +478,12 @@ export class Character {
       const patchy = this.id === "dog" && s > 0;
       const lid = new Mesh(
         new SphereGeometry(1.05, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2),
-        new MeshPhysicalMaterial({ color: patchy ? col.a : col.base, roughness: 0.5, clearcoat: 0.3, side: DoubleSide }),
+        new MeshPhysicalMaterial({
+          color: patchy ? col.a : col.base,
+          roughness: 0.5,
+          clearcoat: 0.3,
+          side: DoubleSide,
+        }),
       );
       open.add(lid);
       const shut = capped(arc(c.eye.r[0] * 1.05, -0.09), 0.03, dark),
@@ -525,11 +540,19 @@ export class Character {
     this.tongue.add(new Mesh(geometry(this.shapes.tongue), tongueMat));
     const red = new MeshPhysicalMaterial({ color: "#7a1f2b", roughness: 0.6 });
     if (this.id === "duck") {
-      const orange = new MeshPhysicalMaterial({ color: col.b, roughness: 0.36, clearcoat: 0.55, clearcoatRoughness: 0.25 });
+      const orange = new MeshPhysicalMaterial({
+        color: col.b,
+        roughness: 0.36,
+        clearcoat: 0.55,
+        clearcoatRoughness: 0.25,
+      });
       this.up = this.part();
       this.up.add(new Mesh(geometry(this.shapes.billUp), orange));
       for (const s of [-1, 1]) {
-        const n = new Mesh(new SphereGeometry(1, 14, 10), new MeshStandardMaterial({ color: "#b84c00", roughness: 0.7 }));
+        const n = new Mesh(
+          new SphereGeometry(1, 14, 10),
+          new MeshStandardMaterial({ color: "#b84c00", roughness: 0.7 }),
+        );
         n.position.set(s * 0.065, 0.185, 0.13);
         n.scale.set(0.017, 0.012, 0.032);
         n.rotation.x = 0.42;
@@ -624,7 +647,12 @@ export class Character {
     const beard = piece(0, 0.46, 0.93);
     for (let i = 0; i < 6; i++) {
       const u = i / 5;
-      blob(beard, white, [0, -u * 0.46, 0.03 + Math.sin(u * 2.4) * 0.07], [0.19 * (1 - u * 0.72), 0.13, 0.1 * (1 - u * 0.5)]);
+      blob(
+        beard,
+        white,
+        [0, -u * 0.46, 0.03 + Math.sin(u * 2.4) * 0.07],
+        [0.19 * (1 - u * 0.72), 0.13, 0.1 * (1 - u * 0.5)],
+      );
     }
     for (const s of [-1, 1]) blob(beard, white, [s * 0.15, 0.04, -0.01], [0.13, 0.09, 0.07]).rotation.z = s * 0.5;
     // Reading glasses low on the nose.
@@ -633,13 +661,54 @@ export class Character {
       const o = new Mesh(new TorusGeometry(0.15, 0.022, 10, 28), frame);
       o.position.set(s * 0.22, 0, 0);
       specs.add(o);
-      specs.add(capped([[s * 0.36, 0.03, 0], [s * 0.52, 0.12, -0.2], [s * 0.62, 0.16, -0.4]], 0.016, frame));
+      specs.add(
+        capped(
+          [
+            [s * 0.36, 0.03, 0],
+            [s * 0.52, 0.12, -0.2],
+            [s * 0.62, 0.16, -0.4],
+          ],
+          0.016,
+          frame,
+        ),
+      );
     }
-    specs.add(capped([[-0.07, 0.03, 0], [0, 0.07, 0.01], [0.07, 0.03, 0]], 0.016, frame));
+    specs.add(
+      capped(
+        [
+          [-0.07, 0.03, 0],
+          [0, 0.07, 0.01],
+          [0.07, 0.03, 0],
+        ],
+        0.016,
+        frame,
+      ),
+    );
     // Stethoscope round the neck, its chest piece on the coat.
     const steth = piece(0, 0.4, 1.0);
-    for (const s of [-1, 1]) steth.add(capped([[s * 0.55, 0.28, -0.1], [s * 0.42, 0.0, 0.04], [s * 0.3, -0.12, 0.07]], 0.028, steel));
-    steth.add(capped([[0.3, -0.12, 0.07], [0.42, -0.2, 0.07], [0.46, -0.08, 0.1]], 0.028, steel));
+    for (const s of [-1, 1])
+      steth.add(
+        capped(
+          [
+            [s * 0.55, 0.28, -0.1],
+            [s * 0.42, 0.0, 0.04],
+            [s * 0.3, -0.12, 0.07],
+          ],
+          0.028,
+          steel,
+        ),
+      );
+    steth.add(
+      capped(
+        [
+          [0.3, -0.12, 0.07],
+          [0.42, -0.2, 0.07],
+          [0.46, -0.08, 0.1],
+        ],
+        0.028,
+        steel,
+      ),
+    );
     blob(steth, mat("#cfd6df", 0.2), [0.47, -0.04, 0.12], [0.1, 0.1, 0.05]);
   }
 
@@ -653,16 +722,18 @@ export class Character {
       inject(s, this.u, false);
       if (fit) {
         s.uniforms.uFit = fit;
-        s.fragmentShader = s.fragmentShader.replace("#include <common>", "#include <common>\nuniform vec4 uFit;").replace(
-          "#include <map_fragment>",
-          /* glsl */ `
+        s.fragmentShader = s.fragmentShader
+          .replace("#include <common>", "#include <common>\nuniform vec4 uFit;")
+          .replace(
+            "#include <map_fragment>",
+            /* glsl */ `
       vec2 q = vMapUv - 0.5, uvp = q / uFit.zw + 0.5 + uFit.xy;
       vec2 b = abs(q) - 0.5 + 0.24; float sd = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.24, w = fwidth(sd);
       if (sd > 0.0) discard;
       vec2 inside = step(vec2(0.0), uvp) * step(uvp, vec2(1.0));
       vec4 px = texture2D(map, clamp(uvp, 0.0, 1.0)); px.rgb = mix(vec3(1.0), px.rgb, px.a * inside.x * inside.y);
       diffuseColor.rgb = mix(px.rgb, vec3(1.0), smoothstep(-0.03 - w, -0.03, sd)); diffuseColor.a *= 1.0 - smoothstep(-w * 1.5, 0.0, sd);`,
-        );
+          );
       }
     };
     material.customProgramCacheKey = () => "patch" + !!fit;
@@ -867,7 +938,11 @@ export class Character {
     const { sdf } = this.c.limbs[(l.i - 1) / 2];
     const axis = f < 0.5 ? l.r.clone().lerp(l.m, f * 2) : l.m.clone().lerp(l.t, (f - 0.5) * 2);
     const d = Bv.fromArray(to).normalize().toArray();
-    const at = march(sdf, axis.toArray().map((a, i) => a + d[i] * 0.6), d.map((a) => -a));
+    const at = march(
+      sdf,
+      axis.toArray().map((a, i) => a + d[i] * 0.6),
+      d.map((a) => -a),
+    );
     const p = new Vector3().fromArray(at);
     const w = smooth(0.3, 0.85, p.clone().sub(l.r).dot(l.d) / l.d.lengthSq()); // as in the mesh (see buildBody)
     const [one, two] = [this.bones[l.i], this.bones[l.i + 1]];
@@ -968,7 +1043,10 @@ export class Character {
     this.u.uHot.value = clamp(p.hot);
     this.u.uBlush.value = clamp(p.blush);
     this.u.uSoot.value = clamp(p.soot);
-    this.pic?.material.color.set("#fff").lerp(HOT, clamp(p.hot) * 0.45).lerp(SOOT, clamp(p.soot) * 0.8);
+    this.pic?.material.color
+      .set("#fff")
+      .lerp(HOT, clamp(p.hot) * 0.45)
+      .lerp(SOOT, clamp(p.soot) * 0.8);
     this.bones[0].copy(B);
 
     // Arms and legs reach for targets given on the stage or on the body.
@@ -1050,7 +1128,8 @@ export class Character {
       d.g.matrixWorldNeedsUpdate = true;
     }
     if (this.id === "goat")
-      for (const s of [-1, 1]) this.floppy(s < 0 ? "earL" : "earR", new Quaternion(), new Quaternion(), 4, 0.25, Math.min(dt, 1 / 60));
+      for (const s of [-1, 1])
+        this.floppy(s < 0 ? "earL" : "earR", new Quaternion(), new Quaternion(), 4, 0.25, Math.min(dt, 1 / 60));
     this.stem.matrix.copy(this.frame(A.set(0, 0.12, 0).clone(), m4()));
   }
 

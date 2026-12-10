@@ -78,10 +78,20 @@ pub struct Keyboard {
 
 impl Keyboard {
     /// `typed` is the number of keys pressed since launch. Returns the pose and how long it may be shown at most.
-    pub fn step(&mut self, now: Duration, typed: u64, running: bool, reduce_motion: bool, rage: &View) -> (Pose, Duration) {
+    pub fn step(
+        &mut self,
+        now: Duration,
+        typed: u64,
+        running: bool,
+        reduce_motion: bool,
+        rage: &View,
+    ) -> (Pose, Duration) {
         let new = typed - self.seen.replace(typed).unwrap_or(typed);
         if !running || reduce_motion {
-            *self = Keyboard { seen: self.seen, ..Default::default() };
+            *self = Keyboard {
+                seen: self.seen,
+                ..Default::default()
+            };
             let pose = match (running, rage.rest) {
                 (false, _) => Pose::Paused,
                 (true, Some(_)) => Pose::Wreck(0),
@@ -91,7 +101,10 @@ impl Keyboard {
         }
         // A resting keyboard does not type.
         if let Some(rest) = rage.rest {
-            *self = Keyboard { seen: self.seen, ..Default::default() };
+            *self = Keyboard {
+                seen: self.seen,
+                ..Default::default()
+            };
             let t = REST.saturating_sub(ms(rage.left));
             return if rest.boom && t < BOOM_FOR {
                 (Pose::Boom(nth(t, BOOM_STEP, 2) as u8), ms(50))
@@ -123,7 +136,10 @@ impl Keyboard {
         if idle.as_millis() % BLINK_EVERY.as_millis() >= (BLINK_EVERY - BLINK_FOR).as_millis() {
             return (Pose::Blink, ms(100));
         }
-        (Pose::Breath(BREATH[(nth(idle, BREATH_STEP, 6) + 1) % 6]), ms(if idle < ms(1000) { 50 } else { 100 }))
+        (
+            Pose::Breath(BREATH[(nth(idle, BREATH_STEP, 6) + 1) % 6]),
+            ms(if idle < ms(1000) { 50 } else { 100 }),
+        )
     }
 }
 
@@ -188,7 +204,11 @@ mod tests {
     use super::*;
     use crate::rage::Rage;
 
-    const COOL: View = View { heat: 0, rest: None, left: 0 };
+    const COOL: View = View {
+        heat: 0,
+        rest: None,
+        left: 0,
+    };
 
     /// Runs a keyboard from `from` to `to` ms, as the app does, with `typed(ms)` keys so far. Returns (ms, pose).
     fn run(k: &mut Keyboard, from: u64, to: u64, typed: impl Fn(u64) -> u64) -> Vec<(u64, Pose)> {
@@ -206,7 +226,10 @@ mod tests {
     }
     fn taps(frames: &[(u64, Pose)]) -> usize {
         let mut last = Pose::Still;
-        frames.iter().filter(|(_, p)| std::mem::replace(&mut last, *p) != *p && matches!(p, Pose::Tap(_))).count()
+        frames
+            .iter()
+            .filter(|(_, p)| std::mem::replace(&mut last, *p) != *p && matches!(p, Pose::Tap(_)))
+            .count()
     }
 
     #[test]
@@ -250,7 +273,12 @@ mod tests {
         let mut k = Keyboard::default();
         run(&mut k, 0, 3000, |t| t / 40);
         let after = run(&mut k, 3000, 5000, |_| 75);
-        let last_tap = after.iter().filter(|(_, p)| matches!(p, Pose::Tap(_))).map(|(t, _)| *t).max().unwrap_or(0);
+        let last_tap = after
+            .iter()
+            .filter(|(_, p)| matches!(p, Pose::Tap(_)))
+            .map(|(t, _)| *t)
+            .max()
+            .unwrap_or(0);
         assert!(last_tap < 3300, "still pressing at {last_tap}");
     }
 
@@ -288,7 +316,15 @@ mod tests {
 
     #[test]
     fn every_pose_has_a_frame() {
-        let many = (0..4).flat_map(|i| [Pose::Breath(i), Pose::Tap(i), Pose::Pant(i), Pose::Wreck(i), Pose::Boom(i)]);
+        let many = (0..4).flat_map(|i| {
+            [
+                Pose::Breath(i),
+                Pose::Tap(i),
+                Pose::Pant(i),
+                Pose::Wreck(i),
+                Pose::Boom(i),
+            ]
+        });
         for p in many.chain([Pose::Paused, Pose::Still, Pose::Blink]) {
             assert!(frame(p).starts_with(b"\x89PNG"));
         }

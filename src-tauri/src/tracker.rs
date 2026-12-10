@@ -20,7 +20,11 @@ pub struct Tracker {
 pub fn start(db: Arc<Mutex<Connection>>, pending: Arc<Pending>) -> Result<Tracker, String> {
     let listener = input::start(pending.clone())?;
     let (stop_tx, flusher) = spawn_flusher(db, pending);
-    Ok(Tracker { listener, flusher_stop: stop_tx, flusher })
+    Ok(Tracker {
+        listener,
+        flusher_stop: stop_tx,
+        flusher,
+    })
 }
 
 fn spawn_flusher(db: Arc<Mutex<Connection>>, pending: Arc<Pending>) -> (mpsc::Sender<()>, JoinHandle<()>) {
@@ -37,7 +41,11 @@ fn spawn_flusher(db: Arc<Mutex<Connection>>, pending: Arc<Pending>) -> (mpsc::Se
 
 impl Tracker {
     pub fn stop(self) {
-        let Tracker { listener, flusher_stop, flusher } = self;
+        let Tracker {
+            listener,
+            flusher_stop,
+            flusher,
+        } = self;
         listener.stop();
         // Dropping the sender wakes the flusher for one last flush, then it exits.
         drop(flusher_stop);

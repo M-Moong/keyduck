@@ -15,5 +15,10 @@ export default tseslint.config(
   },
   // The browser-only mock of the Tauri commands takes whatever the page sends.
   { files: ["src/dev-mock.ts"], rules: { "@typescript-eslint/no-explicit-any": "off" } },
-  { files: ["e2e/**"], languageOptions: { globals: { ...globals.mocha, browser: "readonly", $: "readonly", $$: "readonly", expect: "readonly" } } },
+  {
+    files: ["e2e/**"],
+    languageOptions: {
+      globals: { ...globals.mocha, browser: "readonly", $: "readonly", $$: "readonly", expect: "readonly" },
+    },
+  },
 );

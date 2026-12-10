@@ -48,7 +48,11 @@ export const rbox2 = (x: number, z: number, hx: number, hz: number, r: number) =
 const E = 0.004;
 export function grad(f: Sdf, p: P3) {
   const [x, y, z] = p;
-  const g: P3 = [f([x + E, y, z]) - f([x - E, y, z]), f([x, y + E, z]) - f([x, y - E, z]), f([x, y, z + E]) - f([x, y, z - E])];
+  const g: P3 = [
+    f([x + E, y, z]) - f([x - E, y, z]),
+    f([x, y + E, z]) - f([x, y - E, z]),
+    f([x, y, z + E]) - f([x, y, z - E]),
+  ];
   const l = Math.hypot(...g) || 1;
   return [g[0] / l, g[1] / l, g[2] / l, l / (2 * E)];
 }

@@ -1,6 +1,19 @@
 // Each blow-up or collapse leaves a mark on the character. This file only decides and remembers which; marks.ts draws them.
 
-export const SPOTS = ["head", "forehead", "temple", "sideL", "sideR", "cheekL", "cheekR", "belly", "hip", "handL", "handR", "tail"] as const;
+export const SPOTS = [
+  "head",
+  "forehead",
+  "temple",
+  "sideL",
+  "sideR",
+  "cheekL",
+  "cheekR",
+  "belly",
+  "hip",
+  "handL",
+  "handR",
+  "tail",
+] as const;
 export type Spot = (typeof SPOTS)[number];
 export const KINDS = ["plaster", "bandage", "patch", "ice"] as const;
 export type Kind = (typeof KINDS)[number];
@@ -45,7 +58,8 @@ export function load(store: Pick<Storage, "getItem">, who: string): Wound[] {
     const out: Wound[] = [];
     for (const w of list as Partial<Wound>[]) {
       const spot = (MOVED[w?.spot as string] ?? w?.spot) as Spot;
-      if (SPOTS.includes(spot) && KINDS.includes(w?.kind as Kind) && !out.some((o) => o.spot === spot)) out.push({ spot, kind: w.kind! });
+      if (SPOTS.includes(spot) && KINDS.includes(w?.kind as Kind) && !out.some((o) => o.spot === spot))
+        out.push({ spot, kind: w.kind! });
     }
     return out;
   } catch {

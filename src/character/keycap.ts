@@ -111,7 +111,14 @@ export class Keycap {
   async set(look: Look) {
     const was = this.look;
     const [a, b] = [was?.face, look.face];
-    if (was?.character === look.character && a?.image === b?.image && a?.zoom === b?.zoom && a?.x === b?.x && a?.y === b?.y) return;
+    if (
+      was?.character === look.character &&
+      a?.image === b?.image &&
+      a?.zoom === b?.zoom &&
+      a?.x === b?.x &&
+      a?.y === b?.y
+    )
+      return;
     this.look = look;
     const c = CAPS[look.character];
     const pictures = await Promise.all((look.face ? [c.plain] : FACES.map((f) => c[f])).map(load));
@@ -203,7 +210,11 @@ export class Keycap {
     if (reduceMotion.matches) return;
     const x = W / 2 + side * (kind === "steam" ? between(4, 14) : between(19, 23));
     const y = TOP + (kind === "steam" ? 6 : between(8, 16)) + Math.max(0, this.x) * TRAVEL;
-    const [vx, vy, life] = { spark: [between(35, 60), between(-60, -25), 0.22], sweat: [between(18, 34), between(-75, -45), 0.55], steam: [between(-4, 8), -17, 0.9] }[kind];
+    const [vx, vy, life] = {
+      spark: [between(35, 60), between(-60, -25), 0.22],
+      sweat: [between(18, 34), between(-75, -45), 0.55],
+      steam: [between(-4, 8), -17, 0.9],
+    }[kind];
     this.bits.push({ kind, x, y, vx: side * vx, vy, t: 0, life });
   }
 
@@ -271,7 +282,14 @@ export class Keycap {
       this.bits = [];
     }
     const still = Math.abs(this.x) + Math.abs(this.lean) < 0.004 && Math.abs(this.vx) + Math.abs(this.vLean) < 0.05;
-    const busy = !still || this.resting || this.heat >= HOT || this.hopY > 0 || this.bits.length || this.due.length || this.fade < 1;
+    const busy =
+      !still ||
+      this.resting ||
+      this.heat >= HOT ||
+      this.hopY > 0 ||
+      this.bits.length ||
+      this.due.length ||
+      this.fade < 1;
     if (!busy) this.x = this.vx = this.lean = this.vLean = 0; // the last picture is the sharp, untouched one
     this.draw();
     this.running = !!busy && !document.hidden;
@@ -383,7 +401,12 @@ export class Keycap {
       const high = side / (side - sink);
       for (let y = edge + sink; y < edge + side; y++) {
         const u = (y - edge - sink) / (side - sink);
-        row(edge + u * side, Math.min(high, skin.height - edge - u * side), TOP * k + y, lid + 0.05 * this.x * Math.sin(u * 2.6));
+        row(
+          edge + u * side,
+          Math.min(high, skin.height - edge - u * side),
+          TOP * k + y,
+          lid + 0.05 * this.x * Math.sin(u * 2.6),
+        );
       }
       for (let y = Math.ceil(FOOT * s); y < skin.height; y++) row(y, 1, TOP * k + y, lid + 0.026 * this.x);
     };

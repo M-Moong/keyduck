@@ -11,7 +11,12 @@ test("the gauge shows in three steps", () => {
 });
 
 test("a stop only rests or pants, by how hot it is, and a key goes straight back to the same work", () => {
-  for (const [heat, after] of [[0, "idle"], [59, "idle"], [60, "pant"], [99, "pant"]]) {
+  for (const [heat, after] of [
+    [0, "idle"],
+    [59, "idle"],
+    [60, "pant"],
+    [99, "pant"],
+  ]) {
     const m = new Mood();
     for (let i = 0; i < 40; i++) m.press(i * 0.1);
     assert.equal(m.step(3.95, heat), null, "no rest while typing");

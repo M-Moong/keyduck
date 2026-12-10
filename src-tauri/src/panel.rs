@@ -44,7 +44,9 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
 
 /// Called on a focus change. Only the panel's own focus loss closes it.
 pub fn on_focus_lost(app: &AppHandle) {
-    let Some(window) = app.get_webview_window(LABEL) else { return };
+    let Some(window) = app.get_webview_window(LABEL) else {
+        return;
+    };
     if window.is_visible().unwrap_or(false) {
         let _ = window.hide();
         if let Some(state) = app.try_state::<PanelState>() {
@@ -55,10 +57,15 @@ pub fn on_focus_lost(app: &AppHandle) {
 
 /// Left click on the tray icon: open under the icon, or close if it is open or just closed by this click.
 pub fn on_tray_click(app: &AppHandle, icon: Area) {
-    let Some(window) = app.get_webview_window(LABEL) else { return };
-    let just_closed = app
-        .try_state::<PanelState>()
-        .is_some_and(|s| s.hidden_by_focus_loss.lock().unwrap().is_some_and(|t| t.elapsed() < REOPEN_GUARD));
+    let Some(window) = app.get_webview_window(LABEL) else {
+        return;
+    };
+    let just_closed = app.try_state::<PanelState>().is_some_and(|s| {
+        s.hidden_by_focus_loss
+            .lock()
+            .unwrap()
+            .is_some_and(|t| t.elapsed() < REOPEN_GUARD)
+    });
     if window.is_visible().unwrap_or(false) || just_closed {
         hide(app);
         return;
@@ -87,7 +94,10 @@ pub fn hide(app: &AppHandle) {
 /// in points; tao's "physical" values there are points times a per-call scale, so undo that.
 pub fn desktop(app: &AppHandle) -> Result<(Vec<Display>, (i32, i32)), String> {
     let mac = cfg!(target_os = "macos");
-    let primary = app.primary_monitor().map_err(|e| e.to_string())?.ok_or("no display found")?;
+    let primary = app
+        .primary_monitor()
+        .map_err(|e| e.to_string())?
+        .ok_or("no display found")?;
     let mut monitors = app.available_monitors().map_err(|e| e.to_string())?;
     monitors.sort_by_key(|m| m.position() != primary.position());
     let displays = monitors
@@ -97,7 +107,12 @@ pub fn desktop(app: &AppHandle) -> Result<(Vec<Display>, (i32, i32)), String> {
             let unit = if mac { scale } else { 1.0 };
             let area = |x: i32, y: i32, w: u32, h: u32| {
                 let u = |v: f64| (v / unit).round() as i32;
-                Area { x: u(x as f64), y: u(y as f64), w: u(w as f64), h: u(h as f64) }
+                Area {
+                    x: u(x as f64),
+                    y: u(y as f64),
+                    w: u(w as f64),
+                    h: u(h as f64),
+                }
             };
             let (p, s, work) = (m.position(), m.size(), m.work_area());
             Display {
@@ -110,7 +125,10 @@ pub fn desktop(app: &AppHandle) -> Result<(Vec<Display>, (i32, i32)), String> {
         .collect();
     let cursor = app.cursor_position().map_err(|e| e.to_string())?;
     let unit = if mac { primary.scale_factor() } else { 1.0 };
-    Ok((displays, ((cursor.x / unit).floor() as i32, (cursor.y / unit).floor() as i32)))
+    Ok((
+        displays,
+        ((cursor.x / unit).floor() as i32, (cursor.y / unit).floor() as i32),
+    ))
 }
 
 /// Moves a window in desktop units. A physical position on macOS would be divided by the scale
@@ -129,5 +147,10 @@ pub fn icon_rect(tray: &TrayIcon, position: Position, size: tauri::Size) -> Area
     let scale = app.primary_monitor().ok().flatten().map_or(1.0, |m| m.scale_factor());
     let p = position.to_physical::<i32>(scale);
     let s = size.to_physical::<u32>(scale);
-    Area { x: p.x, y: p.y, w: s.width as i32, h: s.height as i32 }
+    Area {
+        x: p.x,
+        y: p.y,
+        w: s.width as i32,
+        h: s.height as i32,
+    }
 }

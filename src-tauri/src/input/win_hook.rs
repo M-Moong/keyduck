@@ -35,7 +35,11 @@ impl Hook {
             return None;
         }
         // Some software sends no scan code; its virtual key still tells held keys apart.
-        let id = if scan == 0 { 0x10000 | vk } else { scan << 1 | extended as u32 };
+        let id = if scan == 0 {
+            0x10000 | vk
+        } else {
+            scan << 1 | extended as u32
+        };
         if !down {
             self.held.remove(&id);
             return None;
@@ -57,11 +61,16 @@ impl Hook {
             // Vertical wheel only, as on macOS.
             WM_MOUSEWHEEL => {
                 let delta = (data >> 16) as u16 as i16;
-                Some(InputEvent::Wheel { turns: notches_to_turns(f64::from(delta) / WHEEL_DELTA) })
+                Some(InputEvent::Wheel {
+                    turns: notches_to_turns(f64::from(delta) / WHEEL_DELTA),
+                })
             }
             WM_MOUSEMOVE => {
                 let (px, py) = self.last.replace((x, y))?;
-                Some(InputEvent::MouseMove { dx: f64::from(x - px), dy: f64::from(y - py) })
+                Some(InputEvent::MouseMove {
+                    dx: f64::from(x - px),
+                    dy: f64::from(y - py),
+                })
             }
             _ => None,
         }
@@ -83,22 +92,71 @@ pub fn korean(langid: u16, conversion: Option<usize>) -> Option<bool> {
 fn key_name(scan: u32, extended: bool) -> Option<&'static str> {
     if extended {
         return Some(match scan {
-            0x47 => "Home", 0x48 => "ArrowUp", 0x49 => "PageUp", 0x4B => "ArrowLeft", 0x4D => "ArrowRight",
-            0x4F => "End", 0x50 => "ArrowDown", 0x51 => "PageDown", 0x53 => "Delete",
+            0x47 => "Home",
+            0x48 => "ArrowUp",
+            0x49 => "PageUp",
+            0x4B => "ArrowLeft",
+            0x4D => "ArrowRight",
+            0x4F => "End",
+            0x50 => "ArrowDown",
+            0x51 => "PageDown",
+            0x53 => "Delete",
             _ => return None,
         });
     }
     Some(match scan {
-        0x01 => "Escape", 0x02 => "Digit1", 0x03 => "Digit2", 0x04 => "Digit3", 0x05 => "Digit4",
-        0x06 => "Digit5", 0x07 => "Digit6", 0x08 => "Digit7", 0x09 => "Digit8", 0x0A => "Digit9",
-        0x0B => "Digit0", 0x0C => "Minus", 0x0D => "Equal", 0x0E => "Backspace", 0x0F => "Tab",
-        0x10 => "KeyQ", 0x11 => "KeyW", 0x12 => "KeyE", 0x13 => "KeyR", 0x14 => "KeyT", 0x15 => "KeyY",
-        0x16 => "KeyU", 0x17 => "KeyI", 0x18 => "KeyO", 0x19 => "KeyP", 0x1A => "BracketLeft",
-        0x1B => "BracketRight", 0x1C => "Enter", 0x1E => "KeyA", 0x1F => "KeyS", 0x20 => "KeyD",
-        0x21 => "KeyF", 0x22 => "KeyG", 0x23 => "KeyH", 0x24 => "KeyJ", 0x25 => "KeyK", 0x26 => "KeyL",
-        0x27 => "Semicolon", 0x28 => "Quote", 0x29 => "Backquote", 0x2B => "Backslash", 0x2C => "KeyZ",
-        0x2D => "KeyX", 0x2E => "KeyC", 0x2F => "KeyV", 0x30 => "KeyB", 0x31 => "KeyN", 0x32 => "KeyM",
-        0x33 => "Comma", 0x34 => "Period", 0x35 => "Slash", 0x39 => "Space",
+        0x01 => "Escape",
+        0x02 => "Digit1",
+        0x03 => "Digit2",
+        0x04 => "Digit3",
+        0x05 => "Digit4",
+        0x06 => "Digit5",
+        0x07 => "Digit6",
+        0x08 => "Digit7",
+        0x09 => "Digit8",
+        0x0A => "Digit9",
+        0x0B => "Digit0",
+        0x0C => "Minus",
+        0x0D => "Equal",
+        0x0E => "Backspace",
+        0x0F => "Tab",
+        0x10 => "KeyQ",
+        0x11 => "KeyW",
+        0x12 => "KeyE",
+        0x13 => "KeyR",
+        0x14 => "KeyT",
+        0x15 => "KeyY",
+        0x16 => "KeyU",
+        0x17 => "KeyI",
+        0x18 => "KeyO",
+        0x19 => "KeyP",
+        0x1A => "BracketLeft",
+        0x1B => "BracketRight",
+        0x1C => "Enter",
+        0x1E => "KeyA",
+        0x1F => "KeyS",
+        0x20 => "KeyD",
+        0x21 => "KeyF",
+        0x22 => "KeyG",
+        0x23 => "KeyH",
+        0x24 => "KeyJ",
+        0x25 => "KeyK",
+        0x26 => "KeyL",
+        0x27 => "Semicolon",
+        0x28 => "Quote",
+        0x29 => "Backquote",
+        0x2B => "Backslash",
+        0x2C => "KeyZ",
+        0x2D => "KeyX",
+        0x2E => "KeyC",
+        0x2F => "KeyV",
+        0x30 => "KeyB",
+        0x31 => "KeyN",
+        0x32 => "KeyM",
+        0x33 => "Comma",
+        0x34 => "Period",
+        0x35 => "Slash",
+        0x39 => "Space",
         _ => return None,
     })
 }
@@ -121,7 +179,11 @@ mod tests {
         // The German Z key sits where Y is on a US keyboard; the virtual key does not matter.
         assert_eq!(name(hook.key(0x15, 0x5A, false, true)), Some("KeyY"));
         assert_eq!(name(hook.key(0x4B, 0x25, true, true)), Some("ArrowLeft"));
-        assert_eq!(name(hook.key(0x4B, 0x64, false, true)), None, "numpad 4 is not the arrow");
+        assert_eq!(
+            name(hook.key(0x4B, 0x64, false, true)),
+            None,
+            "numpad 4 is not the arrow"
+        );
         for scan in 0..0x80 {
             for extended in [false, true] {
                 if let Some(n) = key_name(scan, extended) {
@@ -145,7 +207,14 @@ mod tests {
     fn a_held_key_counts_once_ranked_or_not() {
         let mut hook = Hook::default();
         // A, left Shift, right Shift (reported as extended), F5, numpad 1, and a key without a scan code.
-        for (scan, vk, ext) in [(0x1E, 0x41, false), (0x2A, 0xA0, false), (0x36, 0xA1, true), (0x3F, 0x74, false), (0x4F, 0x61, false), (0, 0xB3, false)] {
+        for (scan, vk, ext) in [
+            (0x1E, 0x41, false),
+            (0x2A, 0xA0, false),
+            (0x36, 0xA1, true),
+            (0x3F, 0x74, false),
+            (0x4F, 0x61, false),
+            (0, 0xB3, false),
+        ] {
             assert!(hook.key(scan, vk, ext, true).is_some());
             assert!(hook.key(scan, vk, ext, true).is_none(), "{scan:#x} repeated");
             hook.key(scan, vk, ext, false);
@@ -158,7 +227,10 @@ mod tests {
         let mut hook = Hook::default();
         assert!(hook.key(0x21D, 0xA2, false, true).is_none(), "AltGr's Ctrl");
         assert!(hook.key(0x2A, 0x10, true, true).is_none(), "added Shift");
-        assert!(hook.key(0xD55C, VK_PACKET, false, true).is_none(), "text from a program");
+        assert!(
+            hook.key(0xD55C, VK_PACKET, false, true).is_none(),
+            "text from a program"
+        );
         assert!(hook.held.is_empty());
         for scan in [0xF1, 0xF2, 0xF2] {
             assert!(hook.key(scan, 0x15, false, true).is_some());
@@ -182,7 +254,9 @@ mod tests {
     fn the_first_move_after_a_stop_is_not_a_jump() {
         let mut hook = Hook::default();
         assert!(hook.mouse(WM_MOUSEMOVE, 500, 500, 0).is_none());
-        assert!(matches!(hook.mouse(WM_MOUSEMOVE, 503, 496, 0), Some(InputEvent::MouseMove { dx, dy }) if dx == 3.0 && dy == -4.0));
+        assert!(
+            matches!(hook.mouse(WM_MOUSEMOVE, 503, 496, 0), Some(InputEvent::MouseMove { dx, dy }) if dx == 3.0 && dy == -4.0)
+        );
         hook.last = None;
         assert!(hook.mouse(WM_MOUSEMOVE, 0, 0, 0).is_none());
     }

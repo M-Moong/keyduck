@@ -17,7 +17,9 @@ const care = Array.from({ length: 11 }, (_, i) => i).flatMap((i) =>
   }),
 );
 const POSES = [
-  ...["motion:sleep", "motion:rest", "motion:bored", "motion:lounge", "motion:sit", "motion:pant", "motion:fan"].map((a) => [a, [3]]),
+  ...["motion:sleep", "motion:rest", "motion:bored", "motion:lounge", "motion:sit", "motion:pant", "motion:fan"].map(
+    (a) => [a, [3]],
+  ),
   ...["faceplant", "puddle", "timber", "soul", "crawl", "beetle"].map((m) => [`motion:${m}`, [3, 6]]),
   ["motion:overheat", [6]],
   ["motion:balloon", [5]],
@@ -90,7 +92,8 @@ async function look(who, poses, spots, enough, picture, done) {
           ["mixed", spots.filter((s) => s !== "cheekR").map((spot, i) => ({ spot, kind: kinds[(i + 1) % 4] }))],
         ]) {
           wear(list);
-          for (let i = 0; i < 150; i++) { // a moment for hidden marks to find their way
+          for (let i = 0; i < 150; i++) {
+            // a moment for hidden marks to find their way
             if (blown) blown.until = performance.now() + (20 - t) * 1000;
             show.step(1 / 60);
             if (i % 6 === 5) show.draw(); // the stage looks at what can be seen as it draws
@@ -116,7 +119,19 @@ async function look(who, poses, spots, enough, picture, done) {
             for (let i = 3; i < buf.length; i += 4) if (buf[i] > 127 && (!also || also[i >> 2])) n++;
             return n;
           };
-          const rows = list.map(({ spot }) => ({ act, t, id: shown, set, spot, px: 0, seen: 0, face: 0, moved: false, off: false, over: 0 }));
+          const rows = list.map(({ spot }) => ({
+            act,
+            t,
+            id: shown,
+            set,
+            spot,
+            px: 0,
+            seen: 0,
+            face: 0,
+            moved: false,
+            off: false,
+            over: 0,
+          }));
           // A swinging paw, or the body as it crawls, covers a mark for a moment: what is covered is looked at again
           // every 0.25 s, for up to a second.
           for (let again = 0; again < 5; again++) {
@@ -170,9 +185,17 @@ async function look(who, poses, spots, enough, picture, done) {
           for (const [o, was] of drawn) o.visible = was;
           if (picture && set === "mixed") {
             show.draw();
-            const cut = Object.assign(document.createElement("canvas"), { width: 240, height: Math.round((240 * H * 0.7) / (W * 0.8)) });
-            cut.getContext("2d").drawImage(r.domElement, W * 0.1, H * 0.2, W * 0.8, H * 0.7, 0, 0, cut.width, cut.height);
-            out.push({ picture: `${who}-${act}-${t}`.replace(/[^\w.-]+/g, "-"), data: cut.toDataURL("image/jpeg", 0.5) });
+            const cut = Object.assign(document.createElement("canvas"), {
+              width: 240,
+              height: Math.round((240 * H * 0.7) / (W * 0.8)),
+            });
+            cut
+              .getContext("2d")
+              .drawImage(r.domElement, W * 0.1, H * 0.2, W * 0.8, H * 0.7, 0, 0, cut.width, cut.height);
+            out.push({
+              picture: `${who}-${act}-${t}`.replace(/[^\w.-]+/g, "-"),
+              data: cut.toDataURL("image/jpeg", 0.5),
+            });
           }
         }
       }
@@ -234,7 +257,10 @@ describe("Wounds in every pose", () => {
   before(async () => {
     await browser.switchToWindow("main");
     await browser.setWindowSize(880, 740);
-    await browser.waitUntil(() => browser.execute(() => !!window.__stage?.show?.ch && !!document.querySelector("#devpanel")), { timeout: 20000, timeoutMsg: "no stage" });
+    await browser.waitUntil(
+      () => browser.execute(() => !!window.__stage?.show?.ch && !!document.querySelector("#devpanel")),
+      { timeout: 20000, timeoutMsg: "no stage" },
+    );
     await browser.setTimeout({ script: 120000 });
     spots = await browser.execute(() => window.__spots);
   });
@@ -259,12 +285,21 @@ describe("Wounds in every pose", () => {
         this.timeout(120000);
         const { out, error } = await browser.executeAsync(look, who, some, spots, SEEN, !!process.env.E2E_SHOT);
         expect(error).toBeUndefined();
-        for (const m of out.filter((m) => m.picture)) writeFileSync(join(shots, `${m.picture}.jpg`), Buffer.from(m.data.split(",")[1], "base64"));
+        for (const m of out.filter((m) => m.picture))
+          writeFileSync(join(shots, `${m.picture}.jpg`), Buffer.from(m.data.split(",")[1], "base64"));
         const rows = out.filter((m) => !m.picture);
-        if (process.env.E2E_TABLE) for (const m of rows) console.log("POSE", who, m.act, m.t, m.id, m.set, m.spot, m.px, m.seen, m.face, +m.moved, +m.off, m.over);
+        if (process.env.E2E_TABLE)
+          for (const m of rows)
+            console.log("POSE", who, m.act, m.t, m.id, m.set, m.spot, m.px, m.seen, m.face, +m.moved, +m.off, m.over);
         // A moved mark is not on the face by a single pixel. One at its own place is held to the looser bound.
-        const bad = rows.filter((m) => (!m.off && m.seen < SEEN) || m.over > 0 || (!m.moved && m.face > FACE && !m.act.startsWith("getup")));
-        expect(bad.map((m) => `${m.act}@${m.t} ${m.set} ${m.spot}: seen ${m.seen} face ${m.face} moved ${m.moved} over ${m.over}`)).toEqual([]);
+        const bad = rows.filter(
+          (m) => (!m.off && m.seen < SEEN) || m.over > 0 || (!m.moved && m.face > FACE && !m.act.startsWith("getup")),
+        );
+        expect(
+          bad.map(
+            (m) => `${m.act}@${m.t} ${m.set} ${m.spot}: seen ${m.seen} face ${m.face} moved ${m.moved} over ${m.over}`,
+          ),
+        ).toEqual([]);
         // Not being drawn is the last resort.
         expect(rows.filter((m) => m.off).length).toBeLessThanOrEqual(rows.length * OFF);
       });

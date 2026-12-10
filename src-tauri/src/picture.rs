@@ -55,11 +55,18 @@ fn check(png: &[u8]) -> Result<(), String> {
         return Err("picture is too large".into());
     }
     // The size is read from the header first, so a small file cannot unpack into a huge picture.
-    let side = |at: usize| png.get(at..at + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
+    let side = |at: usize| {
+        png.get(at..at + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
     match (side(16), side(20)) {
         (Some(w @ 1..=MAX_SIDE), Some(h @ 1..=MAX_SIDE)) => {
             let image = Image::from_bytes(png).map_err(|e| e.to_string())?;
-            if (image.width(), image.height()) == (w, h) { Ok(()) } else { Err("not a PNG picture".into()) }
+            if (image.width(), image.height()) == (w, h) {
+                Ok(())
+            } else {
+                Err("not a PNG picture".into())
+            }
         }
         _ => Err("not a small PNG picture".into()),
     }
@@ -69,13 +76,25 @@ pub fn save(conn: &Connection, dir: &Path, png: &[u8]) -> Result<(), String> {
     check(png)?;
     // Renamed into place, so a failed write never leaves half a picture.
     let part = dir.join("picture.part");
-    std::fs::write(&part, png).and_then(|_| std::fs::rename(&part, dir.join(FILE))).map_err(|e| e.to_string())?;
+    std::fs::write(&part, png)
+        .and_then(|_| std::fs::rename(&part, dir.join(FILE)))
+        .map_err(|e| e.to_string())?;
     let id = chrono::Utc::now().timestamp_millis() as u64;
-    store(conn, &Placed { id, zoom: 1.0, x: 0.0, y: 0.0 }).map_err(|e| e.to_string())
+    store(
+        conn,
+        &Placed {
+            id,
+            zoom: 1.0,
+            x: 0.0,
+            y: 0.0,
+        },
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub fn remove(conn: &Connection, dir: &Path) -> Result<(), String> {
-    conn.execute("DELETE FROM settings WHERE key = ?1", [KEY]).map_err(|e| e.to_string())?;
+    conn.execute("DELETE FROM settings WHERE key = ?1", [KEY])
+        .map_err(|e| e.to_string())?;
     match std::fs::remove_file(dir.join(FILE)) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
         _ => Ok(()),
@@ -101,10 +120,34 @@ mod tests {
         save(&conn, &dir, PNG).unwrap();
         assert_eq!(read(&dir).unwrap(), PNG);
         let first = load(&conn).unwrap().unwrap();
-        place(&conn, &Placed { zoom: 9.0, x: -0.25, y: f64::NAN, ..first.clone() }).unwrap();
-        assert_eq!(load(&conn).unwrap(), Some(Placed { zoom: 3.0, x: -0.25, y: 0.0, ..first.clone() }));
+        place(
+            &conn,
+            &Placed {
+                zoom: 9.0,
+                x: -0.25,
+                y: f64::NAN,
+                ..first.clone()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            load(&conn).unwrap(),
+            Some(Placed {
+                zoom: 3.0,
+                x: -0.25,
+                y: 0.0,
+                ..first.clone()
+            })
+        );
         // A late move of another picture changes nothing.
-        place(&conn, &Placed { id: first.id + 1, ..first.clone() }).unwrap();
+        place(
+            &conn,
+            &Placed {
+                id: first.id + 1,
+                ..first.clone()
+            },
+        )
+        .unwrap();
         assert_eq!(load(&conn).unwrap().unwrap().zoom, 3.0);
         remove(&conn, &dir).unwrap();
         remove(&conn, &dir).unwrap();

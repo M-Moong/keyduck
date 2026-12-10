@@ -11,10 +11,9 @@ use windows_sys::Win32::Foundation::{GetLastError, LPARAM, LRESULT, WPARAM};
 use windows_sys::Win32::UI::Input::Ime::ImmGetDefaultIMEWnd;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, SendMessageTimeoutW, GUITHREADINFO,
-    SMTO_ABORTIFHUNG, WM_IME_CONTROL,
-    CallNextHookEx, GetMessageW, SetWindowsHookExW, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_UP,
-    MSG, MSLLHOOKSTRUCT, WH_KEYBOARD_LL, WH_MOUSE_LL,
+    CallNextHookEx, GetForegroundWindow, GetGUIThreadInfo, GetMessageW, GetWindowThreadProcessId, SendMessageTimeoutW,
+    SetWindowsHookExW, GUITHREADINFO, HC_ACTION, KBDLLHOOKSTRUCT, LLKHF_EXTENDED, LLKHF_UP, MSG, MSLLHOOKSTRUCT,
+    SMTO_ABORTIFHUNG, WH_KEYBOARD_LL, WH_MOUSE_LL, WM_IME_CONTROL,
 };
 
 use super::win_hook::{korean, Hook};
@@ -50,16 +49,14 @@ fn deliver(translate: impl FnOnce(&mut Hook) -> Option<InputEvent>) {
     HOOK.with_borrow_mut(|hook| {
         let event = translate(hook);
         match ACTIVE_SINK.lock().unwrap().as_ref() {
-            Some(sink) => {
-                match (event, LETTERS.get()) {
-                    (Some(InputEvent::Key(Some(name))), Some(letters)) if is_letter(name) => {
-                        sink.apply(InputEvent::Key(None));
-                        let _ = letters.send((sink.clone(), name));
-                    }
-                    (Some(event), _) => sink.apply(event),
-                    (None, _) => {}
+            Some(sink) => match (event, LETTERS.get()) {
+                (Some(InputEvent::Key(Some(name))), Some(letters)) if is_letter(name) => {
+                    sink.apply(InputEvent::Key(None));
+                    let _ = letters.send((sink.clone(), name));
                 }
-            }
+                (Some(event), _) => sink.apply(event),
+                (None, _) => {}
+            },
             None => hook.last = None, // do not count the jump from movement while stopped
         }
     });
@@ -68,7 +65,14 @@ fn deliver(translate: impl FnOnce(&mut Hook) -> Option<InputEvent>) {
 unsafe extern "system" fn keyboard(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
     if code == HC_ACTION as i32 {
         let k = unsafe { &*(lparam as *const KBDLLHOOKSTRUCT) };
-        deliver(|hook| hook.key(k.scanCode, k.vkCode, k.flags & LLKHF_EXTENDED != 0, k.flags & LLKHF_UP == 0));
+        deliver(|hook| {
+            hook.key(
+                k.scanCode,
+                k.vkCode,
+                k.flags & LLKHF_EXTENDED != 0,
+                k.flags & LLKHF_UP == 0,
+            )
+        });
     }
     unsafe { CallNextHookEx(null_mut(), code, wparam, lparam) }
 }
@@ -92,12 +96,24 @@ fn input_language() -> Option<bool> {
         let thread = GetWindowThreadProcessId(foreground, null_mut());
         let mut gui: GUITHREADINFO = std::mem::zeroed();
         gui.cbSize = std::mem::size_of::<GUITHREADINFO>() as u32;
-        let focus = if GetGUIThreadInfo(thread, &mut gui) != 0 && !gui.hwndFocus.is_null() { gui.hwndFocus } else { foreground };
+        let focus = if GetGUIThreadInfo(thread, &mut gui) != 0 && !gui.hwndFocus.is_null() {
+            gui.hwndFocus
+        } else {
+            foreground
+        };
         let layout = GetKeyboardLayout(GetWindowThreadProcessId(focus, null_mut()));
         let mut mode = 0usize;
         let ime = ImmGetDefaultIMEWnd(focus);
         let answered = !ime.is_null()
-            && SendMessageTimeoutW(ime, WM_IME_CONTROL, IMC_GETCONVERSIONMODE, 0, SMTO_ABORTIFHUNG, 50, &mut mode) != 0;
+            && SendMessageTimeoutW(
+                ime,
+                WM_IME_CONTROL,
+                IMC_GETCONVERSIONMODE,
+                0,
+                SMTO_ABORTIFHUNG,
+                50,
+                &mut mode,
+            ) != 0;
         korean(layout as usize as u16, answered.then_some(mode))
     }
 }
@@ -118,7 +134,9 @@ fn install() -> Result<(), String> {
         let mut message: MSG = std::mem::zeroed();
         while GetMessageW(&mut message, null_mut(), 0, 0) > 0 {}
     });
-    ready_rx.recv().map_err(|_| "input hook thread exited before starting".to_string())?
+    ready_rx
+        .recv()
+        .map_err(|_| "input hook thread exited before starting".to_string())?
 }
 
 pub fn start(sink: Sink) -> Result<Listener, String> {

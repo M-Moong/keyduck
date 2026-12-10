@@ -114,7 +114,8 @@ export class Stage {
   /** Everything off at once. */
   healAll() {
     const left = this.show?.healAll();
-    if (left !== null && left !== undefined) this.healed(left, this.host.clientWidth / 2, this.host.clientHeight * 0.45);
+    if (left !== null && left !== undefined)
+      this.healed(left, this.host.clientWidth / 2, this.host.clientHeight * 0.45);
   }
 
   private healed(left: number, x: number, y: number) {
@@ -156,8 +157,7 @@ export class Stage {
         const kick = [Math.cos(a) * 12, Math.sin(a) * 12, (Math.random() - 0.5) * 6];
         this.shake = this.shake.map((v, i) => Math.max(-SHAKE[i] * w, Math.min(SHAKE[i] * w, v + kick[i] * w)));
       }
-    }
-    else this.still.squash();
+    } else this.still.squash();
     this.wake();
   }
 
@@ -391,7 +391,12 @@ export class Stage {
         if (e.type === "pointerup" && e.button === 0) {
           const { px, py } = where(e);
           const left = this.show.pluck(px, py);
-          if (left !== null) this.healed(left, px + canvas.getBoundingClientRect().x - this.host.getBoundingClientRect().x, py + canvas.getBoundingClientRect().y - this.host.getBoundingClientRect().y);
+          if (left !== null)
+            this.healed(
+              left,
+              px + canvas.getBoundingClientRect().x - this.host.getBoundingClientRect().x,
+              py + canvas.getBoundingClientRect().y - this.host.getBoundingClientRect().y,
+            );
         }
         return;
       }
@@ -432,7 +437,8 @@ export class Stage {
         if (!calm.matches) this.shake = [16, -12, 4];
       }
       if (r.ko) this.pop("K.O.", "ko", h.width / 2, h.height * 0.42);
-      if (r.combo >= 2 && (r.outcome === "hit" || r.outcome === "crit")) this.pop(`x${r.combo}`, "combo", h.width - 36, h.height * 0.3);
+      if (r.combo >= 2 && (r.outcome === "hit" || r.outcome === "crit"))
+        this.pop(`x${r.combo}`, "combo", h.width - 36, h.height * 0.3);
     }
     this.onReport?.(r);
   }
@@ -482,10 +488,13 @@ export class Stage {
     if (document.hidden || this.raf || this.timer) return;
     if (fps >= 60) this.raf = requestAnimationFrame(this.tick);
     else
-      this.timer = window.setTimeout(() => {
-        this.timer = 0;
-        this.raf = requestAnimationFrame(this.tick);
-      }, 1000 / fps - 4);
+      this.timer = window.setTimeout(
+        () => {
+          this.timer = 0;
+          this.raf = requestAnimationFrame(this.tick);
+        },
+        1000 / fps - 4,
+      );
   }
 
   private sleep() {

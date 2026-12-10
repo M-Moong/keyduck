@@ -26,11 +26,13 @@ export function installMock(params: URLSearchParams) {
     middle_clicks: zero ? 0 : 31,
     move_m: zero ? 0 : 1234.5,
     wheel_turns: zero ? 0 : 12.5,
-    tracking_since: zero ? null : (() => {
-      const d = new Date();
-      d.setHours(9, 21, 0, 0);
-      return d.toISOString();
-    })(),
+    tracking_since: zero
+      ? null
+      : (() => {
+          const d = new Date();
+          d.setHours(9, 21, 0, 0);
+          return d.toISOString();
+        })(),
     top_keys: zero
       ? []
       : [
@@ -39,7 +41,7 @@ export function installMock(params: URLSearchParams) {
           { key: "Backspace", count: 233 },
         ],
     hourly: Array.from({ length: 24 }, (_, h) =>
-      zero ? 0 : Math.round(260 * Math.max(0, Math.sin((h - 5) / 3.2)) + (h * 37) % 90),
+      zero ? 0 : Math.round(260 * Math.max(0, Math.sin((h - 5) / 3.2)) + ((h * 37) % 90)),
     ),
   };
   if (params.has("demo")) {
@@ -74,7 +76,15 @@ export function installMock(params: URLSearchParams) {
             ],
       unranked: params.has("demo") ? 0 : h < 10 ? keys : h === 14 ? Math.ceil(keys / 3) : 0,
     }));
-  if (params.has("big")) Object.assign(dash, { keys: 123456, left_clicks: 123456, right_clicks: 0, middle_clicks: 0, move_m: 123456.7, wheel_turns: 12345 });
+  if (params.has("big"))
+    Object.assign(dash, {
+      keys: 123456,
+      left_clicks: 123456,
+      right_clicks: 0,
+      middle_clicks: 0,
+      move_m: 123456.7,
+      wheel_turns: 12345,
+    });
   let permission = scenario === "denied" ? "denied" : "granted";
   // testfail = send_test_notification rejects, to show the error text.
   const settings = {
@@ -106,7 +116,40 @@ export function installMock(params: URLSearchParams) {
   };
 
   const hits: { today: Record<string, number>; total: Record<string, number> } = params.has("demo")
-    ? { today: { hit: 128, crit: 5, combo: 23, ko: 3, pet: 11, hand: 52, fist: 30, hammer: 41, cap: 12, fish: 23, boom: 4, tired: 2, hospital: 1, healed: 3 }, total: { hit: 12840, crit: 402, combo: 57, ko: 233, pet: 918, hand: 5200, fist: 3000, hammer: 4100, cap: 1240, fish: 2300, boom: 1204, tired: 893, hospital: 122, healed: 1530 } }
+    ? {
+        today: {
+          hit: 128,
+          crit: 5,
+          combo: 23,
+          ko: 3,
+          pet: 11,
+          hand: 52,
+          fist: 30,
+          hammer: 41,
+          cap: 12,
+          fish: 23,
+          boom: 4,
+          tired: 2,
+          hospital: 1,
+          healed: 3,
+        },
+        total: {
+          hit: 12840,
+          crit: 402,
+          combo: 57,
+          ko: 233,
+          pet: 918,
+          hand: 5200,
+          fist: 3000,
+          hammer: 4100,
+          cap: 1240,
+          fish: 2300,
+          boom: 1204,
+          tired: 893,
+          hospital: 122,
+          healed: 1530,
+        },
+      }
     : { today: {}, total: {} };
 
   const commands: Record<string, (args: any) => unknown> = {
@@ -200,7 +243,8 @@ export function installMock(params: URLSearchParams) {
     const style = document.createElement("style");
     style.textContent = "*,*::before,*::after{transition:none!important;animation:none!important}";
     document.head.append(style);
-    Element.prototype.animate = () => ({ cancel() {}, finished: Promise.resolve(), onfinish: null }) as unknown as Animation;
+    Element.prototype.animate = () =>
+      ({ cancel() {}, finished: Promise.resolve(), onfinish: null }) as unknown as Animation;
   }
   if (params.has("grant"))
     setTimeout(() => {
@@ -213,11 +257,12 @@ export function installMock(params: URLSearchParams) {
   }
   if (params.has("milestone")) setTimeout(() => emit("milestone", { keys: 10000 }), 300);
   if (params.get("page") === "settings") setTimeout(() => emit("navigate", "settings"), 200);
-  if (params.has("typing")) setInterval(() => {
-    dash.keys += 3;
-    dash.hourly[new Date().getHours()] += 3;
-    emitCounts();
-  }, 250);
+  if (params.has("typing"))
+    setInterval(() => {
+      dash.keys += 3;
+      dash.hourly[new Date().getHours()] += 3;
+      emitCounts();
+    }, 250);
 }
 
 // A fried egg with a face.
@@ -234,7 +279,14 @@ function samplePicture(): Uint8Array {
   };
   x.fillStyle = "#4aa3df";
   x.fillRect(0, 0, 600, 450);
-  for (const [a, b, r] of [[300, 235, 170], [190, 170, 85], [410, 170, 90], [410, 320, 85], [200, 325, 80]]) dot(a, b, r, "#fffdf6");
+  for (const [a, b, r] of [
+    [300, 235, 170],
+    [190, 170, 85],
+    [410, 170, 90],
+    [410, 320, 85],
+    [200, 325, 80],
+  ])
+    dot(a, b, r, "#fffdf6");
   dot(300, 235, 115, "#ffc12e");
   dot(258, 230, 14, "#3a2415");
   dot(342, 230, 14, "#3a2415");

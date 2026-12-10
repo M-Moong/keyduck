@@ -57,7 +57,21 @@ export class Brawl {
   private react: Reaction | null = null;
   // The petting hand is down on the character. `t` is how long it has stayed, `k` how much it is felt,
   // `x` where it is across the body (-1 to 1) and `vx` how fast it sweeps, in half bodies a second.
-  private rub = { on: false, t: 0, k: 0, x: 0, y: 0, vx: 0, vy: 0, hx: 0, hy: 0, near: 0, nth: 0, heart: 0, area: "head" as "head" | "cheek" | "belly" };
+  private rub = {
+    on: false,
+    t: 0,
+    k: 0,
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    hx: 0,
+    hy: 0,
+    near: 0,
+    nth: 0,
+    heart: 0,
+    area: "head" as "head" | "cheek" | "belly",
+  };
   private dodge: { t: number; push: number } | null = null; // apart from react, so the next hit does not cut it short
   private tears = 0; // seconds of crying left
   private halo: Mesh[] = [];
@@ -77,9 +91,17 @@ export class Brawl {
     private fx: Fx,
     key: BufferGeometry,
   ) {
-    this.spare = Object.fromEntries(WEAPONS.map((w) => [w, [0, 1, 2].map(() => makeWeapon(w, key))])) as Record<Weapon, Group[]>;
+    this.spare = Object.fromEntries(WEAPONS.map((w) => [w, [0, 1, 2].map(() => makeWeapon(w, key))])) as Record<
+      Weapon,
+      Group[]
+    >;
     const star = starGeometry();
-    const gold = new MeshStandardMaterial({ color: "#ffd24a", roughness: 0.4, emissive: "#ffb300", emissiveIntensity: 0.45 });
+    const gold = new MeshStandardMaterial({
+      color: "#ffd24a",
+      roughness: 0.4,
+      emissive: "#ffb300",
+      emissiveIntensity: 0.45,
+    });
     this.halo = [0, 1, 2, 3].map(() => new Mesh(star, gold));
     this.patch.matrixAutoUpdate = false;
     const all = [...Object.values(this.spare).flat(), ...this.halo, ...this.gloves, this.lump, this.patch];
@@ -91,7 +113,17 @@ export class Brawl {
 
   /** Something here still moves, so frames are worth drawing. */
   get busy() {
-    return !!this.swings.length || !!this.react || !!this.dodge || this.tears > 0 || this.rub.k > 0.002 || this.rub.near > 0.01 || this.hits.down || this.hits.grudge || this.hits.daze > 0;
+    return (
+      !!this.swings.length ||
+      !!this.react ||
+      !!this.dodge ||
+      this.tears > 0 ||
+      this.rub.k > 0.002 ||
+      this.rub.near > 0.01 ||
+      this.hits.down ||
+      this.hits.grudge ||
+      this.hits.daze > 0
+    );
   }
 
   reset() {
@@ -116,7 +148,14 @@ export class Brawl {
     const r = this.hits.hit(this.now, who);
     const from = abs(x) < 0.12 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(x);
     const at = ch.bodyPoint(clamp((x + 1) / 2) * 1.5 - 0.75, 0.75 + max(-0.6, min(y, 1)) * 0.65, 1.05);
-    const g = this.spare[weapon].pop() ?? this.putAway(this.swings.splice(this.swings.findIndex((s) => s.id === weapon), 1)[0]);
+    const g =
+      this.spare[weapon].pop() ??
+      this.putAway(
+        this.swings.splice(
+          this.swings.findIndex((s) => s.id === weapon),
+          1,
+        )[0],
+      );
     this.spare[weapon] = this.spare[weapon].filter((o) => o !== g);
     g.visible = true;
     const typing = show.typing;
@@ -128,7 +167,8 @@ export class Brawl {
     const land = () => {
       if (r.outcome !== "miss") this.react = { t: 0, push: -from, weapon, outcome: r.outcome, combo: r.combo };
       if (r.outcome === "block" || r.outcome === "counter") this.gloved = this.hits.grudge ? 1.2 : 0;
-      if (r.outcome === "hit" || r.outcome === "crit") this.feel(weapon, -from, at, head, x, y, r.outcome === "crit", r.combo, typing);
+      if (r.outcome === "hit" || r.outcome === "crit")
+        this.feel(weapon, -from, at, head, x, y, r.outcome === "crit", r.combo, typing);
       else if (r.outcome === "block") {
         ch.kick("belly", 1.5);
         this.fx.hit(at.x, at.y, at.z + 0.2, 4);
@@ -143,7 +183,17 @@ export class Brawl {
     this.swings.push({ g, id: weapon, t: 0, from, at, land });
   }
 
-  private feel(weapon: Weapon, push: number, at: Vector3, head: boolean, x: number, y: number, crit: boolean, combo: number, typing: boolean) {
+  private feel(
+    weapon: Weapon,
+    push: number,
+    at: Vector3,
+    head: boolean,
+    x: number,
+    y: number,
+    crit: boolean,
+    combo: number,
+    typing: boolean,
+  ) {
     const ch = this.show.ch;
     const k = (crit ? 1.4 : 1) * (this.calm ? 0.3 : 1);
     if (weapon === "hand") {
@@ -292,7 +342,8 @@ export class Brawl {
   pose(p: Pose, c: Cue) {
     const who = c.ch.id as CharId;
     const soft = this.calm ? 0.3 : 1;
-    const hurt = this.show.id === "down" || this.show.id === "cry" || this.show.id === "strike" || this.show.id === "guard";
+    const hurt =
+      this.show.id === "down" || this.show.id === "cry" || this.show.id === "strike" || this.show.id === "guard";
     const typing = this.show.typing;
     const dizzy = this.hits.dizzy;
     if (!hurt && (dizzy === "wobbly" || dizzy === "stars")) {
@@ -718,7 +769,11 @@ function move(s: Swing, k: number, u: number) {
   } else if (s.id === "cap") {
     // Thrown from in front; bounces off and falls.
     const q = 1 - k;
-    g.position.set(at.x + from * (1.1 * q + 1.7 * u), at.y + 0.55 * sin(PI * k) - 0.35 * q + 2.4 * u - 9 * u * u, at.z + 2.6 * q + 0.12 + 1.1 * u);
+    g.position.set(
+      at.x + from * (1.1 * q + 1.7 * u),
+      at.y + 0.55 * sin(PI * k) - 0.35 * q + 2.4 * u - 9 * u * u,
+      at.z + 2.6 * q + 0.12 + 1.1 * u,
+    );
     g.rotation.set(k * 7 + u * 14, from * k * 3, u * 9);
   } else {
     // A slap about the tail it is held by, with a follow-through.

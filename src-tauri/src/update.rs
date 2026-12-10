@@ -46,8 +46,15 @@ fn is_new(offered: &mut Option<String>, version: &str) -> bool {
 pub async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
     let handle = app.clone();
     // Windows ends the process inside install, without RunEvent::Exit, so the counts are saved here.
-    let updater = app.updater_builder().on_before_exit(move || crate::user_stop(&handle.state::<crate::AppState>()));
-    let update = updater.build().map_err(|e| e.to_string())?.check().await.map_err(|e| e.to_string())?;
+    let updater = app
+        .updater_builder()
+        .on_before_exit(move || crate::user_stop(&handle.state::<crate::AppState>()));
+    let update = updater
+        .build()
+        .map_err(|e| e.to_string())?
+        .check()
+        .await
+        .map_err(|e| e.to_string())?;
     let version = update.as_ref().map(|u| u.version.clone());
     *app.state::<Pending>().0.lock().unwrap() = update;
     Ok(version)
@@ -56,8 +63,17 @@ pub async fn check_update(app: AppHandle) -> Result<Option<String>, String> {
 /// Downloads, verifies the signature, installs and restarts. `request_restart` so the counts are saved first.
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Result<(), String> {
-    let update = app.state::<Pending>().0.lock().unwrap().clone().ok_or("no update is waiting")?;
-    update.download_and_install(|_, _| {}, || {}).await.map_err(|e| e.to_string())?;
+    let update = app
+        .state::<Pending>()
+        .0
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or("no update is waiting")?;
+    update
+        .download_and_install(|_, _| {}, || {})
+        .await
+        .map_err(|e| e.to_string())?;
     app.request_restart();
     Ok(())
 }

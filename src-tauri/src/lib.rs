@@ -20,8 +20,8 @@ use chrono::Local;
 use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use stats::{
-    crossed_milestones, group_thousands, hour_keys, px_to_meters, summarize, top_keys,
-    DaySummary, DashboardTotals, Delta, HourKeys, KeyCount, Pending, KEY_CODES,
+    crossed_milestones, group_thousands, hour_keys, px_to_meters, summarize, top_keys, DashboardTotals, DaySummary,
+    Delta, HourKeys, KeyCount, Pending, KEY_CODES,
 };
 use tauri::image::Image;
 use tauri::menu::{MenuBuilder, MenuEvent, MenuItem};
@@ -85,7 +85,16 @@ fn menu_labels(language: &str, total: &Delta, running: bool) -> [String; 8] {
 
 fn show_menu(app: &AppHandle, language: &str, total: &Delta, running: bool) {
     let Some(m) = app.try_state::<TrayItems>() else { return };
-    let items = [&m.keys, &m.clicks, &m.dist, &m.wheel, &m.toggle, &m.dashboard, &m.settings, &m.quit];
+    let items = [
+        &m.keys,
+        &m.clicks,
+        &m.dist,
+        &m.wheel,
+        &m.toggle,
+        &m.dashboard,
+        &m.settings,
+        &m.quit,
+    ];
     for (item, text) in items.into_iter().zip(menu_labels(language, total, running)) {
         let _ = item.set_text(text);
     }
@@ -168,7 +177,12 @@ fn today_summary(state: &AppState) -> Result<Today, String> {
     hour_pairs.extend(pending_keys.map(|(k, n)| (hour, k, n)));
     let unranked = db::day_unranked(&conn, &date).map_err(|e| e.to_string())?;
     let hour_keys = hour_keys(&rows, &hour_pairs, &unranked);
-    Ok(Today { summary: summarize(&rows), since, top_keys: top_keys(pairs), hour_keys })
+    Ok(Today {
+        summary: summarize(&rows),
+        since,
+        top_keys: top_keys(pairs),
+        hour_keys,
+    })
 }
 
 fn start_inner(state: &AppState) -> Result<(), String> {
@@ -232,12 +246,18 @@ fn default_language() -> String {
 fn load_settings(conn: &Connection) -> Result<Settings, String> {
     let err = |e: rusqlite::Error| e.to_string();
     Ok(Settings {
-        language: db::get_setting(conn, "language").map_err(err)?.unwrap_or_else(default_language),
+        language: db::get_setting(conn, "language")
+            .map_err(err)?
+            .unwrap_or_else(default_language),
         milestone_notifications: db::get_setting(conn, "milestone_notifications")
             .map_err(err)?
             .is_none_or(|v| v == "1"),
-        character: db::get_setting(conn, "character").map_err(err)?.unwrap_or_else(|| "duck".into()),
-        layout: db::get_setting(conn, "layout").map_err(err)?.unwrap_or_else(|| "default".into()),
+        character: db::get_setting(conn, "character")
+            .map_err(err)?
+            .unwrap_or_else(|| "duck".into()),
+        layout: db::get_setting(conn, "layout")
+            .map_err(err)?
+            .unwrap_or_else(|| "default".into()),
         picture: picture::load(conn).map_err(err)?,
     })
 }
@@ -294,8 +314,12 @@ fn show_name(app: &AppHandle, language: &str) {
 
 /// On a screen too low or narrow for the configured size, the whole window goes inside the work area.
 fn fit_main_window(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("main") else { return };
-    let (Ok(Some(monitor)), Ok(outer), Ok(inner)) = (w.current_monitor(), w.outer_size(), w.inner_size()) else { return };
+    let Some(w) = app.get_webview_window("main") else {
+        return;
+    };
+    let (Ok(Some(monitor)), Ok(outer), Ok(inner)) = (w.current_monitor(), w.outer_size(), w.inner_size()) else {
+        return;
+    };
     let work = monitor.work_area();
     let work = placement::Area {
         x: work.position.x,
@@ -303,12 +327,20 @@ fn fit_main_window(app: &AppHandle) {
         w: work.size.width as i32,
         h: work.size.height as i32,
     };
-    let frame = (outer.width as i32 - inner.width as i32, outer.height as i32 - inner.height as i32);
-    let Some(fit) = placement::fit_window(work, (inner.width as i32, inner.height as i32), frame) else { return };
+    let frame = (
+        outer.width as i32 - inner.width as i32,
+        outer.height as i32 - inner.height as i32,
+    );
+    let Some(fit) = placement::fit_window(work, (inner.width as i32, inner.height as i32), frame) else {
+        return;
+    };
     let size = tauri::PhysicalSize::new(fit.w as u32, fit.h as u32);
     let scale = monitor.scale_factor();
     let least = |configured: f64, now: u32| ((configured * scale).round() as u32).min(now);
-    let _ = w.set_min_size(Some(tauri::PhysicalSize::new(least(800.0, size.width), least(700.0, size.height))));
+    let _ = w.set_min_size(Some(tauri::PhysicalSize::new(
+        least(800.0, size.width),
+        least(700.0, size.height),
+    )));
     let _ = w.set_size(size);
     let _ = w.set_position(tauri::PhysicalPosition::new(fit.x, fit.y));
 }
@@ -325,7 +357,9 @@ fn rage_step(state: &AppState, typed: u64, running: bool) -> rage::View {
 }
 
 fn record_blow(conn: &Connection, gauge: &mut rage::Rage, now: Duration) -> rusqlite::Result<()> {
-    let Some(rest) = gauge.view(now).rest else { return Ok(()) };
+    let Some(rest) = gauge.view(now).rest else {
+        return Ok(());
+    };
     let date = db::local_now().0;
     db::add_blow(conn, &date, if rest.boom { "boom" } else { "tired" })?;
     if rest.hospital {
@@ -405,7 +439,11 @@ fn spawn_ticker(app: AppHandle) {
         let mut last_sent: Option<(u32, CountsPayload)> = None;
         loop {
             let until_beat = next_beat.saturating_duration_since(Instant::now());
-            std::thread::sleep(if visible { until_beat.min(VISIBLE_EVERY) } else { until_beat });
+            std::thread::sleep(if visible {
+                until_beat.min(VISIBLE_EVERY)
+            } else {
+                until_beat
+            });
             let beat = Instant::now() >= next_beat;
             if beat {
                 next_beat = (next_beat + BEAT).max(Instant::now());
@@ -428,7 +466,13 @@ fn spawn_ticker(app: AppHandle) {
             }
 
             let (date, hour) = db::local_now();
-            if let Ok(Today { summary: s, since: tracking_since, top_keys, hour_keys }) = today_summary(&state) {
+            if let Ok(Today {
+                summary: s,
+                since: tracking_since,
+                top_keys,
+                hour_keys,
+            }) = today_summary(&state)
+            {
                 let keys = s.total.keys;
                 // Left on overnight, the new day starts with its first key, not at 00:00.
                 if running && tracking_since.is_none() && keys > 0 {
@@ -460,7 +504,11 @@ fn spawn_ticker(app: AppHandle) {
                 if running {
                     let payload = CountsPayload {
                         keys,
-                        clicks: Clicks { left: s.total.left, right: s.total.right, middle: s.total.middle },
+                        clicks: Clicks {
+                            left: s.total.left,
+                            right: s.total.right,
+                            middle: s.total.middle,
+                        },
                         distance_m: px_to_meters(s.total.move_px),
                         wheel_turns: s.total.wheel_turns,
                         tracking_since,
@@ -514,7 +562,12 @@ async fn stop_tracking(state: State<'_, AppState>) -> Result<(), String> {
 
 #[tauri::command]
 async fn get_dashboard(state: State<'_, AppState>) -> Result<Dashboard, String> {
-    let Today { summary, since, top_keys, hour_keys } = today_summary(&state)?;
+    let Today {
+        summary,
+        since,
+        top_keys,
+        hour_keys,
+    } = today_summary(&state)?;
     Ok(Dashboard {
         running: state.tracker.lock().unwrap().is_some(),
         tracking_since: since,
@@ -590,7 +643,6 @@ fn permission_status() -> &'static str {
     }
 }
 
-
 /// `request_restart`, not `restart`: only it goes through `RunEvent::Exit`, where the counts are saved.
 #[tauri::command]
 fn restart_app(app: AppHandle) {
@@ -651,7 +703,11 @@ fn picture_changed(app: &AppHandle, conn: &Connection) -> Result<Settings, Strin
 
 /// Takes the small PNG the settings page made from the chosen file.
 #[tauri::command]
-async fn set_picture(app: AppHandle, state: State<'_, AppState>, request: tauri::ipc::Request<'_>) -> Result<Settings, String> {
+async fn set_picture(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Settings, String> {
     let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
         return Err("expected raw bytes".into());
     };
@@ -680,11 +736,12 @@ fn hide_panel(app: AppHandle) {
     panel::hide(&app);
 }
 
-
 pub fn run() {
     let builder = tauri::Builder::default()
         // Must be the first plugin. A second start shows this instance's window and exits.
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app, None)));
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            show_main(app, None)
+        }));
     #[cfg(feature = "e2e")]
     let builder = builder.plugin(tauri_plugin_wdio_webdriver::init());
     builder
@@ -748,13 +805,28 @@ pub fn run() {
                 .show_menu_on_left_click(false)
                 .on_menu_event(on_menu)
                 .on_tray_icon_event(|tray, event| {
-                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, rect, .. } = event {
+                    if let TrayIconEvent::Click {
+                        button: MouseButton::Left,
+                        button_state: MouseButtonState::Up,
+                        rect,
+                        ..
+                    } = event
+                    {
                         let icon = panel::icon_rect(tray, rect.position, rect.size);
                         panel::on_tray_click(tray.app_handle(), icon);
                     }
                 })
                 .build(app)?;
-            app.manage(TrayItems { keys, clicks, dist, wheel, toggle, dashboard, settings, quit });
+            app.manage(TrayItems {
+                keys,
+                clicks,
+                dist,
+                wheel,
+                toggle,
+                dashboard,
+                settings,
+                quit,
+            });
             fit_main_window(app.handle());
             #[cfg(all(feature = "e2e", target_os = "macos"))]
             if let Some(w) = app.get_webview_window("main") {
@@ -819,14 +891,39 @@ mod tests {
 
     #[test]
     fn menu_labels_follow_the_language() {
-        let total = Delta { keys: 12_345, left: 1, right: 2, middle: 3, wheel_turns: 4.25, ..Default::default() };
+        let total = Delta {
+            keys: 12_345,
+            left: 1,
+            right: 2,
+            middle: 3,
+            wheel_turns: 4.25,
+            ..Default::default()
+        };
         assert_eq!(
             menu_labels("ko", &total, true),
-            ["키 입력: 12,345", "클릭: 6", "마우스 이동: 0.0 m", "휠: 4.2바퀴", "일시정지", "대시보드 열기", "설정", "종료"]
+            [
+                "키 입력: 12,345",
+                "클릭: 6",
+                "마우스 이동: 0.0 m",
+                "휠: 4.2바퀴",
+                "일시정지",
+                "대시보드 열기",
+                "설정",
+                "종료"
+            ]
         );
         assert_eq!(
             menu_labels("en", &total, false),
-            ["Keys: 12,345", "Clicks: 6", "Mouse: 0.0 m", "Wheel: 4.2 turns", "Resume", "Open dashboard", "Settings", "Quit"]
+            [
+                "Keys: 12,345",
+                "Clicks: 6",
+                "Mouse: 0.0 m",
+                "Wheel: 4.2 turns",
+                "Resume",
+                "Open dashboard",
+                "Settings",
+                "Quit"
+            ]
         );
     }
 
@@ -853,10 +950,16 @@ mod tests {
     fn crossing_ten_thousand_shows_one_toast_for_10000() {
         let mut emitted = Vec::new();
         let mut toasts = Vec::new();
-        report_milestones(9_980, 10_130, true, |m| emitted.push(m), |m| {
-            toasts.push(m);
-            Ok(())
-        });
+        report_milestones(
+            9_980,
+            10_130,
+            true,
+            |m| emitted.push(m),
+            |m| {
+                toasts.push(m);
+                Ok(())
+            },
+        );
         assert_eq!(emitted, vec![10_000]);
         assert_eq!(toasts, vec![10_000]);
     }
@@ -864,14 +967,26 @@ mod tests {
     #[test]
     fn disabled_milestones_emit_but_do_not_notify() {
         let mut emitted = 0;
-        report_milestones(9_980, 10_130, false, |_| emitted += 1, |_| panic!("must not show a toast"));
+        report_milestones(
+            9_980,
+            10_130,
+            false,
+            |_| emitted += 1,
+            |_| panic!("must not show a toast"),
+        );
         assert_eq!(emitted, 1);
     }
 
     #[test]
     fn failed_toast_is_reported_and_counting_continues() {
         let mut emitted = Vec::new();
-        report_milestones(9_980, 10_130, true, |m| emitted.push(m), |_| Err("toast window is missing".into()));
+        report_milestones(
+            9_980,
+            10_130,
+            true,
+            |m| emitted.push(m),
+            |_| Err("toast window is missing".into()),
+        );
         assert_eq!(emitted, vec![10_000], "the emit still happens when the toast fails");
     }
 
@@ -880,16 +995,40 @@ mod tests {
     fn db_totals_cross_the_milestone_through_the_ticker_path() {
         let conn = db::open(":memory:").unwrap();
         let (date, hour) = db::local_now();
-        db::add(&conn, &date, hour, &Delta { keys: 9_980, ..Default::default() }).unwrap();
+        db::add(
+            &conn,
+            &date,
+            hour,
+            &Delta {
+                keys: 9_980,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let total = |conn: &Connection| summarize(&db::day_rows(conn, &date).unwrap()).total.keys;
         let last = total(&conn);
-        db::add(&conn, &date, hour, &Delta { keys: 150, ..Default::default() }).unwrap();
+        db::add(
+            &conn,
+            &date,
+            hour,
+            &Delta {
+                keys: 150,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         let now = total(&conn);
         let mut toasts = Vec::new();
-        report_milestones(last, now, true, |_| {}, |m| {
-            toasts.push(m);
-            Ok(())
-        });
+        report_milestones(
+            last,
+            now,
+            true,
+            |_| {},
+            |m| {
+                toasts.push(m);
+                Ok(())
+            },
+        );
         assert_eq!(toasts, vec![10_000]);
     }
 }

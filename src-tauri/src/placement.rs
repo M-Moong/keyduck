@@ -35,18 +35,37 @@ pub struct Display {
 
 /// The display under the pointer. Falls back to the first one (the primary).
 pub fn display_at(displays: &[Display], p: (i32, i32)) -> Option<Display> {
-    displays.iter().find(|d| d.bounds.contains(p)).or(displays.first()).copied()
+    displays
+        .iter()
+        .find(|d| d.bounds.contains(p))
+        .or(displays.first())
+        .copied()
 }
 
 /// Panel position on the display that was clicked. The pointer picks the display, because the
 /// scaled tray rectangle alone can match two displays with different scale factors.
-pub fn tray_panel_origin(displays: &[Display], cursor: (i32, i32), tray: Area, size_pt: (f64, f64)) -> Option<(i32, i32)> {
+pub fn tray_panel_origin(
+    displays: &[Display],
+    cursor: (i32, i32),
+    tray: Area,
+    size_pt: (f64, f64),
+) -> Option<(i32, i32)> {
     let d = display_at(displays, cursor)?;
     let unit = |v: i32| (v as f64 / d.tray_scale).round() as i32;
-    let mut icon = Area { x: unit(tray.x), y: unit(tray.y), w: unit(tray.w), h: unit(tray.h) };
+    let mut icon = Area {
+        x: unit(tray.x),
+        y: unit(tray.y),
+        w: unit(tray.w),
+        h: unit(tray.h),
+    };
     // If macOS reports the icon of another display's menu bar, open under the pointer instead.
     if !d.bounds.contains((icon.x + icon.w / 2, icon.y + icon.h / 2)) {
-        icon = Area { x: cursor.0, y: cursor.1, w: 0, h: 0 };
+        icon = Area {
+            x: cursor.0,
+            y: cursor.1,
+            w: 0,
+            h: 0,
+        };
     }
     Some(panel_origin(icon, size_pt, d.per_pt, d.work))
 }
@@ -77,7 +96,12 @@ pub fn panel_origin(icon: Area, size_pt: (f64, f64), scale: f64, work: Area) -> 
 pub fn fit_window(work: Area, inner: (i32, i32), frame: (i32, i32)) -> Option<Area> {
     let w = inner.0.min(work.w - frame.0);
     let h = inner.1.min(work.h - frame.1);
-    ((w, h) != inner).then(|| Area { x: work.x + (work.w - w - frame.0) / 2, y: work.y, w, h })
+    ((w, h) != inner).then(|| Area {
+        x: work.x + (work.w - w - frame.0) / 2,
+        y: work.y,
+        w,
+        h,
+    })
 }
 
 /// Top-right corner of the work area, below the menu bar. Used by the toast.
@@ -107,7 +131,12 @@ mod tests {
 
     /// Built-in 1512x982 pt display at 2x, menu bar 37 pt tall: the work area starts below it.
     fn builtin_work() -> Area {
-        Area { x: 0, y: 74, w: 3024, h: 1890 }
+        Area {
+            x: 0,
+            y: 74,
+            w: 3024,
+            h: 1890,
+        }
     }
 
     fn icon_on_builtin(x: i32) -> Area {
@@ -118,8 +147,24 @@ mod tests {
     fn a_window_is_made_smaller_only_when_it_does_not_fit() {
         let work = |w, h| Area { x: 0, y: 0, w, h };
         assert_eq!(fit_window(work(1920, 1032), (880, 740), (16, 39)), None);
-        assert_eq!(fit_window(work(1366, 720), (880, 740), (16, 39)), Some(Area { x: 235, y: 0, w: 880, h: 681 }));
-        assert_eq!(fit_window(work(800, 560), (880, 740), (16, 39)), Some(Area { x: 0, y: 0, w: 784, h: 521 }));
+        assert_eq!(
+            fit_window(work(1366, 720), (880, 740), (16, 39)),
+            Some(Area {
+                x: 235,
+                y: 0,
+                w: 880,
+                h: 681
+            })
+        );
+        assert_eq!(
+            fit_window(work(800, 560), (880, 740), (16, 39)),
+            Some(Area {
+                x: 0,
+                y: 0,
+                w: 784,
+                h: 521
+            })
+        );
     }
 
     #[test]
@@ -141,8 +186,18 @@ mod tests {
     #[test]
     fn panel_on_a_display_with_negative_coordinates_stays_on_that_display() {
         // External display left of the built-in one: x from -3008*2 ... ; work area measured in physical px.
-        let work = Area { x: -6016, y: -300 + 40, w: 6016, h: 3340 };
-        let icon = Area { x: -4100, y: -300, w: 44, h: 40 };
+        let work = Area {
+            x: -6016,
+            y: -300 + 40,
+            w: 6016,
+            h: 3340,
+        };
+        let icon = Area {
+            x: -4100,
+            y: -300,
+            w: 44,
+            h: 40,
+        };
         let (x, y) = panel_origin(icon, PANEL, 2.0, work);
         assert!(x >= work.x && x + 680 <= work.right(), "x {x} outside {work:?}");
         assert!(y >= work.y && y + 192 <= work.bottom());
@@ -151,8 +206,18 @@ mod tests {
     #[test]
     fn mixed_scale_factors_use_the_clicked_displays_scale() {
         // 1x external display: the same 340x96 pt panel is 340x96 px, not 680x192.
-        let work = Area { x: 3024, y: 25, w: 3008, h: 1667 };
-        let icon = Area { x: 5000, y: 0, w: 22, h: 25 };
+        let work = Area {
+            x: 3024,
+            y: 25,
+            w: 3008,
+            h: 1667,
+        };
+        let icon = Area {
+            x: 5000,
+            y: 0,
+            w: 22,
+            h: 25,
+        };
         let (x, _) = panel_origin(icon, PANEL, 1.0, work);
         assert_eq!(x, 5011 - 170);
         let (x2, _) = panel_origin(icon, PANEL, 2.0, work);
@@ -161,8 +226,18 @@ mod tests {
 
     #[test]
     fn taskbar_at_the_bottom_puts_the_panel_above_the_icon() {
-        let work = Area { x: 0, y: 0, w: 1920, h: 1040 }; // 1080 display, 40 px taskbar
-        let icon = Area { x: 1800, y: 1050, w: 24, h: 24 };
+        let work = Area {
+            x: 0,
+            y: 0,
+            w: 1920,
+            h: 1040,
+        }; // 1080 display, 40 px taskbar
+        let icon = Area {
+            x: 1800,
+            y: 1050,
+            w: 24,
+            h: 24,
+        };
         // The icon sits in the taskbar, below the work area: the panel's bottom edge stops at the work area's bottom.
         let (_, y) = panel_origin(icon, PANEL, 1.0, work);
         assert_eq!(y, 1040 - 96);
@@ -170,13 +245,28 @@ mod tests {
 
     /// A macOS display in points, 37 pt menu bar.
     fn mac(x: i32, y: i32, w: i32, h: i32, scale: f64) -> Display {
-        Display { bounds: Area { x, y, w, h }, work: Area { x, y: y + 37, w, h: h - 37 }, per_pt: 1.0, tray_scale: scale }
+        Display {
+            bounds: Area { x, y, w, h },
+            work: Area {
+                x,
+                y: y + 37,
+                w,
+                h: h - 37,
+            },
+            per_pt: 1.0,
+            tray_scale: scale,
+        }
     }
 
     /// What tray-icon sends for a 22x24 pt icon at point (x, y) on a display of this scale.
     fn tray(x: i32, y: i32, scale: f64) -> Area {
         let px = |v: i32| (v as f64 * scale) as i32;
-        Area { x: px(x), y: px(y), w: px(22), h: px(24) }
+        Area {
+            x: px(x),
+            y: px(y),
+            w: px(22),
+            h: px(24),
+        }
     }
 
     #[test]
@@ -190,7 +280,11 @@ mod tests {
                 for (d, ix) in [(first, 1200), (second, x + 2000), (first, 1200)] {
                     let top = d.bounds.y;
                     let got = tray_panel_origin(&displays, (ix + 11, top + 12), tray(ix, top, d.tray_scale), PANEL);
-                    assert_eq!(got, Some((ix + 11 - 170, top + 37)), "scales {s1}/{s2}, second at {x},{y}, icon {ix}");
+                    assert_eq!(
+                        got,
+                        Some((ix + 11 - 170, top + 37)),
+                        "scales {s1}/{s2}, second at {x},{y}, icon {ix}"
+                    );
                 }
             }
         }

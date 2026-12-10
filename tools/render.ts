@@ -1,7 +1,16 @@
 // Renders every picture the app ships: stills of the characters, the app icon and the menu bar frames.
 // Run `pnpm dev`, open http://localhost:1420/tools/render.html and save what changed:
 //   src/assets/*.png, src-tauri/icons/source/*.png (then src-tauri/scripts/pack-icons.sh), src-tauri/icons/tray/*/*.png
-import { Group, Mesh, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, SphereGeometry, Vector3 } from "three";
+import {
+  Group,
+  Mesh,
+  MeshBasicMaterial,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  SphereGeometry,
+  Vector3,
+} from "three";
 import type { BufferGeometry, Material } from "three";
 import { BILL_BOUNDS, billLow, billUp, charShapes, CHARS, FACE, type CharId } from "../src/character/chars";
 import { Character, REST } from "../src/character/rig";
@@ -71,7 +80,11 @@ function keycaps() {
   white.width = white.height = 4;
   white.getContext("2d")!.fillStyle = "#fff";
   white.getContext("2d")!.fillRect(0, 0, 4, 4);
-  const faces = { "": {}, "-tired": { mouth: 0.9, tongue: 1, lid: 0.4, brow: 1, browA: -1 }, "-ko": { mouth: 0.8, tongue: 1, ko: 1 } };
+  const faces = {
+    "": {},
+    "-tired": { mouth: 0.9, tongue: 1, lid: 0.4, brow: 1, browA: -1 },
+    "-ko": { mouth: 0.8, tongue: 1, ko: 1 },
+  };
   for (const id of ["duck", "dog", "cat"] as CharId[]) {
     // Tuft and ears sit at the back edge here, so that the whole top is free for the word.
     for (const l of CHARS[id].limbs) {
@@ -128,7 +141,8 @@ function appIcon() {
       0.026,
     ),
   );
-  const mat = (color: string) => new MeshPhysicalMaterial({ color, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.25 });
+  const mat = (color: string) =>
+    new MeshPhysicalMaterial({ color, roughness: 0.4, clearcoat: 0.5, clearcoatRoughness: 0.25 });
   const add = (geo: BufferGeometry, m: Material, x: number, y: number, z: number, to = g) => {
     const o = new Mesh(geo, m);
     o.position.set(x, y, z);
@@ -138,7 +152,8 @@ function appIcon() {
   };
   for (let i = -2; i <= 2; i++)
     for (let j = -2; j <= 2; j++)
-      if (i || j) add(big, mat((i + j) & 1 ? "#3fb487" : i === 1 && j === 1 ? "#ff6b35" : "#9fe5c8"), i * 2, -0.25, j * 2);
+      if (i || j)
+        add(big, mat((i + j) & 1 ? "#3fb487" : i === 1 && j === 1 ? "#ff6b35" : "#9fe5c8"), i * 2, -0.25, j * 2);
   add(new PlaneGeometry(20, 20), new MeshStandardMaterial({ color: "#0f4a35" }), 0, -0.25, 0).rotation.x = -Math.PI / 2;
   const duck = new Group();
   g.add(duck);
@@ -150,7 +165,14 @@ function appIcon() {
     const eye = add(new SphereGeometry(1, 32, 24), ink, s * 0.4, 0.86, -0.2, duck);
     eye.scale.set(0.135, 0.08, 0.175);
     enlarge.push(eye);
-    const spot = add(new SphereGeometry(0.05, 16, 12), new MeshBasicMaterial({ color: "#fff" }), s * 0.4 + 0.045, 0.93, -0.275, duck);
+    const spot = add(
+      new SphereGeometry(0.05, 16, 12),
+      new MeshBasicMaterial({ color: "#fff" }),
+      s * 0.4 + 0.045,
+      0.93,
+      -0.275,
+      duck,
+    );
     spot.scale.y = 0.3;
     const cheek = add(new SphereGeometry(1, 24, 16), mat("#ff9a4a"), s * 0.56, 0.825, 0.14, duck);
     cheek.scale.set(0.1, 0.018, 0.075);
@@ -286,7 +308,12 @@ function bar({ breath = 0, key = -1, shut = false, pant }: Bar, px: number, colo
   const y1 = top + H * 0.19;
   const y2 = top + H * 0.56;
   const u = H / 12;
-  [[2.9, y1], [12.9, y1], [2.9, y2], [12.9, y2]].forEach(([a, y], i) => {
+  [
+    [2.9, y1],
+    [12.9, y1],
+    [2.9, y2],
+    [12.9, y2],
+  ].forEach(([a, y], i) => {
     const k = i === key ? 1 : 0;
     rr(a + k * 0.5, y + k * 1.5, 2.2 - k, 2.4 * u - k * 1.5, 0.7);
   });
@@ -335,7 +362,13 @@ function boom(i: number, px: number, colour: string, keys?: string) {
   };
   x.fillStyle = colour;
   star(i ? 7.6 : 6.4);
-  for (const [a, b] of [[1.5, 1.5], [14.5, 2], [1, 13.5], [14.8, 14]]) x.fillRect(a + (9 - a) * (i ? 0 : 0.18), b + (9 - b) * (i ? 0 : 0.18), 2.4, 2.4);
+  for (const [a, b] of [
+    [1.5, 1.5],
+    [14.5, 2],
+    [1, 13.5],
+    [14.8, 14],
+  ])
+    x.fillRect(a + (9 - a) * (i ? 0 : 0.18), b + (9 - b) * (i ? 0 : 0.18), 2.4, 2.4);
   x.globalCompositeOperation = "destination-out";
   for (const e of [6.9, 11.1]) {
     x.beginPath();

@@ -50,7 +50,11 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
         );",
     )?;
     let has_column = |name: &str| -> Result<bool> {
-        conn.query_row("SELECT COUNT(*) > 0 FROM pragma_table_info('hourly') WHERE name = ?1", [name], |r| r.get(0))
+        conn.query_row(
+            "SELECT COUNT(*) > 0 FROM pragma_table_info('hourly') WHERE name = ?1",
+            [name],
+            |r| r.get(0),
+        )
     };
     // Databases from before wheel counting lack the column; ADD COLUMN keeps their rows, which read as 0 turns.
     if !has_column("wheel_turns")? {
@@ -71,12 +75,18 @@ pub fn open(path: impl AsRef<Path>) -> Result<Connection> {
 
 /// Keeps the first start of the day: later starts on the same date do nothing.
 pub fn record_start(conn: &Connection, date: &str, since: &str) -> Result<()> {
-    conn.execute("INSERT OR IGNORE INTO day_meta (date, tracking_since) VALUES (?1, ?2)", params![date, since])?;
+    conn.execute(
+        "INSERT OR IGNORE INTO day_meta (date, tracking_since) VALUES (?1, ?2)",
+        params![date, since],
+    )?;
     Ok(())
 }
 
 pub fn tracking_since(conn: &Connection, date: &str) -> Result<Option<String>> {
-    conn.query_row("SELECT tracking_since FROM day_meta WHERE date = ?1", [date], |r| r.get(0)).optional()
+    conn.query_row("SELECT tracking_since FROM day_meta WHERE date = ?1", [date], |r| {
+        r.get(0)
+    })
+    .optional()
 }
 
 /// ISO 8601 with the local offset, e.g. 2026-12-07T09:21:41+09:00.
@@ -192,7 +202,9 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
 /// What the character's hit records count: each is a number of times, except "combo", which keeps the longest.
 // "hand" is the palm: records of the bare hand carry on under it. "fist" came after.
 // "healed" is a finished round of first aid.
-pub const HIT_KINDS: [&str; 10] = ["hit", "crit", "ko", "pet", "hand", "fist", "hammer", "cap", "fish", "healed"];
+pub const HIT_KINDS: [&str; 10] = [
+    "hit", "crit", "ko", "pet", "hand", "fist", "hammer", "cap", "fish", "healed",
+];
 
 /// One hit or pat: every name in `kinds` goes up by one.
 pub fn add_hit(conn: &Connection, date: &str, kinds: &[String], combo: u32) -> Result<()> {
@@ -221,9 +233,11 @@ pub fn add_blow(conn: &Connection, date: &str, kind: &str) -> Result<u64> {
          ON CONFLICT (date, kind) DO UPDATE SET count = count + 1",
         params![date, kind],
     )?;
-    conn.query_row("SELECT SUM(count) FROM hit_daily WHERE date = ?1 AND kind IN ('boom', 'tired')", [date], |r| {
-        r.get::<_, i64>(0).map(|n| n as u64)
-    })
+    conn.query_row(
+        "SELECT SUM(count) FROM hit_daily WHERE date = ?1 AND kind IN ('boom', 'tired')",
+        [date],
+        |r| r.get::<_, i64>(0).map(|n| n as u64),
+    )
 }
 
 /// A visit to the doctor.
@@ -255,13 +269,25 @@ mod tests {
     fn key_totals_survive_restart_and_split_by_day() {
         let path = std::env::temp_dir().join(format!("desktrace-keys-{}.sqlite", std::process::id()));
         let _ = std::fs::remove_file(&path);
-        let mut d = Delta { keys: 3, ..Default::default() };
+        let mut d = Delta {
+            keys: 3,
+            ..Default::default()
+        };
         d.by_key.0[key_index("Space").unwrap()] = 2;
         d.by_key.0[key_index("KeyA").unwrap()] = 1;
         {
             let conn = open(&path).unwrap();
             add(&conn, "2026-12-07", 9, &d).unwrap();
-            add(&conn, "2026-12-08", 0, &Delta { keys: 1, ..Default::default() }).unwrap();
+            add(
+                &conn,
+                "2026-12-08",
+                0,
+                &Delta {
+                    keys: 1,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
         }
         let conn = open(&path).unwrap();
         let mut keys = day_keys(&conn, "2026-12-07").unwrap();
@@ -314,7 +340,10 @@ mod tests {
             .unwrap();
         }
         std::fs::copy(&old_path, &path).unwrap();
-        let mut d = Delta { keys: 2, ..Default::default() };
+        let mut d = Delta {
+            keys: 2,
+            ..Default::default()
+        };
         d.by_key.0[key_index("Space").unwrap()] = 2;
         {
             let conn = open(&path).unwrap();
@@ -323,10 +352,16 @@ mod tests {
             add(&conn, "2026-12-07", 15, &d).unwrap();
         }
         let conn = open(&path).unwrap(); // a second launch must not mark the new presses
-        assert_eq!(day_unranked(&conn, "2026-12-07").unwrap(), vec![(9, 5), (14, 7), (15, 0)]);
+        assert_eq!(
+            day_unranked(&conn, "2026-12-07").unwrap(),
+            vec![(9, 5), (14, 7), (15, 0)]
+        );
         assert_eq!(day_keys(&conn, "2026-12-07").unwrap(), vec![("Space".to_string(), 16)]);
         let first = &day_rows(&conn, "2026-12-07").unwrap()[0].1;
-        assert_eq!((first.keys, first.left, first.move_px, first.wheel_turns), (5, 1, 2.0, 0.5));
+        assert_eq!(
+            (first.keys, first.left, first.move_px, first.wheel_turns),
+            (5, 1, 2.0, 0.5)
+        );
         drop(conn);
         let _ = std::fs::remove_file(&old_path);
         let _ = std::fs::remove_file(&path);
@@ -340,7 +375,10 @@ mod tests {
              INSERT INTO key_hourly VALUES ('2026-12-07', 9, 'KeyD', 5);",
         )
         .unwrap();
-        let mut d = Delta { keys: 3, ..Default::default() };
+        let mut d = Delta {
+            keys: 3,
+            ..Default::default()
+        };
         d.by_key.0[key_index("KeyD.ko").unwrap()] = 2;
         d.by_key.0[key_index("KeyD.en").unwrap()] = 1;
         add(&conn, "2026-12-07", 9, &d).unwrap();
@@ -354,9 +392,17 @@ mod tests {
     #[test]
     fn hour_and_midnight_boundaries_keep_rankings_apart() {
         let conn = open(":memory:").unwrap();
-        let mut d = Delta { keys: 1, ..Default::default() };
+        let mut d = Delta {
+            keys: 1,
+            ..Default::default()
+        };
         d.by_key.0[key_index("KeyA").unwrap()] = 1;
-        for (date, hour) in [("2026-12-07", 9), ("2026-12-07", 10), ("2026-12-07", 23), ("2026-12-08", 0)] {
+        for (date, hour) in [
+            ("2026-12-07", 9),
+            ("2026-12-07", 10),
+            ("2026-12-07", 23),
+            ("2026-12-08", 0),
+        ] {
             add(&conn, date, hour, &d).unwrap();
         }
         let hours = |date| {
@@ -375,7 +421,10 @@ mod tests {
         assert_eq!(tracking_since(&conn, "2026-12-07").unwrap(), None);
         record_start(&conn, "2026-12-07", "2026-12-07T09:00:00+09:00").unwrap();
         record_start(&conn, "2026-12-07", "2026-12-07T14:00:00+09:00").unwrap();
-        assert_eq!(tracking_since(&conn, "2026-12-07").unwrap().as_deref(), Some("2026-12-07T09:00:00+09:00"));
+        assert_eq!(
+            tracking_since(&conn, "2026-12-07").unwrap().as_deref(),
+            Some("2026-12-07T09:00:00+09:00")
+        );
         assert_eq!(tracking_since(&conn, "2026-12-08").unwrap(), None);
     }
 
@@ -387,7 +436,16 @@ mod tests {
             // A 1.0.0 database: everything but the hit table, with counts in it.
             let old = open(&path).unwrap();
             old.execute_batch("DROP TABLE hit_daily;").unwrap();
-            add(&old, "2026-12-07", 9, &Delta { keys: 5, ..Default::default() }).unwrap();
+            add(
+                &old,
+                "2026-12-07",
+                9,
+                &Delta {
+                    keys: 5,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
         }
         let names = |kinds: &[&str]| kinds.iter().map(|k| k.to_string()).collect::<Vec<_>>();
         {
@@ -402,7 +460,10 @@ mod tests {
         assert_eq!(day_rows(&conn, "2026-12-07").unwrap()[0].1.keys, 5);
         let total = hit_counts(&conn, None).unwrap();
         // The bare hand's old records stay under "hand", which is the palm now; the fist counts on its own.
-        assert_eq!((total["hit"], total["combo"], total["pet"], total["hammer"]), (3, 7, 1, 1));
+        assert_eq!(
+            (total["hit"], total["combo"], total["pet"], total["hammer"]),
+            (3, 7, 1, 1)
+        );
         assert_eq!((total["hand"], total["fist"]), (1, 1));
         assert!(!total.contains_key("nonsense"));
         let today = hit_counts(&conn, Some("2026-12-08")).unwrap();
@@ -422,7 +483,16 @@ mod tests {
         add_visit(&conn, "2026-12-07").unwrap();
         assert_eq!(add_blow(&conn, "2026-12-08", "tired").unwrap(), 1);
         let total = hit_counts(&conn, None).unwrap();
-        assert_eq!((total["boom"], total["tired"], total["hospital"], total["hit"], total["combo"]), (2, 2, 1, 1, 4));
+        assert_eq!(
+            (
+                total["boom"],
+                total["tired"],
+                total["hospital"],
+                total["hit"],
+                total["combo"]
+            ),
+            (2, 2, 1, 1, 4)
+        );
     }
 
     #[test]
@@ -431,7 +501,14 @@ mod tests {
         add_hit(&conn, "2026-12-07", &["healed".into()], 0).unwrap();
         add_hit(&conn, "2026-12-08", &["healed".into(), "bogus".into()], 0).unwrap();
         let day = hit_counts(&conn, Some("2026-12-08")).unwrap();
-        assert_eq!((day["healed"], hit_counts(&conn, None).unwrap()["healed"], day.contains_key("bogus")), (1, 2, false));
+        assert_eq!(
+            (
+                day["healed"],
+                hit_counts(&conn, None).unwrap()["healed"],
+                day.contains_key("bogus")
+            ),
+            (1, 2, false)
+        );
     }
 
     #[test]
@@ -453,7 +530,16 @@ mod tests {
         let rows = day_rows(&conn, "2026-12-07").unwrap();
         assert_eq!((rows[0].1.keys, rows[0].1.left, rows[0].1.move_px), (5, 3, 4705.0));
         assert_eq!(rows[0].1.wheel_turns, 0.0);
-        add(&conn, "2026-12-07", 9, &Delta { wheel_turns: 1.5, ..Default::default() }).unwrap();
+        add(
+            &conn,
+            "2026-12-07",
+            9,
+            &Delta {
+                wheel_turns: 1.5,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(day_rows(&conn, "2026-12-07").unwrap()[0].1.wheel_turns, 1.5);
         drop(conn);
         // Opening again must not fail or re-add the column.
@@ -464,7 +550,12 @@ mod tests {
     #[test]
     fn add_accumulates_same_hour_and_keeps_days_separate() {
         let conn = open(":memory:").unwrap();
-        let d = Delta { keys: 2, left: 1, move_px: 1.5, ..Default::default() };
+        let d = Delta {
+            keys: 2,
+            left: 1,
+            move_px: 1.5,
+            ..Default::default()
+        };
         add(&conn, "2026-01-01", 10, &d).unwrap();
         add(&conn, "2026-01-01", 10, &d).unwrap();
         add(&conn, "2026-01-02", 10, &d).unwrap();

@@ -32,19 +32,86 @@ type Act = [id: string, label: string, run: () => void];
 
 const NAMES: Record<MotionId, string> = {
   blown: "", // the care scenes drive this one
-  idle: "대기", sleep: "잠", rest: "일시정지 휴식",
-  hold: "안고 치기", sit: "앉아 치기", toe: "발끝", peck: "쪼기", bored: "지루함", lounge: "비스듬히 눕기", peep: "숨었다 내밀기", crane: "학 자세",
-  stomp: "발 구르기", tramp: "트램펄린", dance: "춤", butt: "엉덩이", drum: "드럼", carry: "들고 치기", surf: "서핑", piano: "피아노", wheel: "옆돌기",
-  smash: "내려치기", flop: "배치기", spin: "회전", butt2: "엉덩이 연타", juggle: "저글링", slam: "키보드 휘두르기", run: "달리기", headspin: "헤드스핀", mill: "풍차", rodeo: "로데오",
-  pant: "헉헉", fan: "부채질",
-  faceplant: "얼굴 박기", puddle: "녹아내림", timber: "통나무 쓰러짐", soul: "영혼 가출", crawl: "기어가기", overheat: "과열", beetle: "뒤집힘", balloon: "풍선",
+  idle: "대기",
+  sleep: "잠",
+  rest: "일시정지 휴식",
+  hold: "안고 치기",
+  sit: "앉아 치기",
+  toe: "발끝",
+  peck: "쪼기",
+  bored: "지루함",
+  lounge: "비스듬히 눕기",
+  peep: "숨었다 내밀기",
+  crane: "학 자세",
+  stomp: "발 구르기",
+  tramp: "트램펄린",
+  dance: "춤",
+  butt: "엉덩이",
+  drum: "드럼",
+  carry: "들고 치기",
+  surf: "서핑",
+  piano: "피아노",
+  wheel: "옆돌기",
+  smash: "내려치기",
+  flop: "배치기",
+  spin: "회전",
+  butt2: "엉덩이 연타",
+  juggle: "저글링",
+  slam: "키보드 휘두르기",
+  run: "달리기",
+  headspin: "헤드스핀",
+  mill: "풍차",
+  rodeo: "로데오",
+  pant: "헉헉",
+  fan: "부채질",
+  faceplant: "얼굴 박기",
+  puddle: "녹아내림",
+  timber: "통나무 쓰러짐",
+  soul: "영혼 가출",
+  crawl: "기어가기",
+  overheat: "과열",
+  beetle: "뒤집힘",
+  balloon: "풍선",
   greet: "인사",
-  down: "뻗음", getup: "일어나기", cry: "울며 치기 (강아지)", strike: "파업 (오리)", guard: "가드 (고양이)",
-  flip: "공중제비", trophy: "트로피", disco: "디스코",
+  down: "뻗음",
+  getup: "일어나기",
+  cry: "울며 치기 (강아지)",
+  strike: "파업 (오리)",
+  guard: "가드 (고양이)",
+  flip: "공중제비",
+  trophy: "트로피",
+  disco: "디스코",
 };
-const FIDGET_NAMES: Record<keyof typeof FIDGETS, string> = { stretch: "기지개", yawn: "하품", tilt: "갸웃", hop: "깡충", flap: "파닥", shake: "부르르", wash: "세수", peek: "엿보기" };
-const CARE_NAMES = ["반창고", "얼음주머니", "붕대", "링거", "알약", "충전", "파스", "목욕", "죽", "공중 스트레칭", "병원 (염소 의사)"];
-const WEAPON_NAMES: Record<Weapon, string> = { hand: "손바닥", fist: "주먹", hammer: "뿅망치", cap: "키캡", fish: "생선" };
+const FIDGET_NAMES: Record<keyof typeof FIDGETS, string> = {
+  stretch: "기지개",
+  yawn: "하품",
+  tilt: "갸웃",
+  hop: "깡충",
+  flap: "파닥",
+  shake: "부르르",
+  wash: "세수",
+  peek: "엿보기",
+};
+const CARE_NAMES = [
+  "반창고",
+  "얼음주머니",
+  "붕대",
+  "링거",
+  "알약",
+  "충전",
+  "파스",
+  "목욕",
+  "죽",
+  "공중 스트레칭",
+  "병원 (염소 의사)",
+];
+const WEAPON_NAMES: Record<Weapon, string> = {
+  hand: "손바닥",
+  fist: "주먹",
+  hammer: "뿅망치",
+  cap: "키캡",
+  fish: "생선",
+};
 // Keys a second that look like each kind of work.
 const PACE: Record<Tier, number> = { slow: 500, normal: 200, fast: 100 };
 
@@ -141,7 +208,12 @@ export function mountDevPanel(h: DevHooks) {
   }
 
   // One blow with the outcome already decided; `daze` makes it the one that staggers or knocks out.
-  function blow(show: Show, weapon: Weapon, outcome: Outcome = "hit", { x = 0.2, y = 0, daze }: { x?: number; y?: number; daze?: number } = {}) {
+  function blow(
+    show: Show,
+    weapon: Weapon,
+    outcome: Outcome = "hit",
+    { x = 0.2, y = 0, daze }: { x?: number; y?: number; daze?: number } = {},
+  ) {
     const { hits } = show.brawl;
     hits.hit = (now, who) => {
       delete (hits as Partial<Hits>).hit;
@@ -155,7 +227,8 @@ export function mountDevPanel(h: DevHooks) {
   }
   const canvas = () => document.querySelector<HTMLCanvasElement>("#stage canvas")!;
 
-  const hit = (weapon: Weapon, outcome?: Outcome, opts?: Parameters<typeof blow>[3], ms = 2500) => play(ms, (show) => blow(show, weapon, outcome, opts));
+  const hit = (weapon: Weapon, outcome?: Outcome, opts?: Parameters<typeof blow>[3], ms = 2500) =>
+    play(ms, (show) => blow(show, weapon, outcome, opts));
   const knockOut = (then?: (show: Show) => void, ms = 13_000) =>
     play(ms, (show) => {
       blow(show, "hammer", "hit", { y: 0.7, daze: 29 });
@@ -225,7 +298,12 @@ export function mountDevPanel(h: DevHooks) {
     "click",
     (e) => {
       const { show } = inside;
-      if (!show || !(e.target as Element).closest("#kit") || JSON.stringify(show.marked) === JSON.stringify(saved(show))) return;
+      if (
+        !show ||
+        !(e.target as Element).closest("#kit") ||
+        JSON.stringify(show.marked) === JSON.stringify(saved(show))
+      )
+        return;
       e.stopPropagation();
       firstAid();
     },
@@ -233,14 +311,16 @@ export function mountDevPanel(h: DevHooks) {
   );
 
   // Other marks on the character, not saved.
-  const stick = (list: (show: Show) => wounds.Wound[], more = 0) => () => {
-    const { show } = inside;
-    if (!show) return;
-    endAid();
-    wear(show, list(show));
-    addMarks(more);
-    inside.wake();
-  };
+  const stick =
+    (list: (show: Show) => wounds.Wound[], more = 0) =>
+    () => {
+      const { show } = inside;
+      if (!show) return;
+      endAid();
+      wear(show, list(show));
+      addMarks(more);
+      inside.wake();
+    };
 
   const motions = (...groups: string[]): Act[] =>
     (Object.keys(MOTIONS) as MotionId[])
@@ -251,72 +331,135 @@ export function mountDevPanel(h: DevHooks) {
     ["타자: 느리게", motions("slow")],
     ["타자: 보통", motions("normal")],
     ["타자: 빠르게", motions("fast")],
-    ["연타 · 열받음", [
-      ...[30, 60, 85].map((heat): Act => [`heat:${heat}`, `게이지 ${heat}%`, () => play(8000, () => (rage(heat, null), typing(120, 4000)))]),
-      ["rush", "연타 후 헉헉", () => play(9000, () => (rage(70, null), typing(100, 3000)))],
-      ...motions("pant"),
-    ]],
+    [
+      "연타 · 열받음",
+      [
+        ...[30, 60, 85].map((heat): Act => [
+          `heat:${heat}`,
+          `게이지 ${heat}%`,
+          () => play(8000, () => (rage(heat, null), typing(120, 4000))),
+        ]),
+        ["rush", "연타 후 헉헉", () => play(9000, () => (rage(70, null), typing(100, 3000)))],
+        ...motions("pant"),
+      ],
+    ],
     ["쓰러짐 동작", motions("collapse")],
-    ["대기 · 쉬기", [
-      ...motions("idle", "paused", "greet"),
-      ...(Object.keys(FIDGETS) as (keyof typeof FIDGETS)[]).map((k): Act => [`fidget:${k}`, FIDGET_NAMES[k], () => play(FIDGETS[k].d * 1000 + 300, (show) => Object.assign(show, { fid: { ...FIDGETS[k], t: 0 } }))]),
-      ["stir", "클릭에 출렁", () => play(1500, () => stage.stir(2.4))],
-    ]],
-    ["타격", [
-      ...WEAPONS.flatMap((w): Act[] => [
-        [`hit:${w}`, WEAPON_NAMES[w], () => hit(w)],
-        [`crit:${w}`, `${WEAPON_NAMES[w]} 치명타·날아가기`, () => hit(w, "crit")],
-      ]),
-      ["combo", "콤보 8연타", () => play(5000, (show) => { for (let i = 0; i < 8; i++) later(i * 220, () => blow(show, "fist", "hit", { x: i % 2 ? 0.5 : -0.5 })); })],
-      ["lump", "머리에 혹", () => hit("hammer", "crit", { y: 0.8 }, 6000)],
-      ["bruise", "몸에 멍", () => hit("fist", "crit", { y: -0.3 }, 6000)],
-      ["typinghit", "타자 중 맞고 울기", () => play(4500, (show) => (typing(150, 3500), later(300, () => blow(show, "hand"))))],
-      ["dizzy:wobbly", "비틀비틀", () => hit("hand", "hit", { daze: 9 })],
-      ["dizzy:stars", "별 보임", () => hit("hand", "hit", { daze: 19 })],
-      ["miss", "피하기 (MISS)", () => hit("hand", "miss")],
-      ["block", "막기 (고양이)", () => hit("hand", "block")],
-      ["counter", "반격 (고양이)", () => hit("hand", "counter")],
-    ]],
-    ["넉아웃", [
-      ["ko", "넉아웃 (10초 눕기)", () => knockOut()],
-      ["kick", "누운 채 툭툭 차기", () => knockOut((show) => [1500, 2300, 3100].forEach((at) => later(at, () => blow(show, "fist"))))],
-      ...[0, 1, 2].map((v): Act => [`getup:${v}`, `일어나기 ${v + 1}`, () => motion("getup", v)]),
-      ...motions("hurt").filter(([id]) => id !== "motion:down"),
-    ]],
-    ["쓰다듬기", [
-      ["pet:head", "머리", () => play(4000, () => stroke(0, 0.7))],
-      ["pet:cheek", "볼", () => play(4000, () => stroke(0.6, 0))],
-      ["pet:belly", "배", () => play(4000, () => stroke(0, -0.7))],
-      ["pet:long", "오래 (녹아내림)", () => play(11_000, () => stroke(0, 0.7, 10_000))],
-      ["pet:makeup", "맞은 뒤 화해", () => knockOut(() => later(1500, () => stroke(0, 0.7)), 6000)],
-    ]],
-    ["폭발 · 치료", CARE_NAMES.flatMap((name, care): Act[] =>
-      [true, false].map((boom): Act => [`care:${care}:${boom ? "boom" : "tired"}`, `${boom ? "폭발" : "탈진"} ${name}`, () => {
-        if (!reset()) return;
-        stage.setRunning(true);
-        // The stage ends the scene by itself after twenty seconds.
-        if (h.care(care, boom)) later(20_200, reset);
-      }]),
-    )],
-    ["상처 · 구급상자", [
-      ["marks:1", "상처 +1", stick((show) => show.marked, 1)],
-      ["marks:5", "상처 5개 (상자 등장)", stick(() => [], 5)],
-      ["marks:10", "상처 10개 (상자 들썩)", stick(() => [], 10)],
-      ["marks:all", "온몸 12개", stick((show) => show.marked, wounds.SPOTS.length)],
-      ["heal", "구급상자 치료 시작", firstAid],
-      ["healall", "치료 중 한 번에 떼기", () => { if (!inside.show?.healing) firstAid(); later(800, () => stage.healAll()); }],
-      ["marks:0", "모두 떼기", stick(() => [])],
-      ["marks:saved", "저장된 상처로", stick(saved)],
-    ]],
-    ["연출 · 캐릭터", [
-      ...(["duck", "dog", "cat"] as const).map((id, i): Act => [`char:${id}`, `${["오리", "강아지", "고양이"][i]}로 바꾸기`, () => reset() && h.wear(id)]),
-      ["twirl", "얼굴 바꿀 때 빙글", () => play(1500, (show) => show.twirl(() => {}))],
-      ["milestone", "마일스톤 축하·토스트", () => play(4500, () => h.milestone())],
-      ...motions("party"),
-    ]],
+    [
+      "대기 · 쉬기",
+      [
+        ...motions("idle", "paused", "greet"),
+        ...(Object.keys(FIDGETS) as (keyof typeof FIDGETS)[]).map((k): Act => [
+          `fidget:${k}`,
+          FIDGET_NAMES[k],
+          () => play(FIDGETS[k].d * 1000 + 300, (show) => Object.assign(show, { fid: { ...FIDGETS[k], t: 0 } })),
+        ]),
+        ["stir", "클릭에 출렁", () => play(1500, () => stage.stir(2.4))],
+      ],
+    ],
+    [
+      "타격",
+      [
+        ...WEAPONS.flatMap((w): Act[] => [
+          [`hit:${w}`, WEAPON_NAMES[w], () => hit(w)],
+          [`crit:${w}`, `${WEAPON_NAMES[w]} 치명타·날아가기`, () => hit(w, "crit")],
+        ]),
+        [
+          "combo",
+          "콤보 8연타",
+          () =>
+            play(5000, (show) => {
+              for (let i = 0; i < 8; i++) later(i * 220, () => blow(show, "fist", "hit", { x: i % 2 ? 0.5 : -0.5 }));
+            }),
+        ],
+        ["lump", "머리에 혹", () => hit("hammer", "crit", { y: 0.8 }, 6000)],
+        ["bruise", "몸에 멍", () => hit("fist", "crit", { y: -0.3 }, 6000)],
+        [
+          "typinghit",
+          "타자 중 맞고 울기",
+          () => play(4500, (show) => (typing(150, 3500), later(300, () => blow(show, "hand")))),
+        ],
+        ["dizzy:wobbly", "비틀비틀", () => hit("hand", "hit", { daze: 9 })],
+        ["dizzy:stars", "별 보임", () => hit("hand", "hit", { daze: 19 })],
+        ["miss", "피하기 (MISS)", () => hit("hand", "miss")],
+        ["block", "막기 (고양이)", () => hit("hand", "block")],
+        ["counter", "반격 (고양이)", () => hit("hand", "counter")],
+      ],
+    ],
+    [
+      "넉아웃",
+      [
+        ["ko", "넉아웃 (10초 눕기)", () => knockOut()],
+        [
+          "kick",
+          "누운 채 툭툭 차기",
+          () => knockOut((show) => [1500, 2300, 3100].forEach((at) => later(at, () => blow(show, "fist")))),
+        ],
+        ...[0, 1, 2].map((v): Act => [`getup:${v}`, `일어나기 ${v + 1}`, () => motion("getup", v)]),
+        ...motions("hurt").filter(([id]) => id !== "motion:down"),
+      ],
+    ],
+    [
+      "쓰다듬기",
+      [
+        ["pet:head", "머리", () => play(4000, () => stroke(0, 0.7))],
+        ["pet:cheek", "볼", () => play(4000, () => stroke(0.6, 0))],
+        ["pet:belly", "배", () => play(4000, () => stroke(0, -0.7))],
+        ["pet:long", "오래 (녹아내림)", () => play(11_000, () => stroke(0, 0.7, 10_000))],
+        ["pet:makeup", "맞은 뒤 화해", () => knockOut(() => later(1500, () => stroke(0, 0.7)), 6000)],
+      ],
+    ],
+    [
+      "폭발 · 치료",
+      CARE_NAMES.flatMap((name, care): Act[] =>
+        [true, false].map((boom): Act => [
+          `care:${care}:${boom ? "boom" : "tired"}`,
+          `${boom ? "폭발" : "탈진"} ${name}`,
+          () => {
+            if (!reset()) return;
+            stage.setRunning(true);
+            // The stage ends the scene by itself after twenty seconds.
+            if (h.care(care, boom)) later(20_200, reset);
+          },
+        ]),
+      ),
+    ],
+    [
+      "상처 · 구급상자",
+      [
+        ["marks:1", "상처 +1", stick((show) => show.marked, 1)],
+        ["marks:5", "상처 5개 (상자 등장)", stick(() => [], 5)],
+        ["marks:10", "상처 10개 (상자 들썩)", stick(() => [], 10)],
+        ["marks:all", "온몸 12개", stick((show) => show.marked, wounds.SPOTS.length)],
+        ["heal", "구급상자 치료 시작", firstAid],
+        [
+          "healall",
+          "치료 중 한 번에 떼기",
+          () => {
+            if (!inside.show?.healing) firstAid();
+            later(800, () => stage.healAll());
+          },
+        ],
+        ["marks:0", "모두 떼기", stick(() => [])],
+        ["marks:saved", "저장된 상처로", stick(saved)],
+      ],
+    ],
+    [
+      "연출 · 캐릭터",
+      [
+        ...(["duck", "dog", "cat"] as const).map((id, i): Act => [
+          `char:${id}`,
+          `${["오리", "강아지", "고양이"][i]}로 바꾸기`,
+          () => reset() && h.wear(id),
+        ]),
+        ["twirl", "얼굴 바꿀 때 빙글", () => play(1500, (show) => show.twirl(() => {}))],
+        ["milestone", "마일스톤 축하·토스트", () => play(4500, () => h.milestone())],
+        ...motions("party"),
+      ],
+    ],
   ];
 
-  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") => Object.assign(document.createElement(tag), { textContent: text });
+  const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") =>
+    Object.assign(document.createElement(tag), { textContent: text });
   const panel = el("details");
   panel.id = "devpanel";
   const body = el("div");

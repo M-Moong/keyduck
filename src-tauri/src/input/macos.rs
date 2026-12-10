@@ -17,8 +17,8 @@ use core_foundation::mach_port::CFMachPortRef;
 use core_foundation::runloop::{kCFRunLoopCommonModes, kCFRunLoopDefaultMode, CFRunLoop};
 use core_foundation::string::{CFString, CFStringRef};
 use core_graphics::event::{
-    CGEvent, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType,
-    CallbackResult, EventField,
+    CGEvent, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType, CallbackResult,
+    EventField,
 };
 
 use crate::stats::{in_language, scroll_turns, Button, InputEvent, Pending};
@@ -34,7 +34,6 @@ extern "C" {
 const SCROLL_MOMENTUM_PHASE: u32 = 123;
 
 pub const PERMISSION_MSG: &str = "Input Monitoring permission is required. Open System Settings > Privacy & Security > Input Monitoring, allow Keyduck, then restart the app.";
-
 
 // Text Input Sources (HIToolbox/TextInputSources.h). Needs no permission, but only works on the main thread.
 #[link(name = "Carbon", kind = "framework")]
@@ -168,7 +167,10 @@ pub fn start(sink: Arc<Pending>) -> Result<Listener, String> {
             CGEventTapOptions::ListenOnly,
             events,
             move |_proxy, etype, event: &CGEvent| {
-                if matches!(etype, CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput) {
+                if matches!(
+                    etype,
+                    CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput
+                ) {
                     // macOS switches a tap off after a timeout or user input and never turns it back on.
                     unsafe { CGEventTapEnable(cb_port.load(Ordering::SeqCst) as CFMachPortRef, true) };
                     return CallbackResult::Keep;
@@ -223,18 +225,67 @@ impl Listener {
 /// macOS virtual keycode (kVK_* in HIToolbox/Events.h) to W3C KeyboardEvent.code.
 fn mac_key_name(code: u16) -> Option<&'static str> {
     Some(match code {
-        0x00 => "KeyA", 0x01 => "KeyS", 0x02 => "KeyD", 0x03 => "KeyF", 0x04 => "KeyH", 0x05 => "KeyG",
-        0x06 => "KeyZ", 0x07 => "KeyX", 0x08 => "KeyC", 0x09 => "KeyV", 0x0B => "KeyB", 0x0C => "KeyQ",
-        0x0D => "KeyW", 0x0E => "KeyE", 0x0F => "KeyR", 0x10 => "KeyY", 0x11 => "KeyT",
-        0x12 => "Digit1", 0x13 => "Digit2", 0x14 => "Digit3", 0x15 => "Digit4", 0x16 => "Digit6",
-        0x17 => "Digit5", 0x18 => "Equal", 0x19 => "Digit9", 0x1A => "Digit7", 0x1B => "Minus",
-        0x1C => "Digit8", 0x1D => "Digit0", 0x1E => "BracketRight", 0x1F => "KeyO", 0x20 => "KeyU",
-        0x21 => "BracketLeft", 0x22 => "KeyI", 0x23 => "KeyP", 0x24 => "Enter", 0x25 => "KeyL",
-        0x26 => "KeyJ", 0x27 => "Quote", 0x28 => "KeyK", 0x29 => "Semicolon", 0x2A => "Backslash",
-        0x2B => "Comma", 0x2C => "Slash", 0x2D => "KeyN", 0x2E => "KeyM", 0x2F => "Period",
-        0x30 => "Tab", 0x31 => "Space", 0x32 => "Backquote", 0x33 => "Backspace", 0x35 => "Escape",
-        0x73 => "Home", 0x74 => "PageUp", 0x75 => "Delete", 0x77 => "End", 0x79 => "PageDown",
-        0x7B => "ArrowLeft", 0x7C => "ArrowRight", 0x7D => "ArrowDown", 0x7E => "ArrowUp",
+        0x00 => "KeyA",
+        0x01 => "KeyS",
+        0x02 => "KeyD",
+        0x03 => "KeyF",
+        0x04 => "KeyH",
+        0x05 => "KeyG",
+        0x06 => "KeyZ",
+        0x07 => "KeyX",
+        0x08 => "KeyC",
+        0x09 => "KeyV",
+        0x0B => "KeyB",
+        0x0C => "KeyQ",
+        0x0D => "KeyW",
+        0x0E => "KeyE",
+        0x0F => "KeyR",
+        0x10 => "KeyY",
+        0x11 => "KeyT",
+        0x12 => "Digit1",
+        0x13 => "Digit2",
+        0x14 => "Digit3",
+        0x15 => "Digit4",
+        0x16 => "Digit6",
+        0x17 => "Digit5",
+        0x18 => "Equal",
+        0x19 => "Digit9",
+        0x1A => "Digit7",
+        0x1B => "Minus",
+        0x1C => "Digit8",
+        0x1D => "Digit0",
+        0x1E => "BracketRight",
+        0x1F => "KeyO",
+        0x20 => "KeyU",
+        0x21 => "BracketLeft",
+        0x22 => "KeyI",
+        0x23 => "KeyP",
+        0x24 => "Enter",
+        0x25 => "KeyL",
+        0x26 => "KeyJ",
+        0x27 => "Quote",
+        0x28 => "KeyK",
+        0x29 => "Semicolon",
+        0x2A => "Backslash",
+        0x2B => "Comma",
+        0x2C => "Slash",
+        0x2D => "KeyN",
+        0x2E => "KeyM",
+        0x2F => "Period",
+        0x30 => "Tab",
+        0x31 => "Space",
+        0x32 => "Backquote",
+        0x33 => "Backspace",
+        0x35 => "Escape",
+        0x73 => "Home",
+        0x74 => "PageUp",
+        0x75 => "Delete",
+        0x77 => "End",
+        0x79 => "PageDown",
+        0x7B => "ArrowLeft",
+        0x7C => "ArrowRight",
+        0x7D => "ArrowDown",
+        0x7E => "ArrowUp",
         _ => return None,
     })
 }
@@ -246,10 +297,16 @@ mod tests {
 
     #[test]
     fn input_sources_are_korean_english_or_unknown() {
-        assert_eq!(korean("com.apple.inputmethod.Korean.2SetKorean", "ko", false), Some(true));
+        assert_eq!(
+            korean("com.apple.inputmethod.Korean.2SetKorean", "ko", false),
+            Some(true)
+        );
         assert_eq!(korean("com.apple.inputmethod.Korean.3SetKorean", "ko", false), None);
         assert_eq!(korean("com.apple.keylayout.ABC", "en", true), Some(false));
-        assert_eq!(korean("com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese", "ja", false), None);
+        assert_eq!(
+            korean("com.apple.inputmethod.Kotoeri.RomajiTyping.Japanese", "ja", false),
+            None
+        );
     }
 
     #[test]
@@ -278,7 +335,9 @@ fn to_input_event(etype: CGEventType, event: &CGEvent) -> Option<InputEvent> {
                     0 => None,
                     n => Some(n == 2),
                 };
-                Some(InputEvent::Key(mac_key_name(code as u16).map(|name| in_language(name, language))))
+                Some(InputEvent::Key(
+                    mac_key_name(code as u16).map(|name| in_language(name, language)),
+                ))
             }
         }
         CGEventType::LeftMouseDown => Some(InputEvent::Click(Button::Left)),

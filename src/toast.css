@@ -1,5 +1,11 @@
 /* Milestone toast window, 340x96, transparent. The card sits inside a margin so its shadow stays in the window. */
-html, body.toast-body { background: transparent; margin: 0; height: 100%; overflow: hidden; }
+html,
+body.toast-body {
+  background: transparent;
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+}
 .toast-card {
   position: absolute;
   left: 14px;
@@ -18,24 +24,102 @@ html, body.toast-body { background: transparent; margin: 0; height: 100%; overfl
   cursor: pointer;
   opacity: 0;
 }
-.toast-card.in { animation: t-in 300ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards; }
-.toast-card.out { animation: t-out 260ms ease-in forwards; }
+.toast-card.in {
+  animation: t-in 300ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+}
+.toast-card.out {
+  animation: t-out 260ms ease-in forwards;
+}
 @keyframes t-in {
-  from { opacity: 0; transform: translateY(10px) scale(0.96); }
-  to { opacity: 1; transform: none; }
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
 }
 @keyframes t-out {
-  from { opacity: 1; transform: none; }
-  to { opacity: 0; transform: translateY(6px) scale(0.98); }
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
 }
 /* Reduced motion removes the animations (styles.css), and the entrance is what makes the card visible. */
-@media (prefers-reduced-motion: reduce) { .toast-card.in { opacity: 1; } }
-.t-pet { position: relative; flex: none; width: 60px; height: 52px; }
-.t-pet .still { width: 60px; margin-top: -4px; }
-.t-text { min-width: 0; flex: 1; display: grid; gap: 2px; }
-.t-title { font-size: 15px; font-weight: 800; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.t-tag { display: inline-block; margin-right: 6px; padding: 1px 7px; border-radius: 999px; background: var(--c-click); color: var(--bubble-ink); font-size: 10px; font-weight: 800; vertical-align: middle; }
-.t-line { font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.t-close { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--track); color: var(--sub); font-size: 16px; line-height: 1; display: grid; place-items: center; padding: 0; }
-.t-install { flex: none; padding: 5px 10px; border-radius: 999px; background: var(--c-click); color: var(--bubble-ink); font-size: 12px; font-weight: 800; }
-.t-install:disabled { opacity: 0.6; }
+@media (prefers-reduced-motion: reduce) {
+  .toast-card.in {
+    opacity: 1;
+  }
+}
+.t-pet {
+  position: relative;
+  flex: none;
+  width: 60px;
+  height: 52px;
+}
+.t-pet .still {
+  width: 60px;
+  margin-top: -4px;
+}
+.t-text {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  gap: 2px;
+}
+.t-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t-tag {
+  display: inline-block;
+  margin-right: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--c-click);
+  color: var(--bubble-ink);
+  font-size: 10px;
+  font-weight: 800;
+  vertical-align: middle;
+}
+.t-line {
+  font-size: 13px;
+  color: var(--sub);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.t-close {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--track);
+  color: var(--sub);
+  font-size: 16px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+.t-install {
+  flex: none;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--c-click);
+  color: var(--bubble-ink);
+  font-size: 12px;
+  font-weight: 800;
+}
+.t-install:disabled {
+  opacity: 0.6;
+}

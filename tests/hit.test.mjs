@@ -5,7 +5,10 @@ import { DICT } from "../src/i18n.ts";
 import { HIT_LINES, LINES } from "../src/says.ts";
 
 // Rolls in the order asked: first the dodge, then the critical.
-const rolls = (...r) => () => r.shift() ?? 0.99;
+const rolls =
+  (...r) =>
+  () =>
+    r.shift() ?? 0.99;
 const plain = (h, now, who = "dog") => h.hit(now, who, rolls(0.99, 0.99));
 
 test("a critical is 2%", () => {
@@ -23,7 +26,10 @@ test("hits in a row go from fine to wobbly, stars and KO", () => {
     assert.equal(r.ko, i === KO_AT);
     seen.push(h.dizzy);
   }
-  assert.deepEqual([seen[WOBBLY_AT - 2], seen[WOBBLY_AT - 1], seen[STARS_AT - 1], seen[KO_AT - 1]], ["fine", "wobbly", "stars", "ko"]);
+  assert.deepEqual(
+    [seen[WOBBLY_AT - 2], seen[WOBBLY_AT - 1], seen[STARS_AT - 1], seen[KO_AT - 1]],
+    ["fine", "wobbly", "stars", "ko"],
+  );
 });
 
 test("a pause ends the combo and the dizziness wears off by itself", () => {
@@ -55,7 +61,9 @@ test("the cat on its guard blocks and strikes back far more", () => {
   guard.step(25 + DOWN, 0.1);
   assert.deepEqual([outcome(guard, 0.3), outcome(guard, 0.6), outcome(guard, 0.8)], ["block", "counter", "hit"]);
   // The others never block or strike back.
-  for (const who of ["duck", "dog"]) for (let r = 0; r < 1; r += 0.01) assert.ok(["miss", "hit"].includes(new Hits().hit(0, who, rolls(r, 0.99)).outcome));
+  for (const who of ["duck", "dog"])
+    for (let r = 0; r < 1; r += 0.01)
+      assert.ok(["miss", "hit"].includes(new Hits().hit(0, who, rolls(r, 0.99)).outcome));
 });
 
 test("every character has its own lines for everything, in both languages", () => {

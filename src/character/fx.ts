@@ -64,14 +64,26 @@ export function starGeometry() {
       a = (i * Math.PI) / 5 + Math.PI / 2;
     st[i ? "lineTo" : "moveTo"](Math.cos(a) * r, Math.sin(a) * r);
   }
-  return new ExtrudeGeometry(st, { depth: 0.2, bevelSize: 0.18, bevelThickness: 0.18, bevelSegments: 4, curveSegments: 2 });
+  return new ExtrudeGeometry(st, {
+    depth: 0.2,
+    bevelSize: 0.18,
+    bevelThickness: 0.18,
+    bevelSegments: 4,
+    curveSegments: 2,
+  });
 }
 function heartGeometry() {
   const h = new Outline();
   h.moveTo(0, -0.9);
   h.bezierCurveTo(-1.5, 0.1, -0.8, 1.2, 0, 0.45);
   h.bezierCurveTo(0.8, 1.2, 1.5, 0.1, 0, -0.9);
-  return new ExtrudeGeometry(h, { depth: 0.2, bevelSize: 0.16, bevelThickness: 0.2, bevelSegments: 5, curveSegments: 10 });
+  return new ExtrudeGeometry(h, {
+    depth: 0.2,
+    bevelSize: 0.16,
+    bevelThickness: 0.2,
+    bevelSegments: 5,
+    curveSegments: 10,
+  });
 }
 
 class Pool {
@@ -160,7 +172,13 @@ export class Fx {
     this.puff = new Pool(
       g,
       new SphereGeometry(1, 16, 12),
-      soft("#ffffff", { emissive: "#ffffff", emissiveIntensity: 0.25, transparent: true, opacity: 0.6, depthWrite: false }),
+      soft("#ffffff", {
+        emissive: "#ffffff",
+        emissiveIntensity: 0.25,
+        transparent: true,
+        opacity: 0.6,
+        depthWrite: false,
+      }),
       80,
     );
     this.drop = new Pool(
@@ -175,9 +193,19 @@ export class Fx {
       new MeshStandardMaterial({ color: "#fff", roughness: 0.4, emissive: "#ffb300", emissiveIntensity: 0.35 }),
       36,
     );
-    this.conf = new Pool(g, geometry(shapes.confetti), new MeshStandardMaterial({ color: "#fff", roughness: 0.45 }), 110);
+    this.conf = new Pool(
+      g,
+      geometry(shapes.confetti),
+      new MeshStandardMaterial({ color: "#fff", roughness: 0.45 }),
+      110,
+    );
     this.zz = new Pool(g, geometry(shapes.z), soft("#2c8a5f"), 8);
-    this.heart = new Pool(g, heartGeometry(), soft("#ff5d84", { roughness: 0.3, clearcoat: 1, emissive: "#ff2d62", emissiveIntensity: 0.2 }), 16);
+    this.heart = new Pool(
+      g,
+      heartGeometry(),
+      soft("#ff5d84", { roughness: 0.3, clearcoat: 1, emissive: "#ff2d62", emissiveIntensity: 0.2 }),
+      16,
+    );
     const ink = new MeshStandardMaterial({ color: "#3b4a5c", roughness: 0.5 });
     const add = (geo: BufferGeometry, m: Material, x = 0, y = 0, z = 0, sx = 1, sy = 1) => {
       const o = new Mesh(geo, m);
@@ -188,7 +216,13 @@ export class Fx {
     };
     add(
       geometry(shapes.ghost),
-      soft("#f4fbff", { roughness: 0.3, emissive: "#cfeaff", emissiveIntensity: 0.45, transparent: true, opacity: 0.9 }),
+      soft("#f4fbff", {
+        roughness: 0.3,
+        emissive: "#cfeaff",
+        emissiveIntensity: 0.45,
+        transparent: true,
+        opacity: 0.9,
+      }),
     );
     for (const s of [-1, 1]) add(new SphereGeometry(0.036, 14, 10), ink, s * 0.1, 0.15, 0.215, 1, 1.4);
     add(new SphereGeometry(0.035, 14, 10), ink, 0, 0.045, 0.235, 1, 1.2);
@@ -212,7 +246,11 @@ export class Fx {
     this.puff.add(
       {
         p: V(p.x + rnd(0.1), p.y, p.z + rnd(0.1)),
-        v: V(side * (2 + Math.random() * 0.8) * k + rnd(0.15), side ? 0.5 + rnd(0.2) : 1.3 + Math.random() * 0.5, rnd(0.15)),
+        v: V(
+          side * (2 + Math.random() * 0.8) * k + rnd(0.15),
+          side ? 0.5 + rnd(0.2) : 1.3 + Math.random() * 0.5,
+          rnd(0.15),
+        ),
         drag: side ? 2.6 : 0.9,
         g: side ? -1.6 : 0,
         life: 0.75 + Math.random() * 0.25,
@@ -305,12 +343,26 @@ export class Fx {
   /** A tear squirted out of an eye towards side `s`. */
   tear(p: Vector3, s: number) {
     if (this.calm) return;
-    this.drop.add({ p: V(p.x, p.y, p.z + 0.08), v: V(s * (0.9 + Math.random() * 0.8), 0.7 + Math.random() * 0.7, 0.4), g: 7, life: 0.6, s: 0.5 + Math.random() * 0.3, rz: -s * 0.8 });
+    this.drop.add({
+      p: V(p.x, p.y, p.z + 0.08),
+      v: V(s * (0.9 + Math.random() * 0.8), 0.7 + Math.random() * 0.7, 0.4),
+      g: 7,
+      life: 0.6,
+      s: 0.5 + Math.random() * 0.3,
+      rz: -s * 0.8,
+    });
   }
 
   /** Floats up gently, so it also shows with reduced motion. */
   love(p: Vector3) {
-    this.heart.add({ p: V(p.x + rnd(0.7), p.y + rnd(0.2), p.z + 0.45), v: V(rnd(0.3), 0.75 + Math.random() * 0.4, 0), life: 1.3, s: 0.11 + Math.random() * 0.07, sway: 0.5, rz: rnd(0.3) });
+    this.heart.add({
+      p: V(p.x + rnd(0.7), p.y + rnd(0.2), p.z + 0.45),
+      v: V(rnd(0.3), 0.75 + Math.random() * 0.4, 0),
+      life: 1.3,
+      s: 0.11 + Math.random() * 0.07,
+      sway: 0.5,
+      rz: rnd(0.3),
+    });
   }
 
   party(n: number) {

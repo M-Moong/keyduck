@@ -68,7 +68,11 @@ export function propShapes(): Record<string, Shape> {
       (p) => {
         const wave = Math.sin(p[1] * 9) * 0.05 * clamp(-p[1] * 3);
         const q: P3 = [p[0] - wave, p[1], p[2]];
-        const body = smin(ellip(q, [0, 0.1, 0], [0.27, 0.29, 0.24]), cone(q, [0, -0.02, 0], [0.04, -0.62, 0], 0.24, 0.025), 0.1);
+        const body = smin(
+          ellip(q, [0, 0.1, 0], [0.27, 0.29, 0.24]),
+          cone(q, [0, -0.02, 0], [0.04, -0.62, 0], 0.24, 0.025),
+          0.1,
+        );
         return smin(body, cone([Math.abs(q[0]), q[1], q[2]], [0.2, 0.0, 0.04], [0.4, 0.09, 0.08], 0.075, 0.06), 0.06);
       },
       [

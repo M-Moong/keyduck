@@ -6,7 +6,8 @@ const src = (f) => readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 
 // The keyboard fills the gauge and the mouse hits and pets; neither reaches into the other.
 test("petting has no way to the gauge", () => {
-  for (const f of ["src/main.ts", "src/dev-mock.ts", "src-tauri/src/lib.rs", "src-tauri/src/rage.rs"]) assert.doesNotMatch(src(f), /pet_rage|fn pet\(|Rage::pet/, f);
+  for (const f of ["src/main.ts", "src/dev-mock.ts", "src-tauri/src/lib.rs", "src-tauri/src/rage.rs"])
+    assert.doesNotMatch(src(f), /pet_rage|fn pet\(|Rage::pet/, f);
 });
 
 test("the gauge is told only the keys typed", () => {

@@ -76,7 +76,12 @@ impl Rage {
             None => (typed % u64::from(CARES)) as u8,
         };
         self.care = Some(care);
-        self.rest = Some(Rest { boom: rate >= BURST, care, hospital: care == HOSPITAL, start: now });
+        self.rest = Some(Rest {
+            boom: rate >= BURST,
+            care,
+            hospital: care == HOSPITAL,
+            start: now,
+        });
         self.gauge = 0.0;
         self.recent.clear();
         true
@@ -87,8 +92,14 @@ impl Rage {
     }
 
     pub fn view(&self, now: Duration) -> View {
-        let left = self.rest.map_or(Duration::ZERO, |r| REST.saturating_sub(now.saturating_sub(r.start)));
-        View { heat: (self.gauge / FULL * 100.0) as u8, rest: self.rest, left: left.as_millis() as u64 }
+        let left = self
+            .rest
+            .map_or(Duration::ZERO, |r| REST.saturating_sub(now.saturating_sub(r.start)));
+        View {
+            heat: (self.gauge / FULL * 100.0) as u8,
+            rest: self.rest,
+            left: left.as_millis() as u64,
+        }
     }
 }
 
@@ -127,7 +138,10 @@ mod tests {
     fn a_rush_blows_up_and_steady_work_wears_out() {
         for (rate, boom) in [(10, true), (7, true), (4, false), (2, false)] {
             let mut r = Rage::default();
-            assert!(type_at(&mut r, &mut 0, 0, 600_000, rate).is_some(), "{rate} a second never filled");
+            assert!(
+                type_at(&mut r, &mut 0, 0, 600_000, rate).is_some(),
+                "{rate} a second never filled"
+            );
             assert_eq!(r.rest.unwrap().boom, boom, "{rate} a second");
         }
         // Slower than it drains: never.
@@ -196,5 +210,4 @@ mod tests {
         }
         assert_eq!(seen, [true; CARES as usize]);
     }
-
 }

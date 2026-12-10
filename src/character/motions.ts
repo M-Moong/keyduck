@@ -9,7 +9,8 @@ import { LEG, type Character, type Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 import { BOILING, HOT, WARM } from "./mood";
 
-export type Group = "idle" | "paused" | "slow" | "normal" | "fast" | "pant" | "collapse" | "party" | "greet" | "hurt" | "blown";
+export type Group =
+  "idle" | "paused" | "slow" | "normal" | "fast" | "pant" | "collapse" | "party" | "greet" | "hurt" | "blown";
 export interface Cue {
   ch: Character;
   kb: Keyboard;
@@ -214,7 +215,8 @@ export function wear(p: Pose, c: Cue, heat: number) {
   if (b > 0.5) {
     // The duck whistles like a kettle, out of both sides.
     if (who === "duck") {
-      if (c.every(lerp(0.2, 0.07, d))) for (const s of [-1, 1]) c.fx.steam(c.ch.bodyPoint(s * 0.75, 1.2, 0), 0.7 + d * 0.4, s);
+      if (c.every(lerp(0.2, 0.07, d)))
+        for (const s of [-1, 1]) c.fx.steam(c.ch.bodyPoint(s * 0.75, 1.2, 0), 0.7 + d * 0.4, s);
     } else if (c.every(lerp(0.35, 0.12, d))) c.fx.steam(headPoint(c, rnd(0.4)), 0.8 + d * 0.4);
     if (c.every(0.9)) c.fx.breath(c.ch.bodyPoint(0, 0.6, 1.2));
   }

@@ -20,32 +20,63 @@ const reached = (act, before) => {
   const b = show.brawl;
   const [kind, a, c] = act.split(":");
   switch (kind) {
-    case "motion": return show.id === a;
-    case "getup": return show.id === "getup";
-    case "heat": return show.heat === Number(a);
-    case "rush": return show.id === "pant" || show.id === "fan";
-    case "fidget": return !!show.fid;
-    case "stir": return show.now - show.lastStir < 1;
-    case "hit": return b.react?.weapon === a && b.react.outcome === "hit";
-    case "crit": return b.react?.weapon === a && b.react.outcome === "crit";
-    case "combo": return b.hits.combo >= 8;
-    case "lump": return b.lumpLeft > 0;
-    case "bruise": return b.patchLeft > 0;
-    case "typinghit": return b.tears > 0;
-    case "dizzy": return b.hits.dizzy === a;
-    case "miss": return !!b.dodge;
-    case "block": case "counter": return b.react?.outcome === kind;
-    case "ko": return b.hits.down && show.id === "down";
-    case "kick": return b.hits.down && b.react?.outcome === "down";
-    case "pet": return b.rub.on && (a === "long" || a === "makeup" || b.rub.area === a);
-    case "care": return previewing?.care === Number(a) && previewing.boom === (c === "boom") && show.id === "blown";
-    case "marks": return a === "saved" ? show.marked.length === 0 : show.marked.length === (a === "all" ? 12 : a === "1" ? before + 1 : Number(a));
-    case "heal": return show.healing;
-    case "healall": return show.marked.length === 0 && !show.healing;
-    case "char": return show.ch.id === a && !show.away;
-    case "twirl": return !!show.face;
-    case "milestone": return ["flip", "trophy", "disco"].includes(show.id) && document.querySelector("#toast").classList.contains("show");
-    case "reset": return show.id === "idle" && !previewing && !b.hits.down;
+    case "motion":
+      return show.id === a;
+    case "getup":
+      return show.id === "getup";
+    case "heat":
+      return show.heat === Number(a);
+    case "rush":
+      return show.id === "pant" || show.id === "fan";
+    case "fidget":
+      return !!show.fid;
+    case "stir":
+      return show.now - show.lastStir < 1;
+    case "hit":
+      return b.react?.weapon === a && b.react.outcome === "hit";
+    case "crit":
+      return b.react?.weapon === a && b.react.outcome === "crit";
+    case "combo":
+      return b.hits.combo >= 8;
+    case "lump":
+      return b.lumpLeft > 0;
+    case "bruise":
+      return b.patchLeft > 0;
+    case "typinghit":
+      return b.tears > 0;
+    case "dizzy":
+      return b.hits.dizzy === a;
+    case "miss":
+      return !!b.dodge;
+    case "block":
+    case "counter":
+      return b.react?.outcome === kind;
+    case "ko":
+      return b.hits.down && show.id === "down";
+    case "kick":
+      return b.hits.down && b.react?.outcome === "down";
+    case "pet":
+      return b.rub.on && (a === "long" || a === "makeup" || b.rub.area === a);
+    case "care":
+      return previewing?.care === Number(a) && previewing.boom === (c === "boom") && show.id === "blown";
+    case "marks":
+      return a === "saved"
+        ? show.marked.length === 0
+        : show.marked.length === (a === "all" ? 12 : a === "1" ? before + 1 : Number(a));
+    case "heal":
+      return show.healing;
+    case "healall":
+      return show.marked.length === 0 && !show.healing;
+    case "char":
+      return show.ch.id === a && !show.away;
+    case "twirl":
+      return !!show.face;
+    case "milestone":
+      return (
+        ["flip", "trophy", "disco"].includes(show.id) && document.querySelector("#toast").classList.contains("show")
+      );
+    case "reset":
+      return show.id === "idle" && !previewing && !b.hits.down;
   }
   return false;
 };
@@ -56,7 +87,9 @@ describe("Dev motion panel", function () {
     await browser.switchToWindow("main");
     await browser.waitUntil(() => browser.execute(() => document.visibilityState === "visible"));
     await $("#stage canvas").waitForExist({ timeout: 20000 });
-    await browser.waitUntil(() => browser.execute(() => document.querySelector("#stage").classList.contains("live")), { timeout: 20000 });
+    await browser.waitUntil(() => browser.execute(() => document.querySelector("#stage").classList.contains("live")), {
+      timeout: 20000,
+    });
     await browser.execute(() => {
       // This app hears the real keyboard of the machine it runs on: someone typing would keep the character typing.
       // The panel types through its own hold on stage.keys, so only real input stops here.
@@ -71,9 +104,15 @@ describe("Dev motion panel", function () {
 
   const places = async (layout, others) => {
     await browser.execute((l) => (document.documentElement.dataset.layout = l), layout);
-    await browser.execute(() => document.querySelectorAll("#devpanel, #devpanel details").forEach((d, i) => (d.open = i < 2)));
+    await browser.execute(() =>
+      document.querySelectorAll("#devpanel, #devpanel details").forEach((d, i) => (d.open = i < 2)),
+    );
     await browser.pause(900);
-    const p = await browser.execute(() => ({ w: innerWidth, h: innerHeight, scroll: document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth }));
+    const p = await browser.execute(() => ({
+      w: innerWidth,
+      h: innerHeight,
+      scroll: document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth,
+    }));
     const panel = await rectOf("#devpanel");
     expect(p.scroll).toBe(false);
     expect(panel.l).toBeGreaterThanOrEqual(0);
@@ -84,7 +123,10 @@ describe("Dev motion panel", function () {
     return p;
   };
 
-  for (const [w, h] of [[880, 740], [800, 700]]) {
+  for (const [w, h] of [
+    [880, 740],
+    [800, 700],
+  ]) {
     it(`open panel covers nothing at ${w}x${h}`, async () => {
       await browser.setWindowSize(w, h);
       await places("default", [".sheet", "#stage", "#weapons", ".controls", ".say"]);
@@ -97,13 +139,19 @@ describe("Dev motion panel", function () {
   it("every button plays on the character, with no error and nothing recorded", async () => {
     const hits = await invoke("get_hits");
     const settings = await invoke("get_settings");
-    const acts = await browser.execute(() => [...document.querySelectorAll("#devpanel button")].map((b) => b.dataset.act));
+    const acts = await browser.execute(() =>
+      [...document.querySelectorAll("#devpanel button")].map((b) => b.dataset.act),
+    );
     expect(acts.length).toBeGreaterThan(120);
     // "marks:saved" is checked against an empty store, and the reset button last.
     for (const act of [...acts.filter((a) => a !== "reset"), "reset"]) {
       const before = await browser.execute(() => window.__stage.show.marked.length);
       await click(act);
-      await browser.waitUntil(() => browser.execute(reached, act, before), { timeout: 8000, interval: 40, timeoutMsg: `${act} did not reach its state` });
+      await browser.waitUntil(() => browser.execute(reached, act, before), {
+        timeout: 8000,
+        interval: 40,
+        timeoutMsg: `${act} did not reach its state`,
+      });
       if (/^(hit|crit|pet)/.test(act)) await browser.pause(act === "pet:makeup" ? 2500 : 300); // let it land and report
       if (act.startsWith("char:")) await browser.pause(600);
     }
@@ -146,6 +194,7 @@ describe("Dev motion panel", function () {
       .join("\n");
     rmSync(out, { recursive: true, force: true });
     expect(text.length).toBeGreaterThan(100_000);
-    for (const s of ["모션 보기", "devpanel", "원래대로", "키보드 휘두르기", "__stage"]) expect([s, text.includes(s)]).toEqual([s, false]);
+    for (const s of ["모션 보기", "devpanel", "원래대로", "키보드 휘두르기", "__stage"])
+      expect([s, text.includes(s)]).toEqual([s, false]);
   });
 });

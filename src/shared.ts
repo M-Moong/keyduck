@@ -15,7 +15,13 @@ export interface Settings {
   /** The user's own face picture and how it is placed; null shows the normal face. */
   picture: { id: number; zoom: number; x: number; y: number } | null;
 }
-export const DEFAULTS: Settings = { language: "en", milestone_notifications: true, character: "duck", layout: "default", picture: null };
+export const DEFAULTS: Settings = {
+  language: "en",
+  milestone_notifications: true,
+  character: "duck",
+  layout: "default",
+  picture: null,
+};
 
 export const MILESTONE = 10_000;
 export const FIELD_M = 105; // football pitch length
@@ -44,12 +50,23 @@ export interface Shown {
   prefix: string;
   suffix: string;
 }
-const numberFormat = (n: Shown) => ({ minimumFractionDigits: n.digits, maximumFractionDigits: n.digits, useGrouping: n.group });
+const numberFormat = (n: Shown) => ({
+  minimumFractionDigits: n.digits,
+  maximumFractionDigits: n.digits,
+  useGrouping: n.group,
+});
 const numberText = (n: Shown) => n.prefix + n.value.toLocaleString(loc(), numberFormat(n)) + n.suffix;
 
-const shownNumber = (value: number, digits = 0, group = true, suffix = ""): Shown => ({ value, digits, group, prefix: "", suffix });
+const shownNumber = (value: number, digits = 0, group = true, suffix = ""): Shown => ({
+  value,
+  digits,
+  group,
+  prefix: "",
+  suffix,
+});
 export const count = (v: number) => shownNumber(Math.round(v));
-export const distance = (m: number) => (m >= 1000 ? shownNumber(m / 1000, 2, false, " km") : shownNumber(m, 1, false, " m"));
+export const distance = (m: number) =>
+  m >= 1000 ? shownNumber(m / 1000, 2, false, " km") : shownNumber(m, 1, false, " m");
 export const wheelTurns = (v: number) => shownNumber(v, v >= 100 ? 0 : 1, true, t("wheelVal", { n: "" }));
 // Puts a number into a sentence such as "{n} clicks".
 export function within(key: Key, slot: string, n: Shown): Shown {

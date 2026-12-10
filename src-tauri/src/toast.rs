@@ -63,7 +63,8 @@ fn place(app: &AppHandle) -> Result<(), String> {
 /// Shows the toast and hides it after 5 s.
 pub fn show(app: &AppHandle, keys: u64, test: bool) -> Result<(), String> {
     place(app)?;
-    app.emit_to(LABEL, "toast-show", Payload { keys, test }).map_err(|e| e.to_string())?;
+    app.emit_to(LABEL, "toast-show", Payload { keys, test })
+        .map_err(|e| e.to_string())?;
 
     let gen = app.state::<Generation>().0.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
@@ -80,7 +81,14 @@ pub fn show(app: &AppHandle, keys: u64, test: bool) -> Result<(), String> {
 pub fn show_update(app: &AppHandle, version: &str) -> Result<(), String> {
     place(app)?;
     app.state::<Generation>().0.fetch_add(1, Ordering::SeqCst);
-    app.emit_to(LABEL, "toast-update", UpdatePayload { version: version.into() }).map_err(|e| e.to_string())
+    app.emit_to(
+        LABEL,
+        "toast-update",
+        UpdatePayload {
+            version: version.into(),
+        },
+    )
+    .map_err(|e| e.to_string())
 }
 
 pub fn hide(app: &AppHandle) {

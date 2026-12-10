@@ -27,7 +27,10 @@ const TWIRL = 0.5; // seconds for one turn when the face changes
 const WORKING: Group[] = ["slow", "normal", "fast"];
 // Without storage the marks last until the window closes.
 const memory = new Map<string, string>();
-const kept = { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => void memory.set(k, v) };
+const kept = {
+  getItem: (k: string) => memory.get(k) ?? null,
+  setItem: (k: string, v: string) => void memory.set(k, v),
+};
 const storage = (): Pick<Storage, "getItem" | "setItem"> => {
   try {
     return localStorage;
@@ -83,7 +86,10 @@ export class Show {
   private change = new Change<Character>();
   private cap: Mesh<BufferGeometry, MeshPhysicalMaterial>;
   // The head's word while the keycap stands in for the head; the same size as on the head.
-  private capWord = new Mesh(new PlaneGeometry(0.56, 0.78), new MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.6 }));
+  private capWord = new Mesh(
+    new PlaneGeometry(0.56, 0.78),
+    new MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.6 }),
+  );
   private chosen: CharId = "duck";
   private turn = 0; // of the character or its keycap on the spot
   private spin = 0; // how fast, in radians per second
@@ -112,7 +118,10 @@ export class Show {
     this.fx = new Fx(this.st.scene, props);
     this.fx.calm = calm;
     this.st.scene.add(this.kb.group, this.kb.loose);
-    this.cap = new Mesh(geometry(props.key), new MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 0.4, clearcoatRoughness: 0.3 }));
+    this.cap = new Mesh(
+      geometry(props.key),
+      new MeshPhysicalMaterial({ roughness: 0.42, clearcoat: 0.4, clearcoatRoughness: 0.3 }),
+    );
     this.cap.castShadow = true;
     this.cap.visible = false;
     this.capWord.visible = false;
@@ -348,7 +357,17 @@ export class Show {
     old.exit?.(this.c);
     this.id = id;
     this.fid = null;
-    Object.assign(this.c, { t: 0, hits: 0, ht: 9, tL: 9, tR: 9, side: -1, m: variant === undefined ? {} : { v: variant }, hitNow: false, rate: this.mood.rate(this.now) });
+    Object.assign(this.c, {
+      t: 0,
+      hits: 0,
+      ht: 9,
+      tL: 9,
+      tR: 9,
+      side: -1,
+      m: variant === undefined ? {} : { v: variant },
+      hitNow: false,
+      rate: this.mood.rate(this.now),
+    });
     this.rebase = true;
     if (!!old.on !== !!m.on || m.group === "party") this.hop = 0;
     this.dwell = 0;
@@ -455,7 +474,8 @@ export class Show {
       this.play(next === "idle" ? "idle" : this.calm ? "pant" : this.pick("pant"));
     } else if (this.id === "idle" && this.now - this.lastStir > SLEEP_AFTER) this.play("sleep");
     if (this.now > this.lookNext) {
-      this.lookTo = Math.random() < 0.4 ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.4) * 1.1 };
+      this.lookTo =
+        Math.random() < 0.4 ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.4) * 1.1 };
       this.lookNext = this.now + 0.9 + Math.random() * 2.2;
     }
     const look = this.c.look;
@@ -504,7 +524,8 @@ export class Show {
     }
     const group = MOTIONS[this.id].group;
     if (WORKING.includes(group) || group === "idle" || group === "pant") wear(p, c, this.heat);
-    if (this.id === "blown" && this.resting && this.rest.pose(p, c, this.resting)) this.brawl.onReport?.({ type: "pop", boom: this.resting.boom });
+    if (this.id === "blown" && this.resting && this.rest.pose(p, c, this.resting))
+      this.brawl.onReport?.({ type: "pop", boom: this.resting.boom });
     this.brawl.pose(p, c);
     c.hitNow = false;
     this.blend(p, dt);
@@ -515,7 +536,14 @@ export class Show {
     this.kb.apply(p, dt);
     this.brawl.after(dt);
     this.touch(dt);
-    this.rest.after(dt, this.ch, this.now, this.away || this.id !== "blown" ? null : this.resting, this.running ? this.heat : 0, this.calm);
+    this.rest.after(
+      dt,
+      this.ch,
+      this.now,
+      this.away || this.id !== "blown" ? null : this.resting,
+      this.running ? this.heat : 0,
+      this.calm,
+    );
     if (this.fresh && (!this.resting || this.rest.elapsed(this.resting) >= this.rest.attachAt(this.resting))) {
       this.fresh = null;
       this.marks.release();
@@ -614,7 +642,11 @@ export class Show {
     const tilt = cap.rotation.x;
     const top = 0.19 * cap.scale.y;
     this.capWord.visible = true;
-    this.capWord.position.set(cap.position.x, cap.position.y + Math.cos(tilt) * top, cap.position.z + Math.sin(tilt) * top);
+    this.capWord.position.set(
+      cap.position.x,
+      cap.position.y + Math.cos(tilt) * top,
+      cap.position.z + Math.sin(tilt) * top,
+    );
     this.capWord.rotation.x = tilt - Math.PI / 2;
     this.capWord.scale.setScalar(k);
   }
@@ -663,14 +695,29 @@ export class Show {
       [Math.sin(a) * Math.cos(e) * d, y + Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d + 0.3],
       [Math.cos(this.now * 70) * this.quake * 0.4, y, 0.3],
     );
-    if (!this.away) this.marks.look(this.st.r, this.st.scene, cam, this.ch, this.id, this.now, [this.fx.group, this.kb.loose, this.pet.root]);
+    if (!this.away)
+      this.marks.look(this.st.r, this.st.scene, cam, this.ch, this.id, this.now, [
+        this.fx.group,
+        this.kb.loose,
+        this.pet.root,
+      ]);
     this.st.r.render(this.st.scene, cam);
   }
 
   /** Frames per second worth drawing now. */
   want() {
     const resting = this.id === "idle" || this.id === "sleep" || this.id === "rest";
-    const busy = this.alive || this.brawl.busy || this.id === "blown" || this.heat >= 85 || this.face || this.change.phase !== "done" || this.fid || !resting || this.now - this.lastKey < 2.5 || this.c.t < 1.5;
+    const busy =
+      this.alive ||
+      this.brawl.busy ||
+      this.id === "blown" ||
+      this.heat >= 85 ||
+      this.face ||
+      this.change.phase !== "done" ||
+      this.fid ||
+      !resting ||
+      this.now - this.lastKey < 2.5 ||
+      this.c.t < 1.5;
     if (busy || this.kb.busy() || Math.abs(this.orbit - this.orbitTo) > 0.002) return 60;
     return this.calm ? 4 : this.id === "idle" ? 30 : 20;
   }

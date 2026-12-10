@@ -31,7 +31,14 @@ async function measure(who, pose, spots, kinds, shot, done) {
     for (let i = 0; i < seconds * 60; i++) show.step(1 / 60);
   };
   run(1);
-  if (pose.rest) show.rage(100, { boom: false, hospital: false, preview: true, ...pose.rest, until: performance.now() + (20 - pose.at) * 1000 });
+  if (pose.rest)
+    show.rage(100, {
+      boom: false,
+      hospital: false,
+      preview: true,
+      ...pose.rest,
+      until: performance.now() + (20 - pose.at) * 1000,
+    });
   else show.play(pose.motion);
   run(2);
   show.draw();
@@ -85,7 +92,12 @@ async function measure(who, pose, spots, kinds, shot, done) {
     if (geo.aLimb.getY(i) < 0.9) continue;
     const p = ch.root.position.clone().fromBufferAttribute(geo.position, i);
     const bone = Math.round(geo.aLimb.getX(i));
-    skin.push(p.clone().applyMatrix4(ch.bones[bone]).lerp(p.applyMatrix4(ch.bones[bone + 1]), geo.aLimb.getZ(i)));
+    skin.push(
+      p
+        .clone()
+        .applyMatrix4(ch.bones[bone])
+        .lerp(p.applyMatrix4(ch.bones[bone + 1]), geo.aLimb.getZ(i)),
+    );
   }
   const out = [];
   const css = r.domElement.getBoundingClientRect();
@@ -102,7 +114,10 @@ async function measure(who, pose, spots, kinds, shot, done) {
       o.geometry.computeBoundingBox();
       deep = Math.max(deep, o.geometry.boundingBox.clone().applyMatrix4(inside.clone().multiply(o.matrixWorld)).max.z);
     });
-    const sunk = group.matrixWorld.clone().identity().makeTranslation(0, 0, -(deep + 0.1));
+    const sunk = group.matrixWorld
+      .clone()
+      .identity()
+      .makeTranslation(0, 0, -(deep + 0.1));
     group.matrix.multiply(sunk);
     group.matrixWorldNeedsUpdate = true;
     const float = over((o) => o === body, mine);
@@ -114,7 +129,11 @@ async function measure(who, pose, spots, kinds, shot, done) {
       // The click goes where the mark can be seen: the seen pixel nearest to their middle.
       const mx = seen.reduce((s, i) => s + (i % W), 0) / seen.length;
       const my = seen.reduce((s, i) => s + Math.floor(i / W), 0) / seen.length;
-      const i = seen.reduce((best, i) => (Math.hypot((i % W) - mx, Math.floor(i / W) - my) < Math.hypot((best % W) - mx, Math.floor(best / W) - my) ? i : best));
+      const i = seen.reduce((best, i) =>
+        Math.hypot((i % W) - mx, Math.floor(i / W) - my) < Math.hypot((best % W) - mx, Math.floor(best / W) - my)
+          ? i
+          : best,
+      );
       picked = [((i % W) / W) * css.width, ((H - 1 - Math.floor(i / W)) / H) * css.height];
     }
     out.push({
@@ -163,9 +182,12 @@ async function measure(who, pose, spots, kinds, shot, done) {
   document.querySelector("#e2e-shot")?.remove();
   if (shot) {
     const cut = Object.assign(document.createElement("canvas"), { width: W * 0.7, height: H * 0.6 });
-    cut.getContext("2d").drawImage(r.domElement, W * 0.15, H * 0.25, cut.width, cut.height, 0, 0, cut.width, cut.height);
+    cut
+      .getContext("2d")
+      .drawImage(r.domElement, W * 0.15, H * 0.25, cut.width, cut.height, 0, 0, cut.width, cut.height);
     const img = Object.assign(document.createElement("img"), { id: "e2e-shot", src: cut.toDataURL() });
-    img.style.cssText = "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#bfe6d3;z-index:99";
+    img.style.cssText =
+      "position:fixed;inset:0;width:100%;height:100%;object-fit:contain;background:#bfe6d3;z-index:99";
     document.body.append(img);
     await img.decode();
   }
@@ -198,9 +220,17 @@ async function pluck(who, spots, done) {
     stage.sleep();
     show.draw();
     // The mark in front is clicked first: the one whose middle is nearest to the camera.
-    const next = show.marks.centers().sort((a, b) => a.at.distanceTo(show.st.cam.position) - b.at.distanceTo(show.st.cam.position))[0];
+    const next = show.marks
+      .centers()
+      .sort((a, b) => a.at.distanceTo(show.st.cam.position) - b.at.distanceTo(show.st.cam.position))[0];
     const n = next.at.clone().project(show.st.cam);
-    const at = { clientX: box.x + ((n.x + 1) / 2) * box.width, clientY: box.y + ((1 - n.y) / 2) * box.height, button: 0, pointerId: 1, bubbles: true };
+    const at = {
+      clientX: box.x + ((n.x + 1) / 2) * box.width,
+      clientY: box.y + ((1 - n.y) / 2) * box.height,
+      button: 0,
+      pointerId: 1,
+      bubbles: true,
+    };
     const before = show.marked.length;
     canvas.dispatchEvent(new PointerEvent("pointerup", at));
     const gone = !show.marked.some((w) => w.spot === next.spot);
@@ -220,7 +250,10 @@ describe("Wounds", () => {
   before(async () => {
     await browser.switchToWindow("main");
     await browser.setWindowSize(880, 740);
-    await browser.waitUntil(() => browser.execute(() => !!window.__stage?.show?.ch), { timeout: 20000, timeoutMsg: "no stage" });
+    await browser.waitUntil(() => browser.execute(() => !!window.__stage?.show?.ch), {
+      timeout: 20000,
+      timeoutMsg: "no stage",
+    });
     await browser.setTimeout({ script: 60000 });
     spots = await browser.execute(() => window.__spots);
   });
@@ -230,10 +263,29 @@ describe("Wounds", () => {
       it(`${who} ${name}: every mark is on the body, clear of the face`, async function () {
         this.timeout(60000);
         const rows = await browser.executeAsync(measure, who, pose, spots, kinds, !!process.env.E2E_SHOT);
-        if (process.env.E2E_TABLE) for (const m of rows) console.log("ROW", who, name, m.spot, m.kind, m.px, m.seen, m.body, m.face, m.float, m.pick ?? "-", m.gap ?? "");
+        if (process.env.E2E_TABLE)
+          for (const m of rows)
+            console.log(
+              "ROW",
+              who,
+              name,
+              m.spot,
+              m.kind,
+              m.px,
+              m.seen,
+              m.body,
+              m.face,
+              m.float,
+              m.pick ?? "-",
+              m.gap ?? "",
+            );
         const stands = name === "stand";
         const bad = [];
-        const want = (ok, m, what) => ok || bad.push(`${m.spot} ${m.kind}: ${what} (seen ${m.seen} body ${m.body} face ${m.face} float ${m.float} gap ${m.gap} pick ${m.pick})`);
+        const want = (ok, m, what) =>
+          ok ||
+          bad.push(
+            `${m.spot} ${m.kind}: ${what} (seen ${m.seen} body ${m.body} face ${m.face} float ${m.float} gap ${m.gap} pick ${m.pick})`,
+          );
         for (const m of rows) {
           const strap = m.spot.startsWith("strap");
           const winds = m.spot.startsWith("hand") && (m.kind === "bandage" || m.kind === "wrapped");

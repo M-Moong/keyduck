@@ -44,9 +44,17 @@ const SMALL = 0.66; // patient and doctor side by side
 const { sin, cos, abs, PI, max } = Math;
 const bump = (u: number) => sin(PI * clamp(u));
 
-const mat = (color: string, roughness = 0.4, more: object = {}) => new MeshPhysicalMaterial({ color, roughness, clearcoat: 0.5, clearcoatRoughness: 0.25, ...more });
+const mat = (color: string, roughness = 0.4, more: object = {}) =>
+  new MeshPhysicalMaterial({ color, roughness, clearcoat: 0.5, clearcoatRoughness: 0.25, ...more });
 const ball = new SphereGeometry(1, 24, 18);
-function add(g: Group, geo: BufferGeometry, m: Material, pos: number[] = [0, 0, 0], scale: number[] = [1, 1, 1], rot: number[] = [0, 0, 0]) {
+function add(
+  g: Group,
+  geo: BufferGeometry,
+  m: Material,
+  pos: number[] = [0, 0, 0],
+  scale: number[] = [1, 1, 1],
+  rot: number[] = [0, 0, 0],
+) {
   const o = new Mesh(geo, m);
   o.position.fromArray(pos);
   o.scale.fromArray(scale);
@@ -57,7 +65,8 @@ function add(g: Group, geo: BufferGeometry, m: Material, pos: number[] = [0, 0, 
 }
 function plaster() {
   const g = new Group();
-  const tan = mat("#f2bd85", 0.7), pad = mat("#ffe6c8", 0.8);
+  const tan = mat("#f2bd85", 0.7),
+    pad = mat("#ffe6c8", 0.8);
   const strip = new BoxGeometry(0.27, 0.115, 0.018);
   const end = new CylinderGeometry(0.0575, 0.0575, 0.018, 18);
   for (const turn of [0.75, -0.75]) {
@@ -75,7 +84,8 @@ const group = (...parts: Group[]) => {
   g.add(...parts);
   return g;
 };
-const cable = (pts: number[][], r: number) => new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3().fromArray(p))), 40, r, 8);
+const cable = (pts: number[][], r: number) =>
+  new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3().fromArray(p))), 40, r, 8);
 const cyl = (r: number, h: number, r2 = r) => new CylinderGeometry(r, r2, h, 28);
 const pill = (r: number, l: number) => new CapsuleGeometry(r, l, 6, 14);
 
@@ -98,13 +108,19 @@ function makeProps() {
 
   const ice = one((g) => {
     add(g, ball, blue, [0, 0.14, 0], [0.46, 0.2, 0.4]);
-    for (const [x, z] of [[-0.2, 0.1], [0.18, 0.14], [0.02, -0.16]]) add(g, ball, mat("#d8f3ff", 0.1), [x, 0.27, z], [0.11, 0.09, 0.11]);
+    for (const [x, z] of [
+      [-0.2, 0.1],
+      [0.18, 0.14],
+      [0.02, -0.16],
+    ])
+      add(g, ball, mat("#d8f3ff", 0.1), [x, 0.27, z], [0.11, 0.09, 0.11]);
     add(g, cyl(0.12, 0.12, 0.16), white, [0, 0.36, 0]);
     add(g, ball, red, [0, 0.45, 0], [0.15, 0.07, 0.15]);
   });
 
   const bandage = one((g) => {
-    for (let i = 0; i < 5; i++) add(g, new TorusGeometry(0.2, 0.058, 10, 28), i % 2 ? white : mat("#f2eadb", 0.8), [0, 0, 0]);
+    for (let i = 0; i < 5; i++)
+      add(g, new TorusGeometry(0.2, 0.058, 10, 28), i % 2 ? white : mat("#f2eadb", 0.8), [0, 0, 0]);
   });
 
   const drip = one((g) => {
@@ -128,14 +144,28 @@ function makeProps() {
   });
 
   const charger = one((g) => {
-    add(g, cable([[1.2, 0.5, 0.3], [1.5, 0.15, 0.45], [1.55, 0.06, 0.9], [1.25, 0.06, 1.35]], 0.05), dark);
+    add(
+      g,
+      cable(
+        [
+          [1.2, 0.5, 0.3],
+          [1.5, 0.15, 0.45],
+          [1.55, 0.06, 0.9],
+          [1.25, 0.06, 1.35],
+        ],
+        0.05,
+      ),
+      dark,
+    );
     add(g, pill(0.16, 0.18), white, [1.14, 0.5, 0.3], [1, 1, 1], [0, 0, PI / 2]);
     add(g, pill(0.17, 0.14), white, [1.15, 0.17, 1.4], [1, 1, 0.7]);
     // The battery beside it, four bars.
     add(g, pill(0.24, 0.5), dark, [-1.4, 0.55, 0.3], [1, 1, 0.55]);
     add(g, cyl(0.09, 0.1), dark, [-1.4, 1.08, 0.3]);
   });
-  const bars = [0, 1, 2, 3].map((i) => add(charger, pill(0.06, 0.2), green, [-1.4, 0.22 + i * 0.2, 0.45], [1, 1, 0.5], [0, 0, PI / 2]));
+  const bars = [0, 1, 2, 3].map((i) =>
+    add(charger, pill(0.06, 0.2), green, [-1.4, 0.22 + i * 0.2, 0.45], [1, 1, 0.5], [0, 0, PI / 2]),
+  );
 
   const pas = one(() => {});
   const patches = [0, 1].map(() => {
@@ -150,7 +180,8 @@ function makeProps() {
   const tub = one((g) => {
     const side = new CylinderGeometry(1.55, 1.38, 0.82, 36, 1, true);
     add(g, side, mat("#c78a4f", 0.7, { side: DoubleSide }), [0, 0.41, 0]);
-    for (const y of [0.2, 0.66]) add(g, new TorusGeometry(1.44 + y * 0.14, 0.04, 8, 48), dark, [0, y, 0], [1, 1, 1], [PI / 2, 0, 0]);
+    for (const y of [0.2, 0.66])
+      add(g, new TorusGeometry(1.44 + y * 0.14, 0.04, 8, 48), dark, [0, y, 0], [1, 1, 1], [PI / 2, 0, 0]);
     add(g, new TorusGeometry(1.55, 0.09, 12, 48), wood, [0, 0.82, 0], [1, 1, 1], [PI / 2, 0, 0]);
     add(g, cyl(1.5, 0.04), mat("#8fd8e8", 0.08, { transparent: true, opacity: 0.75 }), [0, 0.7, 0]);
   });
@@ -173,10 +204,28 @@ function makeProps() {
   });
 
   const halo = one((g) => {
-    add(g, new TorusGeometry(0.42, 0.05, 12, 40), mat("#ffd24a", 0.4, { emissive: "#ffb300", emissiveIntensity: 0.5 }), [0, 0, 0], [1, 1, 1], [1.3, 0, 0]);
+    add(
+      g,
+      new TorusGeometry(0.42, 0.05, 12, 40),
+      mat("#ffd24a", 0.4, { emissive: "#ffb300", emissiveIntensity: 0.5 }),
+      [0, 0, 0],
+      [1, 1, 1],
+      [1.3, 0, 0],
+    );
   });
 
-  const all = [[plasters], [ice], [bandage], [drip, dripLine], [medicine, tablet], [charger], [pas], [tub, towel], [bowl, spoon], [halo]];
+  const all = [
+    [plasters],
+    [ice],
+    [bandage],
+    [drip, dripLine],
+    [medicine, tablet],
+    [charger],
+    [pas],
+    [tub, towel],
+    [bowl, spoon],
+    [halo],
+  ];
   return { all, plasters, ice, bandage, drip, dripLine, tablet, bars, patches, tub, towel, spoon, bowl, halo };
 }
 
@@ -193,7 +242,10 @@ export class Rest {
   private tap = 9;
   private dripTo = new Vector3(9, 9, 9);
 
-  constructor(private scene: Scene, fx: Fx) {
+  constructor(
+    private scene: Scene,
+    fx: Fx,
+  ) {
     this.fx = fx;
     this.root.matrixAutoUpdate = false;
     this.root.add(...this.props.all.flat(), this.fur);
@@ -207,7 +259,10 @@ export class Rest {
     const f = plainSdf(CHARS.cat);
     const tuft = new ConeGeometry(0.095, 0.24, 8).rotateX(PI / 2).translate(0, 0, 0.06);
     const middle = [0, 0.8, -0.15];
-    for (const [z, from, to, n] of [[-0.15, -0.35, PI + 0.35, 13], [-0.5, -0.1, PI + 0.1, 9]])
+    for (const [z, from, to, n] of [
+      [-0.15, -0.35, PI + 0.35, 13],
+      [-0.5, -0.1, PI + 0.1, 9],
+    ])
       for (let i = 0; i < n; i++) {
         const a = lerp(from, to, i / (n - 1));
         const dir = [-cos(a), -sin(a), 0];
@@ -281,7 +336,8 @@ export class Rest {
       hand(p, "R", 1.3, 0.5 + k * 0.7, 0.2, 1);
       if (who === "duck") {
         p.squint = 1;
-        if (!c.calm && c.every(0.05)) for (const s of [-1, 1]) this.fx.steam(c.ch.bodyPoint(s * 0.8, 1.25, 0), 1 + k * 0.6, s);
+        if (!c.calm && c.every(0.05))
+          for (const s of [-1, 1]) this.fx.steam(c.ch.bodyPoint(s * 0.8, 1.25, 0), 1 + k * 0.6, s);
       } else if (who === "dog") {
         p.swirl = 1;
         p.browA = -1;
@@ -306,12 +362,23 @@ export class Rest {
       this.fx.hit(0.5, 1.3, 1, 12);
       this.fx.hit(-0.5, 1.3, 1, 12);
       for (let i = 0; i < (b.boom ? 22 : 8); i++)
-        this.fx.steam(c.ch.bodyPoint((Math.random() - 0.5) * 1.8, 0.3 + Math.random() * 1.2, 0.6), b.boom ? 2.2 : 1.4, 0, b.boom && i % 3 ? "#767b81" : undefined);
+        this.fx.steam(
+          c.ch.bodyPoint((Math.random() - 0.5) * 1.8, 0.3 + Math.random() * 1.2, 0.6),
+          b.boom ? 2.2 : 1.4,
+          0,
+          b.boom && i % 3 ? "#767b81" : undefined,
+        );
     }
 
     if (t < from) {
       if (b.boom) this.charred(p, c, t - POP, pass);
-      else MOTIONS[COLLAPSES[b.care % COLLAPSES.length]].fn(p, { ...c, t: t - POP, pass: (at, u) => u >= at && u - c.dt < at, every: (s) => Math.floor((t - POP) / s) !== Math.floor((t - POP - c.dt) / s) });
+      else
+        MOTIONS[COLLAPSES[b.care % COLLAPSES.length]].fn(p, {
+          ...c,
+          t: t - POP,
+          pass: (at, u) => u >= at && u - c.dt < at,
+          every: (s) => Math.floor((t - POP) / s) !== Math.floor((t - POP - c.dt) / s),
+        });
     } else {
       if (b.hospital) this.patient(p, c, t - from);
       else this.care(p, c, b.care, t - from);
@@ -384,7 +451,14 @@ export class Rest {
       const wind = smooth(0.5, 1, t) * smooth(11, 10, t);
       const a = c.clock * 6;
       hand(p, "L", -0.7, 0.36, 1.45, 1);
-      hand(p, "R", lerp(1.18, -0.34 + cos(a) * 0.26, wind), lerp(0.14, 0.36 + sin(a) * 0.24, wind), lerp(0.45, 1.45, wind), 1);
+      hand(
+        p,
+        "R",
+        lerp(1.18, -0.34 + cos(a) * 0.26, wind),
+        lerp(0.14, 0.36 + sin(a) * 0.24, wind),
+        lerp(0.45, 1.45, wind),
+        1,
+      );
       p.ly = -0.6;
       p.lx = -0.5 * wind;
       p.tongue = 0.6 * wind;
@@ -565,7 +639,8 @@ export class Rest {
     if (id < 0) return;
     const u = t - from;
     const top = ch.headTop();
-    const pop = (o: { scale: Vector3 }, at: number, size = 1) => o.scale.setScalar(max(1e-3, size * smooth(at, at + 0.25, u) * (1 + bump((u - at - 0.15) / 0.3) * 0.25)));
+    const pop = (o: { scale: Vector3 }, at: number, size = 1) =>
+      o.scale.setScalar(max(1e-3, size * smooth(at, at + 0.25, u) * (1 + bump((u - at - 0.15) / 0.3) * 0.25)));
     const stick = (o: Group, x: number, y: number, tilt: number) => {
       o.matrixAutoUpdate = false;
       ch.surface(x, y, o.matrix);
@@ -577,7 +652,11 @@ export class Rest {
       o.matrix.multiply(M.makeScale(k, k, k));
     };
     if (id === 0)
-      [[-0.55, 1.2, 0.1], [0.62, 0.45, -0.35], [-0.6, 0.42, 0.5]].forEach(([x, y, a], i) => {
+      [
+        [-0.55, 1.2, 0.1],
+        [0.62, 0.45, -0.35],
+        [-0.6, 0.42, 0.5],
+      ].forEach(([x, y, a], i) => {
         const o = props.plasters.children[i] as Group;
         o.visible = u > 0.7 + i * 3.4;
         stick(o, x, y, a);
@@ -603,7 +682,15 @@ export class Rest {
       if (to.distanceTo(this.dripTo) > 0.03) {
         this.dripTo.copy(to);
         props.dripLine.geometry.dispose();
-        props.dripLine.geometry = cable([[-1.05, 1.85, 0.2], [-1.2, 1.2, 0.7], [(to.x - 1.1) / 2, to.y * 0.5, to.z + 0.4], [to.x, to.y + 0.05, to.z + 0.12]], 0.022);
+        props.dripLine.geometry = cable(
+          [
+            [-1.05, 1.85, 0.2],
+            [-1.2, 1.2, 0.7],
+            [(to.x - 1.1) / 2, to.y * 0.5, to.z + 0.4],
+            [to.x, to.y + 0.05, to.z + 0.12],
+          ],
+          0.022,
+        );
       }
     } else if (id === 4) {
       const at = ch.hand(1);

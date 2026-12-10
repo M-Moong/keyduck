@@ -1,5 +1,14 @@
 // The keyboard prop: a soft case with thirteen loose keycaps that can be pressed, fly off and hop back.
-import { Euler, Group, Mesh, MeshPhysicalMaterial, Quaternion, Vector3, type BufferGeometry, type Material } from "three";
+import {
+  Euler,
+  Group,
+  Mesh,
+  MeshPhysicalMaterial,
+  Quaternion,
+  Vector3,
+  type BufferGeometry,
+  type Material,
+} from "three";
 import { PITCH } from "./props";
 import type { Pose } from "./rig";
 import { geometry } from "./scene";
@@ -40,7 +49,8 @@ export class Keyboard {
   private last = -1;
 
   constructor(shapes: Record<string, Shape>) {
-    const mat = (c: string) => new MeshPhysicalMaterial({ color: c, roughness: 0.42, clearcoat: 0.4, clearcoatRoughness: 0.3 });
+    const mat = (c: string) =>
+      new MeshPhysicalMaterial({ color: c, roughness: 0.42, clearcoat: 0.4, clearcoatRoughness: 0.3 });
     const add = (g: BufferGeometry, m: Material, to: Group) => {
       const o = new Mesh(g, m);
       o.castShadow = o.receiveShadow = true;
@@ -75,7 +85,12 @@ export class Keyboard {
     };
     for (let r = 0; r < 2; r++)
       for (let i = 0; i < 5; i++)
-        key(i - 2, r, one, r === 0 && i === 0 ? orange : r === 1 && i === 4 ? mint : r === 0 && i === 4 ? yellow : cream);
+        key(
+          i - 2,
+          r,
+          one,
+          r === 0 && i === 0 ? orange : r === 1 && i === 4 ? mint : r === 0 && i === 4 ? yellow : cream,
+        );
     key(-2, 2, one, mint);
     key(0, 2, space, cream);
     key(2, 2, one, orange);

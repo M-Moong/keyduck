@@ -2,7 +2,29 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import type { Key, Lang } from "./i18n";
-import { $, anim, count, DEFAULTS, distance, fmt, roll, wheelTurns, compare, hourRange, keyLabel, MILESTONE, renderProgress, setText, state, stepLabel, t, translate, type Settings, type Shown, type TopKey } from "./shared";
+import {
+  $,
+  anim,
+  count,
+  DEFAULTS,
+  distance,
+  fmt,
+  roll,
+  wheelTurns,
+  compare,
+  hourRange,
+  keyLabel,
+  MILESTONE,
+  renderProgress,
+  setText,
+  state,
+  stepLabel,
+  t,
+  translate,
+  type Settings,
+  type Shown,
+  type TopKey,
+} from "./shared";
 import type { Report } from "./character/brawl";
 import type { CharId } from "./character/chars";
 import { WEAPONS } from "./character/hit";
@@ -13,7 +35,20 @@ import { KIT_AT, KIT_LOUD_AT, SPOTS } from "./character/wounds";
 import { Stage } from "./character/stage";
 import { STILLS } from "./character/still";
 import { PictureError, savePicture } from "./picture";
-import { greetings, HEAL_LINES, HIT_LINES, LINES, occasions, RAGE_LINES, REST_LINES, VISIT_LINES, type HitSay, type Line, type RageSay, type Say } from "./says";
+import {
+  greetings,
+  HEAL_LINES,
+  HIT_LINES,
+  LINES,
+  occasions,
+  RAGE_LINES,
+  REST_LINES,
+  VISIT_LINES,
+  type HitSay,
+  type Line,
+  type RageSay,
+  type Say,
+} from "./says";
 
 interface HourKeys {
   keys: number;
@@ -126,7 +161,10 @@ function showView(v: View) {
   syncStage();
 }
 
-const sayText = ({ line, goal }: { line: Line; goal: number }) => line[state.lang === "ko" ? 0 : 1].replace("{goal}", stepLabel(goal)).replace("{keys}", state.lang === "ko" && goal >= 10_000 ? `${Math.floor(goal / 10_000)}만` : fmt(goal));
+const sayText = ({ line, goal }: { line: Line; goal: number }) =>
+  line[state.lang === "ko" ? 0 : 1]
+    .replace("{goal}", stepLabel(goal))
+    .replace("{keys}", state.lang === "ko" && goal >= 10_000 ? `${Math.floor(goal / 10_000)}만` : fmt(goal));
 
 // Speech bubble: one line of a fitting kind. Global gap plus a repeat window per kind; `force` for state changes.
 function say(cats: Say | Say[], force = false, goal = (Math.floor(counts.keys / MILESTONE) + 1) * MILESTONE) {
@@ -146,13 +184,31 @@ function bubble(said: { line: Line; goal: number }) {
   const next = sayText(currentSay);
   if (el.textContent === next) return;
   el.textContent = next;
-  anim(el, [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }], 300);
+  anim(
+    el,
+    [
+      { opacity: 0, transform: "translateY(4px)" },
+      { opacity: 1, transform: "none" },
+    ],
+    300,
+  );
 }
 
 // Being hit or petted is answered in the character's own way. Quick blows leave the line up long enough to read;
 // the big moments speak at once.
 const HIT_SAY_GAP = 2500;
-const AT_ONCE: HitSay[] = ["crit", "ko", "up", "kotype", "makeup", "petfirst", "petlong", "petcheek", "petbelly", "hint"];
+const AT_ONCE: HitSay[] = [
+  "crit",
+  "ko",
+  "up",
+  "kotype",
+  "makeup",
+  "petfirst",
+  "petlong",
+  "petcheek",
+  "petbelly",
+  "hint",
+];
 let hitSaidAt = 0;
 // `pick` names one line of the category, for the lines that go with one particular motion.
 function sayHit(cat: HitSay, pick?: number) {
@@ -162,7 +218,10 @@ function sayHit(cat: HitSay, pick?: number) {
   const own: Partial<Record<HitSay, Line[]>> = HIT_LINES[who];
   lastSay = Date.now();
   const lines = own[cat] ?? HIT_LINES[who].dodge;
-  bubble({ line: pick === undefined ? (hitBags[who + cat] ??= new Bag<Line>(lines)).next() : lines[pick % lines.length], goal: 0 });
+  bubble({
+    line: pick === undefined ? (hitBags[who + cat] ??= new Bag<Line>(lines)).next() : lines[pick % lines.length],
+    goal: 0,
+  });
 }
 
 // The first time it has had a few hits and has never been petted, the character points at the petting hand. Once only.
@@ -225,7 +284,9 @@ function startVisit(since: number) {
   ];
   visit = talk
     .filter(([at]) => at > since)
-    .map(([at, key, lines]) => window.setTimeout(() => rageLine(`visit${who}${key}`, lines, counts.keys), (at - since) * 1000));
+    .map(([at, key, lines]) =>
+      window.setTimeout(() => rageLine(`visit${who}${key}`, lines, counts.keys), (at - since) * 1000),
+    );
 }
 
 function onRage(r: Rage) {
@@ -336,8 +397,12 @@ async function loadHits() {
 
 function renderHits() {
   const { today, total } = hitStats;
-  for (const el of document.querySelectorAll<HTMLElement>("[data-today]")) el.textContent = fmt(today[el.dataset.today!] ?? 0);
-  for (const el of document.querySelectorAll<HTMLElement>("[data-total]")) el.textContent = t(el.dataset.total === "combo" ? "bestEver" : "allTime", { n: fmt(total[el.dataset.total!] ?? 0) });
+  for (const el of document.querySelectorAll<HTMLElement>("[data-today]"))
+    el.textContent = fmt(today[el.dataset.today!] ?? 0);
+  for (const el of document.querySelectorAll<HTMLElement>("[data-total]"))
+    el.textContent = t(el.dataset.total === "combo" ? "bestEver" : "allTime", {
+      n: fmt(total[el.dataset.total!] ?? 0),
+    });
   const most = Math.max(1, ...WEAPONS.map((w) => total[w] ?? 0));
   const ranked = [...WEAPONS].sort((a, b) => (total[b] ?? 0) - (total[a] ?? 0));
   ranked.forEach((w, i) => {
@@ -360,7 +425,9 @@ const WEAPON_KEY = "weapon"; // remembered in this window only
 const TOOLS = [...WEAPONS, "pet"] as const;
 function chooseWeapon(w: (typeof TOOLS)[number]) {
   stage.tool = w;
-  document.querySelectorAll<HTMLElement>("#weapons button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.weapon === w)));
+  document
+    .querySelectorAll<HTMLElement>("#weapons button")
+    .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.weapon === w)));
   try {
     localStorage.setItem(WEAPON_KEY, w);
   } catch {
@@ -369,7 +436,9 @@ function chooseWeapon(w: (typeof TOOLS)[number]) {
 }
 
 function bindHits() {
-  document.querySelectorAll<HTMLButtonElement>("#weapons button").forEach((b) => b.addEventListener("click", () => chooseWeapon(b.dataset.weapon as (typeof TOOLS)[number])));
+  document
+    .querySelectorAll<HTMLButtonElement>("#weapons button")
+    .forEach((b) => b.addEventListener("click", () => chooseWeapon(b.dataset.weapon as (typeof TOOLS)[number])));
   let saved: string | null = null;
   try {
     saved = localStorage.getItem(WEAPON_KEY);
@@ -411,7 +480,9 @@ function renderNumbers(animate = false) {
   const sinceEl = $("since");
   sinceEl.hidden = !since || isNaN(since.getTime());
   if (since && !sinceEl.hidden)
-    sinceEl.textContent = t("since", { t: since.toLocaleTimeString(state.lang === "ko" ? "ko-KR" : "en-US", { hour: "numeric", minute: "2-digit" }) });
+    sinceEl.textContent = t("since", {
+      t: since.toLocaleTimeString(state.lang === "ko" ? "ko-KR" : "en-US", { hour: "numeric", minute: "2-digit" }),
+    });
   renderTop();
 }
 
@@ -425,7 +496,15 @@ function renderTop() {
       cap.dataset.key = key;
       cap.textContent = entry ? keyLabel(entry.key) : "–";
       // A hidden page never finishes the fade, so the label would stay half faded; set it plainly.
-      if (entry && !document.hidden) anim(cap, [{ opacity: 0.2, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], 260);
+      if (entry && !document.hidden)
+        anim(
+          cap,
+          [
+            { opacity: 0.2, transform: "translateY(6px)" },
+            { opacity: 1, transform: "none" },
+          ],
+          260,
+        );
     }
     row.querySelector<HTMLElement>(".count")!.textContent = entry ? t("pressCount", { n: fmt(entry.count) }) : "";
     row.classList.toggle("empty", !entry);
@@ -455,7 +534,8 @@ function renderTip() {
   tip.hidden = h === null;
   if (h === null) return;
   const d = hourKeys[h] ?? { keys: 0, top: [], unranked: 0 };
-  const el = (tag: string, text: string, className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
+  const el = (tag: string, text: string, className = "") =>
+    Object.assign(document.createElement(tag), { textContent: text, className });
   const parts: HTMLElement[] = [el("div", hourRange(h), "tip-hour"), el("b", t("hourKeys", { n: fmt(d.keys) }))];
   if (d.top.length) {
     const list = document.createElement("ol");
@@ -464,7 +544,12 @@ function renderTip() {
         const row = document.createElement("li");
         const bar = el("i", "");
         bar.style.transform = `scaleX(${k.count / d.top[0].count})`;
-        row.append(el("span", String(i + 1), "medal"), el("span", keyLabel(k.key), "tip-key"), el("span", t("pressCount", { n: fmt(k.count) }), "tip-count"), bar);
+        row.append(
+          el("span", String(i + 1), "medal"),
+          el("span", keyLabel(k.key), "tip-key"),
+          el("span", t("pressCount", { n: fmt(k.count) }), "tip-count"),
+          bar,
+        );
         return row;
       }),
     );
@@ -479,7 +564,15 @@ function renderTip() {
   const left = col.offsetLeft + col.offsetWidth / 2 - tip.offsetWidth / 2;
   tip.style.left = `${Math.max(0, Math.min(left, box.clientWidth - tip.offsetWidth))}px`;
   tip.style.bottom = `${box.clientHeight - chart.offsetTop + 4}px`;
-  if (opening) anim(tip, [{ opacity: 0, transform: "translateY(6px) scale(0.97)" }, { opacity: 1, transform: "none" }], 140);
+  if (opening)
+    anim(
+      tip,
+      [
+        { opacity: 0, transform: "translateY(6px) scale(0.97)" },
+        { opacity: 1, transform: "none" },
+      ],
+      140,
+    );
 }
 
 function buildChart() {
@@ -545,7 +638,15 @@ function renderSettings() {
 }
 
 // The note under the version. "available" and later states turn the button into Install.
-const UPDATE_NOTE = { idle: null, checking: "updateChecking", latest: "updateLatest", failed: "updateCheckFailed", available: "updateTitle", installing: "updateBusy", installFailed: "updateFailed" } as const;
+const UPDATE_NOTE = {
+  idle: null,
+  checking: "updateChecking",
+  latest: "updateLatest",
+  failed: "updateCheckFailed",
+  available: "updateTitle",
+  installing: "updateBusy",
+  installFailed: "updateFailed",
+} as const;
 let update: keyof typeof UPDATE_NOTE = "idle";
 let appVersion = "";
 
@@ -563,7 +664,8 @@ async function onUpdateClick() {
   update = install ? "installing" : "checking";
   renderUpdate();
   try {
-    if (install) await invoke("install_update"); // the app restarts when this succeeds
+    if (install)
+      await invoke("install_update"); // the app restarts when this succeeds
     else update = (await invoke<string | null>("check_update")) ? "available" : "latest";
   } catch {
     update = install ? "installFailed" : "failed";
@@ -630,7 +732,9 @@ function renderAll() {
 // The layout is a plain attribute on the page; the stylesheet does the rest.
 function applyLayout() {
   root.dataset.layout = settings.layout;
-  document.querySelectorAll<HTMLButtonElement>("[data-set-layout]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.setLayout === settings.layout)));
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-set-layout]")
+    .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.setLayout === settings.layout)));
 }
 
 function applyLang(l: Lang) {
@@ -707,7 +811,14 @@ function showLastKey(code: string | null) {
   el.classList.remove("out");
   el.textContent = code && !document.hidden ? keyLabel(code) : "";
   if (!el.textContent) return;
-  anim(el, [{ opacity: 0.5, transform: "translateY(3px) scale(0.92)" }, { opacity: 1, transform: "none" }], 120);
+  anim(
+    el,
+    [
+      { opacity: 0.5, transform: "translateY(3px) scale(0.92)" },
+      { opacity: 1, transform: "none" },
+    ],
+    120,
+  );
   lastKeyTimer = window.setTimeout(() => {
     el.classList.add("out");
     lastKeyTimer = window.setTimeout(() => showLastKey(null), 200);
@@ -864,7 +975,8 @@ function bindUi() {
   });
   document.querySelectorAll<HTMLButtonElement>("[data-set-layout]").forEach((b) => {
     b.addEventListener("click", () => {
-      if (b.dataset.setLayout !== settings.layout) void saveSettings({ ...settings, layout: b.dataset.setLayout as Settings["layout"] });
+      if (b.dataset.setLayout !== settings.layout)
+        void saveSettings({ ...settings, layout: b.dataset.setLayout as Settings["layout"] });
     });
   });
   $("tab-hours").addEventListener("click", () => {

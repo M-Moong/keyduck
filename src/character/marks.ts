@@ -32,7 +32,8 @@ import { smooth, type P3 } from "./sdf";
 import { wrapped, type Kind, type Spot, type Wound } from "./wounds";
 
 const { PI, sin } = Math;
-const mat = (color: string, roughness = 0.6) => new MeshPhysicalMaterial({ color, roughness, clearcoat: 0.25, clearcoatRoughness: 0.4 });
+const mat = (color: string, roughness = 0.6) =>
+  new MeshPhysicalMaterial({ color, roughness, clearcoat: 0.25, clearcoatRoughness: 0.4 });
 const ball = new SphereGeometry(1, 20, 14);
 function add(g: Group, geo: BufferGeometry, m: Material, pos = [0, 0, 0], scale = [1, 1, 1], rot = [0, 0, 0]) {
   const o = new Mesh(geo, m);
@@ -44,12 +45,17 @@ function add(g: Group, geo: BufferGeometry, m: Material, pos = [0, 0, 0], scale 
   return o;
 }
 
-const tan = mat("#f2bd85", 0.7), pad = mat("#ffe6c8", 0.8), white = mat("#fbfbf8", 0.85), cream = mat("#efe6d3", 0.9), tape = mat("#e9dcc0", 0.8);
+const tan = mat("#f2bd85", 0.7),
+  pad = mat("#ffe6c8", 0.8),
+  white = mat("#fbfbf8", 0.85),
+  cream = mat("#efe6d3", 0.9),
+  tape = mat("#e9dcc0", 0.8);
 
 /** Two crossed strips, as a plaster. */
 function plaster() {
   const g = new Group();
-  const strip = new BoxGeometry(0.27, 0.115, 0.018), end = new CylinderGeometry(0.0575, 0.0575, 0.018, 18);
+  const strip = new BoxGeometry(0.27, 0.115, 0.018),
+    end = new CylinderGeometry(0.0575, 0.0575, 0.018, 18);
   for (const turn of [0.75, -0.75]) {
     const one = new Group();
     add(one, strip, tan);
@@ -73,7 +79,11 @@ function patch() {
 function ice() {
   const g = new Group();
   add(g, ball, mat("#69c3f2", 0.25), [0, 0, 0.05], [0.2, 0.17, 0.07]);
-  for (const [x, y] of [[-0.08, 0.04], [0.07, -0.02]]) add(g, ball, mat("#d8f3ff", 0.1), [x, y, 0.11], [0.05, 0.04, 0.03]);
+  for (const [x, y] of [
+    [-0.08, 0.04],
+    [0.07, -0.02],
+  ])
+    add(g, ball, mat("#d8f3ff", 0.1), [x, y, 0.11], [0.05, 0.04, 0.03]);
   add(g, new CylinderGeometry(0.045, 0.05, 0.05, 20), white, [0, 0.19, 0.04], [1, 1, 1]);
   add(g, ball, mat("#ef4a5a"), [0, 0.225, 0.04], [0.05, 0.025, 0.05]);
   return g;
@@ -83,14 +93,16 @@ function ice() {
 function gauze(k = 1) {
   const g = new Group();
   add(g, new BoxGeometry(0.28 * k, 0.28 * k, 0.04), white, [0, 0, 0.01]);
-  for (const turn of [0.785, -0.785]) add(g, new BoxGeometry(0.4 * k, 0.07, 0.02), tape, [0, 0, 0.035], [1, 1, 1], [0, 0, turn]);
+  for (const turn of [0.785, -0.785])
+    add(g, new BoxGeometry(0.4 * k, 0.07, 0.02), tape, [0, 0, 0.035], [1, 1, 1], [0, 0, turn]);
   return g;
 }
 
 // Turns of bandage round a limb that runs along z.
 function wrap(r: number, turns = 4) {
   const g = new Group();
-  for (let i = 0; i < turns; i++) add(g, new TorusGeometry(r, 0.052, 10, 28), i % 2 ? white : cream, [0, 0, (i - (turns - 1) / 2) * 0.07]);
+  for (let i = 0; i < turns; i++)
+    add(g, new TorusGeometry(r, 0.052, 10, 28), i % 2 ? white : cream, [0, 0, (i - (turns - 1) / 2) * 0.07]);
   return g;
 }
 
@@ -108,7 +120,10 @@ interface OnLimb {
 const LIMBS: Partial<Record<Spot, OnLimb[]>> = {
   handL: [{ name: "armL", at: 1, wrap: { r: 0.2, at: 0.85 } }],
   handR: [{ name: "armR", at: 1, wrap: { r: 0.2, at: 0.85 } }],
-  tail: [{ name: "earR", at: 0.6 }, { name: "tuft", at: 0.45 }],
+  tail: [
+    { name: "earR", at: 0.6 },
+    { name: "tuft", at: 0.45 },
+  ],
 };
 /** Where on the face side of the keycap the others lie, clear of the eyes, nose, bill and a hanging tongue. */
 const FACE: Partial<Record<Spot, [number, number]>> = {
@@ -127,10 +142,59 @@ const FACE: Partial<Record<Spot, [number, number]>> = {
 // Where a mark can go while its own spot is out of sight: rays that meet the keycap on its face side (the spots
 // above), its flanks, its back and its top.
 const AWAY: [P3, P3][] = [
-  ...[...Object.values(FACE), [0, 0.2], [-0.72, 0.24], [0.72, 0.24], [-0.76, 0.7], [0.78, 0.72], [-0.74, 1.2], [0.33, 1.25], [-0.55, 1.38], [-0.2, 1.39], [0.2, 1.39], [0.52, 1.38], [-0.82, 1.18], [0.86, 1.18]].map(([x, y]): [P3, P3] => [[x, y, 1.6], [x, y, 0]]),
-  ...[-1.6, 1.6].flatMap((x) => [[0.2, 0.35], [-0.3, 0.35], [0.2, 0.8], [-0.3, 0.8], [-0.05, 1.15]].map(([z, y]): [P3, P3] => [[x, y, z], [0, y, z]])),
-  ...[[-0.45, 0.3], [0.45, 0.3], [0, 0.55], [-0.45, 0.8], [0.45, 0.8], [0, 1.02], [-0.4, 1.22], [0.4, 1.22]].map(([x, y]): [P3, P3] => [[x, y, -1.6], [x, y, 0]]),
-  ...[[-0.42, 0.15], [0.42, 0.15], [-0.4, -0.3], [0.4, -0.3]].map(([x, z]): [P3, P3] => [[x, 2.4, z], [x, 0, z]]),
+  ...[
+    ...Object.values(FACE),
+    [0, 0.2],
+    [-0.72, 0.24],
+    [0.72, 0.24],
+    [-0.76, 0.7],
+    [0.78, 0.72],
+    [-0.74, 1.2],
+    [0.33, 1.25],
+    [-0.55, 1.38],
+    [-0.2, 1.39],
+    [0.2, 1.39],
+    [0.52, 1.38],
+    [-0.82, 1.18],
+    [0.86, 1.18],
+  ].map(([x, y]): [P3, P3] => [
+    [x, y, 1.6],
+    [x, y, 0],
+  ]),
+  ...[-1.6, 1.6].flatMap((x) =>
+    [
+      [0.2, 0.35],
+      [-0.3, 0.35],
+      [0.2, 0.8],
+      [-0.3, 0.8],
+      [-0.05, 1.15],
+    ].map(([z, y]): [P3, P3] => [
+      [x, y, z],
+      [0, y, z],
+    ]),
+  ),
+  ...[
+    [-0.45, 0.3],
+    [0.45, 0.3],
+    [0, 0.55],
+    [-0.45, 0.8],
+    [0.45, 0.8],
+    [0, 1.02],
+    [-0.4, 1.22],
+    [0.4, 1.22],
+  ].map(([x, y]): [P3, P3] => [
+    [x, y, -1.6],
+    [x, y, 0],
+  ]),
+  ...[
+    [-0.42, 0.15],
+    [0.42, 0.15],
+    [-0.4, -0.3],
+    [0.4, -0.3],
+  ].map(([x, z]): [P3, P3] => [
+    [x, 2.4, z],
+    [x, 0, z],
+  ]),
 ];
 const HOME = Object.keys(FACE) as Spot[]; // the first of AWAY, in this order
 
@@ -166,7 +230,8 @@ function findFace(face: Object3D, cam: Camera) {
   for (const part of face.children) {
     // Not what is on the far side of the body: marks seen there cover nothing.
     const out = C.setFromMatrixColumn(part.matrixWorld, 2).normalize();
-    if (!part.visible || out.dot(V.setFromMatrixPosition(part.matrixWorld).sub(cam.position).normalize()) > 0.7) continue;
+    if (!part.visible || out.dot(V.setFromMatrixPosition(part.matrixWorld).sub(cam.position).normalize()) > 0.7)
+      continue;
     part.traverseVisible((o) => {
       if (!(o instanceof Mesh)) return;
       const at = o.geometry.attributes.position;
@@ -190,10 +255,19 @@ function onFace(shape: Object3D, at: Matrix4, cam: Camera, room: number) {
       o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
       const { min, max } = o.geometry.boundingBox!;
       box.makeEmpty();
-      for (let i = 0; i < 8; i++) box.expandByPoint(V.set((i & 1 ? max : min).x, (i & 2 ? max : min).y, (i & 4 ? max : min).z).applyMatrix4(here).project(cam));
+      for (let i = 0; i < 8; i++)
+        box.expandByPoint(
+          V.set((i & 1 ? max : min).x, (i & 2 ? max : min).y, (i & 4 ? max : min).z)
+            .applyMatrix4(here)
+            .project(cam),
+        );
       const to = Math.min(DOWN - 1, cell(box.max.y, DOWN) + room);
       for (let y = Math.max(0, cell(box.min.y, DOWN) - room); y <= to; y++)
-        for (let x = Math.max(0, cell(box.min.x, ACROSS) - room); x <= Math.min(ACROSS - 1, cell(box.max.x, ACROSS) + room); x++)
+        for (
+          let x = Math.max(0, cell(box.min.x, ACROSS) - room);
+          x <= Math.min(ACROSS - 1, cell(box.max.x, ACROSS) + room);
+          x++
+        )
           if (taken[y * ACROSS + x]) return true;
     }
     return o.children.some((c) => walk(c, here));
@@ -236,7 +310,11 @@ export class Marks {
     scene.add(this.root);
     this.probes.matrixAutoUpdate = false;
     // A band over the forehead and two crossed over the belly.
-    for (const [x, y, w, turn] of [[0.05, 1.15, 1.0, 0.06], [0.05, 0.2, 0.95, 0.4], [0.05, 0.2, 0.95, -0.4]]) {
+    for (const [x, y, w, turn] of [
+      [0.05, 1.15, 1.0, 0.06],
+      [0.05, 0.2, 0.95, 0.4],
+      [0.05, 0.2, 0.95, -0.4],
+    ]) {
       const s = new Group();
       add(s, new BoxGeometry(w, 0.13, 0.03), white, [0, 0, 0]);
       add(s, new BoxGeometry(w, 0.025, 0.034), cream, [0, 0.045, 0]);
@@ -264,7 +342,16 @@ export class Marks {
       g.matrixAutoUpdate = false;
       g.visible = false;
       this.root.add(g);
-      this.items.set(w.spot, { spot: w.spot, kind: w.kind, g, wrapped: false, age: 0, hid: 0, off: 0, at: new Matrix4() });
+      this.items.set(w.spot, {
+        spot: w.spot,
+        kind: w.kind,
+        g,
+        wrapped: false,
+        age: 0,
+        hid: 0,
+        off: 0,
+        at: new Matrix4(),
+      });
     }
   }
 
@@ -297,7 +384,15 @@ export class Marks {
    * Every time, a moved one that the body has carried onto the face is taken off the picture.
    * `passing` is what does not count as in the way: particles, thrown keycaps and the viewer's own petting hand.
    */
-  look(r: WebGLRenderer, scene: Scene, cam: PerspectiveCamera, ch: Character, pose: string, now: number, passing: Object3D[]) {
+  look(
+    r: WebGLRenderer,
+    scene: Scene,
+    cam: PerspectiveCamera,
+    ch: Character,
+    pose: string,
+    now: number,
+    passing: Object3D[],
+  ) {
     if (pose !== this.pose) {
       this.pose = pose;
       this.looked = now; // not while the body is still on its way into the pose
@@ -354,7 +449,8 @@ export class Marks {
     /** Pixels of each id colour. */
     const count = (buf: Uint8Array) => {
       const n = new Array<number>(ids.length).fill(0);
-      for (let i = 0; i < buf.length; i += 4) if (buf[i + 1] === 255 && buf[i + 2] === 0 && buf[i + 3] === 255 && buf[i] % 4 === 2) n[buf[i] >> 2]++;
+      for (let i = 0; i < buf.length; i += 4)
+        if (buf[i + 1] === 255 && buf[i + 2] === 0 && buf[i + 3] === 255 && buf[i] % 4 === 2) n[buf[i] >> 2]++;
       return n;
     };
     const shadows = r.shadowMap.autoUpdate;
@@ -390,7 +486,7 @@ export class Marks {
     const tall = 2 * Math.tan((cam.fov * PI) / 360);
     const full = this.probes.children.map((o) => {
       const d = V.setFromMatrixPosition(o.matrixWorld).distanceTo(cam.position);
-      return PI * ((DISC * this.root.matrix.getMaxScaleOnAxis()) / (d * tall) * ph) ** 2;
+      return PI * (((DISC * this.root.matrix.getMaxScaleOnAxis()) / (d * tall)) * ph) ** 2;
     });
     const shows = full.map((n, i) => open[i] / n);
     const going = (it: Item) => (it.leave === undefined ? it.away : it.to);
@@ -469,7 +565,11 @@ export class Marks {
       this.place(ch, it, M);
       const size = this.size(it, it.wrapped);
       it.at.copy(M).scale(C.setScalar(size));
-      const k = smooth(0, 0.3, it.age) * (1 + sin(Math.min(it.age, 0.5) * PI * 2) * 0.12 * (it.age < 0.5 ? 1 : 0)) * size * (it.leave === undefined ? 1 : 1 - it.leave / LEAVE);
+      const k =
+        smooth(0, 0.3, it.age) *
+        (1 + sin(Math.min(it.age, 0.5) * PI * 2) * 0.12 * (it.age < 0.5 ? 1 : 0)) *
+        size *
+        (it.leave === undefined ? 1 : 1 - it.leave / LEAVE);
       it.g.matrix.copy(M).multiply(new Matrix4().makeScale(k, k, k));
       it.g.matrixWorldNeedsUpdate = true;
     }

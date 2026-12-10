@@ -67,7 +67,8 @@ function cap(p: P3, o: Cap) {
   const hole = Math.max(rbox2(x, z, o.base - 0.17, o.base * 0.92 - 0.17, 0.4), y - 0.16);
   return smax(d, -hole, 0.1);
 }
-const topFace = (p: P3, o: Cap) => Math.max(rbox2(p[0], p[2] - 0.03, o.top - 0.13, o.top * 0.92 - 0.13, o.top * 0.5), 1.0 - p[1]);
+const topFace = (p: P3, o: Cap) =>
+  Math.max(rbox2(p[0], p[2] - 0.03, o.top - 0.13, o.top * 0.92 - 0.13, o.top * 0.5), 1.0 - p[1]);
 
 const mirror = (p: P3, s: number) => (s < 0 ? [-p[0], p[1], p[2]] : p);
 const pair = (name: string, l: Limb) =>
@@ -102,7 +103,8 @@ const duckFoot = (p: P3) => {
     );
   return smax(smin(leg, f, 0.14), -(p[1] + 0.36), 0.06);
 };
-const legs = (sdf: Sdf) => pair("leg", { root: [0.4, 0.14, 0], mid: [0.4, -0.12, 0.02], tip: [0.42, -0.36, 0.05], k: 0.14, sdf });
+const legs = (sdf: Sdf) =>
+  pair("leg", { root: [0.4, 0.14, 0], mid: [0.4, -0.12, 0.02], tip: [0.42, -0.36, 0.05], k: 0.14, sdf });
 const paw = (r: number) => (p: P3) =>
   smin(cone(p, [0.74, 0.74, 0.06], [1.22, 0.6, 0.1], 0.2, 0.2), ellip(p, [1.3, 0.57, 0.11], [r, r * 0.92, r]), 0.14);
 const wing = (p: P3) => {
@@ -119,7 +121,8 @@ const wing = (p: P3) => {
     d = smin(d, ellip(q, [x, 0, z], [r, r * 0.8, r]), 0.1);
   return d;
 };
-const arms = (sdf: Sdf) => pair("arm", { root: [0.8, 0.74, 0.05], mid: [1.08, 0.66, 0.08], tip: [1.34, 0.58, 0.1], k: 0.2, sdf });
+const arms = (sdf: Sdf) =>
+  pair("arm", { root: [0.8, 0.74, 0.05], mid: [1.08, 0.66, 0.08], tip: [1.34, 0.58, 0.1], k: 0.2, sdf });
 
 const disc = (p: P3, x: number, y: number, r: number, ry = r) => (Math.hypot((p[0] - x) / r, (p[1] - y) / ry) - 1) * r;
 const front = (p: P3) => -p[2];
@@ -144,7 +147,12 @@ export const CHARS: Record<BodyId, CharSpec> = {
       }),
     ],
     // The coat: everything below the chin but a V at the neck, and the sleeves.
-    maskA: (p, l) => (l?.startsWith("arm") ? 1.15 - Math.abs(p[0]) : l ? 1 : Math.max(p[1] - 0.6, p[2] > 0 ? 0.9 * (p[1] - 0.22) - Math.abs(p[0]) * 1.6 : -1)),
+    maskA: (p, l) =>
+      l?.startsWith("arm")
+        ? 1.15 - Math.abs(p[0])
+        : l
+          ? 1
+          : Math.max(p[1] - 0.6, p[2] > 0 ? 0.9 * (p[1] - 0.22) - Math.abs(p[0]) * 1.6 : -1),
     maskB: (p, l) => (l?.startsWith("leg") ? p[1] + 0.12 : 1),
     eye: { x: 0.4, y: 0.96, r: [0.1, 0.12, 0.06], lid: 0.45 },
     cheek: { x: 0.68, y: 0.7, r: 0.1 },
@@ -234,7 +242,11 @@ export const CHARS: Record<BodyId, CharSpec> = {
         tip: [1.52, 1.38, 0.0],
         k: 0.14,
         sdf: (p) =>
-          smin(ellip(p, [0.84, 1.4, -0.1], [0.34, 0.15, 0.24]), ellip(p, [1.22, 1.39, -0.02], [0.42, 0.16, 0.34]), 0.18),
+          smin(
+            ellip(p, [0.84, 1.4, -0.1], [0.34, 0.15, 0.24]),
+            ellip(p, [1.22, 1.39, -0.02], [0.42, 0.16, 0.34]),
+            0.18,
+          ),
       }),
     ],
     maskA: (p, l) =>
@@ -244,7 +256,11 @@ export const CHARS: Record<BodyId, CharSpec> = {
           ? 0.72 - p[1]
           : l
             ? 1
-            : Math.max(disc(p, 0.5, 1.0, 0.33, 0.35), front(p), -0.08 - ellip(p, [0.15, 0.63, 0.86], [0.27, 0.21, 0.27]) + 0.12),
+            : Math.max(
+                disc(p, 0.5, 1.0, 0.33, 0.35),
+                front(p),
+                -0.08 - ellip(p, [0.15, 0.63, 0.86], [0.27, 0.21, 0.27]) + 0.12,
+              ),
     // Brown socks: pale feet vanish against the pale body.
     maskB: (p, l) => (l?.startsWith("leg") ? p[1] + 0.12 : 1),
     eye: { x: 0.43, y: 0.97, r: [0.13, 0.165, 0.07], lid: 0 },
@@ -373,7 +389,8 @@ function buildBody(c: CharSpec, h: number) {
         bl = p[2] > 0 ? Math.exp(-((Math.hypot(Math.abs(p[0]) - k.x, (p[1] - k.y) * 1.25) / k.r) ** 2)) : 0;
       const inner =
         c.inner && on?.startsWith("ear")
-          ? smooth(0.0, 0.07, 0.2 - Math.hypot((Math.abs(p[0]) - 0.55) * 1.25, (p[1] - 1.57) * 0.8)) * smooth(0.1, 0.5, n[2])
+          ? smooth(0.0, 0.07, 0.2 - Math.hypot((Math.abs(p[0]) - 0.55) * 1.25, (p[1] - 1.57) * 0.8)) *
+            smooth(0.1, 0.5, n[2])
           : 0;
       return {
         aLimb: [best * 2 + 1, w, w2],
@@ -420,7 +437,11 @@ export const billUp: Sdf = (p) => {
   return smin(ellip(q, [0, 0.07, 0.0], [0.22, 0.17, 0.24]), ellip(q, [0, 0.0, 0.2], [0.275, 0.105, 0.24]), 0.18);
 };
 export const billLow: Sdf = (p) =>
-  ellip([p[0], p[1] - 0.45 * Math.max(p[2] - 0.16, 0) ** 2 - 0.22 * p[0] * p[0], p[2]], [0, -0.04, 0.13], [0.225, 0.075, 0.22]);
+  ellip(
+    [p[0], p[1] - 0.45 * Math.max(p[2] - 0.16, 0) ** 2 - 0.22 * p[0] * p[0], p[2]],
+    [0, -0.04, 0.13],
+    [0.225, 0.075, 0.22],
+  );
 const tongue: Sdf = (p) =>
   smax(ellip(p, [0, -0.16, 0.03], [0.125, 0.23, 0.05]), -cone(p, [0, 0.1, 0.1], [0, -0.28, 0.1], 0.03, 0.02), 0.04);
 const nose =

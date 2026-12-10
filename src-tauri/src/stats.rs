@@ -17,18 +17,119 @@ pub enum Button {
 /// A letter pressed with a known input language is saved as "KeyD.en" or "KeyD.ko"; plain "KeyD" is one
 /// whose language is unknown, including everything saved before languages were told apart.
 pub const KEY_CODES: &[&str] = &[
-    "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowUp", "Backquote", "Backslash", "Backspace",
-    "BracketLeft", "BracketRight", "Comma", "Delete", "Digit0", "Digit1", "Digit2", "Digit3", "Digit4",
-    "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "End", "Enter", "Equal", "Escape", "Home", "KeyA",
-    "KeyA.en", "KeyA.ko", "KeyB", "KeyB.en", "KeyB.ko", "KeyC", "KeyC.en", "KeyC.ko", "KeyD", "KeyD.en",
-    "KeyD.ko", "KeyE", "KeyE.en", "KeyE.ko", "KeyF", "KeyF.en", "KeyF.ko", "KeyG", "KeyG.en", "KeyG.ko",
-    "KeyH", "KeyH.en", "KeyH.ko", "KeyI", "KeyI.en", "KeyI.ko", "KeyJ", "KeyJ.en", "KeyJ.ko", "KeyK",
-    "KeyK.en", "KeyK.ko", "KeyL", "KeyL.en", "KeyL.ko", "KeyM", "KeyM.en", "KeyM.ko", "KeyN", "KeyN.en",
-    "KeyN.ko", "KeyO", "KeyO.en", "KeyO.ko", "KeyP", "KeyP.en", "KeyP.ko", "KeyQ", "KeyQ.en", "KeyQ.ko",
-    "KeyR", "KeyR.en", "KeyR.ko", "KeyS", "KeyS.en", "KeyS.ko", "KeyT", "KeyT.en", "KeyT.ko", "KeyU",
-    "KeyU.en", "KeyU.ko", "KeyV", "KeyV.en", "KeyV.ko", "KeyW", "KeyW.en", "KeyW.ko", "KeyX", "KeyX.en",
-    "KeyX.ko", "KeyY", "KeyY.en", "KeyY.ko", "KeyZ", "KeyZ.en", "KeyZ.ko", "Minus", "PageDown",
-    "PageUp", "Period", "Quote", "Semicolon", "Slash", "Space", "Tab",
+    "ArrowDown",
+    "ArrowLeft",
+    "ArrowRight",
+    "ArrowUp",
+    "Backquote",
+    "Backslash",
+    "Backspace",
+    "BracketLeft",
+    "BracketRight",
+    "Comma",
+    "Delete",
+    "Digit0",
+    "Digit1",
+    "Digit2",
+    "Digit3",
+    "Digit4",
+    "Digit5",
+    "Digit6",
+    "Digit7",
+    "Digit8",
+    "Digit9",
+    "End",
+    "Enter",
+    "Equal",
+    "Escape",
+    "Home",
+    "KeyA",
+    "KeyA.en",
+    "KeyA.ko",
+    "KeyB",
+    "KeyB.en",
+    "KeyB.ko",
+    "KeyC",
+    "KeyC.en",
+    "KeyC.ko",
+    "KeyD",
+    "KeyD.en",
+    "KeyD.ko",
+    "KeyE",
+    "KeyE.en",
+    "KeyE.ko",
+    "KeyF",
+    "KeyF.en",
+    "KeyF.ko",
+    "KeyG",
+    "KeyG.en",
+    "KeyG.ko",
+    "KeyH",
+    "KeyH.en",
+    "KeyH.ko",
+    "KeyI",
+    "KeyI.en",
+    "KeyI.ko",
+    "KeyJ",
+    "KeyJ.en",
+    "KeyJ.ko",
+    "KeyK",
+    "KeyK.en",
+    "KeyK.ko",
+    "KeyL",
+    "KeyL.en",
+    "KeyL.ko",
+    "KeyM",
+    "KeyM.en",
+    "KeyM.ko",
+    "KeyN",
+    "KeyN.en",
+    "KeyN.ko",
+    "KeyO",
+    "KeyO.en",
+    "KeyO.ko",
+    "KeyP",
+    "KeyP.en",
+    "KeyP.ko",
+    "KeyQ",
+    "KeyQ.en",
+    "KeyQ.ko",
+    "KeyR",
+    "KeyR.en",
+    "KeyR.ko",
+    "KeyS",
+    "KeyS.en",
+    "KeyS.ko",
+    "KeyT",
+    "KeyT.en",
+    "KeyT.ko",
+    "KeyU",
+    "KeyU.en",
+    "KeyU.ko",
+    "KeyV",
+    "KeyV.en",
+    "KeyV.ko",
+    "KeyW",
+    "KeyW.en",
+    "KeyW.ko",
+    "KeyX",
+    "KeyX.en",
+    "KeyX.ko",
+    "KeyY",
+    "KeyY.en",
+    "KeyY.ko",
+    "KeyZ",
+    "KeyZ.en",
+    "KeyZ.ko",
+    "Minus",
+    "PageDown",
+    "PageUp",
+    "Period",
+    "Quote",
+    "Semicolon",
+    "Slash",
+    "Space",
+    "Tab",
 ];
 pub const N_KEYS: usize = KEY_CODES.len();
 
@@ -63,9 +164,14 @@ pub enum InputEvent {
     /// Key press with its physical key name, or None for keys we do not rank (still counted in total).
     Key(Option<&'static str>),
     Click(Button),
-    MouseMove { dx: f64, dy: f64 },
+    MouseMove {
+        dx: f64,
+        dy: f64,
+    },
     /// Wheel movement already converted to turns, always >= 0.
-    Wheel { turns: f64 },
+    Wheel {
+        turns: f64,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -158,7 +264,10 @@ impl Pending {
 
     /// The latest ranked key since the previous call, and forgets it.
     pub fn take_last(&self) -> Option<&'static str> {
-        self.last.swap(0, Ordering::Relaxed).checked_sub(1).map(|i| KEY_CODES[i])
+        self.last
+            .swap(0, Ordering::Relaxed)
+            .checked_sub(1)
+            .map(|i| KEY_CODES[i])
     }
 
     pub fn typed(&self) -> u64 {
@@ -314,7 +423,11 @@ pub fn scroll_turns(continuous: bool, momentum: i64, line_delta: f64, point_delt
     if momentum != 0 {
         return None;
     }
-    Some(if continuous { points_to_turns(point_delta) } else { notches_to_turns(line_delta) })
+    Some(if continuous {
+        points_to_turns(point_delta)
+    } else {
+        notches_to_turns(line_delta)
+    })
 }
 
 pub const MILESTONE_STEP: u64 = 10_000;
@@ -343,7 +456,10 @@ mod tests {
         assert_eq!(crossed_milestones(9_999, 10_000).collect::<Vec<_>>(), vec![10_000]);
         assert_eq!(crossed_milestones(10_000, 10_000).count(), 0);
         assert_eq!(crossed_milestones(0, 9_999).count(), 0);
-        assert_eq!(crossed_milestones(9_000, 31_000).collect::<Vec<_>>(), vec![10_000, 20_000, 30_000]);
+        assert_eq!(
+            crossed_milestones(9_000, 31_000).collect::<Vec<_>>(),
+            vec![10_000, 20_000, 30_000]
+        );
         assert_eq!(crossed_milestones(20_000, 5_000).count(), 0); // day rollover
     }
 
@@ -394,7 +510,10 @@ mod tests {
         ]);
         let names: Vec<_> = top.iter().map(|k| (k.key.as_str(), k.count)).collect();
         assert_eq!(names, vec![("Space", 9), ("KeyA", 5), ("KeyB", 5)]);
-        assert_eq!(top_keys(vec![("KeyA".to_string(), 1), ("KeyA".to_string(), 2)])[0].count, 3);
+        assert_eq!(
+            top_keys(vec![("KeyA".to_string(), 1), ("KeyA".to_string(), 2)])[0].count,
+            3
+        );
     }
 
     #[test]
@@ -433,9 +552,15 @@ mod tests {
     #[test]
     fn wheel_counts_both_directions_as_absolute_turns() {
         let p = Pending::default();
-        p.apply(InputEvent::Wheel { turns: notches_to_turns(-24.0) });
-        p.apply(InputEvent::Wheel { turns: notches_to_turns(24.0) });
-        p.apply(InputEvent::Wheel { turns: notches_to_turns(-12.0) });
+        p.apply(InputEvent::Wheel {
+            turns: notches_to_turns(-24.0),
+        });
+        p.apply(InputEvent::Wheel {
+            turns: notches_to_turns(24.0),
+        });
+        p.apply(InputEvent::Wheel {
+            turns: notches_to_turns(-12.0),
+        });
         assert!((p.take().wheel_turns - 2.5).abs() < 1e-6);
     }
 
@@ -461,8 +586,17 @@ mod tests {
 
     #[test]
     fn summarize_sums_totals_and_buckets_hours() {
-        let a = Delta { keys: 5, left: 1, ..Default::default() };
-        let b = Delta { keys: 2, right: 3, move_px: 7.0, ..Default::default() };
+        let a = Delta {
+            keys: 5,
+            left: 1,
+            ..Default::default()
+        };
+        let b = Delta {
+            keys: 2,
+            right: 3,
+            move_px: 7.0,
+            ..Default::default()
+        };
         let s = summarize(&[(9, a), (9, b), (23, a)]);
         assert_eq!(s.total.keys, 12);
         assert_eq!(s.total.right, 3);
@@ -473,8 +607,15 @@ mod tests {
 
     #[test]
     fn hour_keys_merges_pending_and_ranks_each_hour_alone() {
-        let d = Delta { keys: 4, ..Default::default() };
-        let pairs = [(9, "KeyA".to_string(), 1), (9, "KeyA".to_string(), 2), (10, "Space".to_string(), 5)];
+        let d = Delta {
+            keys: 4,
+            ..Default::default()
+        };
+        let pairs = [
+            (9, "KeyA".to_string(), 1),
+            (9, "KeyA".to_string(), 2),
+            (10, "Space".to_string(), 5),
+        ];
         let hours = hour_keys(&[(9, d), (9, d), (23, d)], &pairs, &[(9, 3)]);
         assert_eq!(hours.len(), 24);
         assert_eq!((hours[9].keys, hours[9].unranked, hours[9].top[0].count), (8, 3, 3));
