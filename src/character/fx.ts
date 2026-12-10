@@ -68,7 +68,7 @@ export function starGeometry() {
     depth: 0.2,
     bevelSize: 0.18,
     bevelThickness: 0.18,
-    bevelSegments: 4,
+    bevelSegments: 8,
     curveSegments: 2,
   });
 }
@@ -81,8 +81,8 @@ function heartGeometry() {
     depth: 0.2,
     bevelSize: 0.16,
     bevelThickness: 0.2,
-    bevelSegments: 5,
-    curveSegments: 10,
+    bevelSegments: 8,
+    curveSegments: 24,
   });
 }
 
@@ -171,7 +171,7 @@ export class Fx {
       new MeshPhysicalMaterial({ color: c, roughness: 0.6, ...o });
     this.puff = new Pool(
       g,
-      new SphereGeometry(1, 16, 12),
+      new SphereGeometry(1, 28, 20),
       soft("#ffffff", {
         emissive: "#ffffff",
         emissiveIntensity: 0.25,
@@ -224,10 +224,10 @@ export class Fx {
         opacity: 0.9,
       }),
     );
-    for (const s of [-1, 1]) add(new SphereGeometry(0.036, 14, 10), ink, s * 0.1, 0.15, 0.215, 1, 1.4);
-    add(new SphereGeometry(0.035, 14, 10), ink, 0, 0.045, 0.235, 1, 1.2);
+    for (const s of [-1, 1]) add(new SphereGeometry(0.036, 24, 16), ink, s * 0.1, 0.15, 0.215, 1, 1.4);
+    add(new SphereGeometry(0.035, 24, 16), ink, 0, 0.045, 0.235, 1, 1.2);
     const halo = soft("#ffd24a", { emissive: "#ffb300", emissiveIntensity: 0.5 });
-    add(new TorusGeometry(0.17, 0.026, 10, 32), halo, 0, 0.52, 0).rotation.x = 1.25;
+    add(new TorusGeometry(0.17, 0.026, 16, 56), halo, 0, 0.52, 0).rotation.x = 1.25;
     this.soul.visible = false;
     g.add(this.soul);
   }

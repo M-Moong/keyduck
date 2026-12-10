@@ -192,10 +192,13 @@ export class Keyboard {
         k.p.addScaledVector(k.vel, dt);
         if (k.p.y < 0.03) {
           k.p.y = 0.03;
+          const fell = -k.vel.y;
           if (k.vel.y < 0) k.vel.y *= -0.5;
-          k.vel.x *= 0.7;
-          k.vel.z *= 0.7;
-          k.spin.multiplyScalar(0.6);
+          // An impact slows it once; lying on the floor it is slowed by the time, at any frame rate.
+          const hits = fell > 0.5 ? 1 : dt * 60;
+          k.vel.x *= 0.7 ** hits;
+          k.vel.z *= 0.7 ** hits;
+          k.spin.multiplyScalar(0.6 ** hits);
         }
         const dq = turn(new Quaternion(), k.spin.x * dt, k.spin.y * dt, k.spin.z * dt);
         k.q.premultiply(dq);
@@ -222,12 +225,8 @@ export class Keyboard {
       } else {
         const t = clamp(k.t / 0.16);
         k.o.position.lerpVectors(k.from, k.p, t);
-        k.o.quaternion.slerp(k.q, 0.5);
+        k.o.quaternion.slerp(k.q, 1 - 0.5 ** (dt * 60));
       }
     }
-  }
-
-  busy() {
-    return this.keys.some((k) => k.mode !== Mode.Home || Math.abs(k.v) > 0.05);
   }
 }

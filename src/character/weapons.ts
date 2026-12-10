@@ -34,7 +34,7 @@ function add(
   g.add(o);
   return o;
 }
-const ball = new SphereGeometry(1, 24, 18);
+const ball = new SphereGeometry(1, 48, 32);
 
 // An open palm that slaps flat: one soft piece with the fingers together and the thumb along the side, on a short
 // wrist. Fingers go to +y, the thumb to +z, and the palm faces -x.
@@ -83,8 +83,8 @@ function palm() {
   const skin = soft("#ffffff", 0.5);
   skin.vertexColors = true;
   add(g, (hand ??= handShape()), skin);
-  add(g, new CylinderGeometry(0.135, 0.145, 0.13, 28), soft("#ff6b35"), [0, -0.39, 0], [0.82, 1, 1]);
-  add(g, new CapsuleGeometry(0.115, 0.16, 6, 14), soft("#2f9469"), [0, -0.54, 0], [0.82, 1, 1]);
+  add(g, new CylinderGeometry(0.135, 0.145, 0.13, 48), soft("#ff6b35"), [0, -0.39, 0], [0.82, 1, 1]);
+  add(g, new CapsuleGeometry(0.115, 0.16, 10, 28), soft("#2f9469"), [0, -0.54, 0], [0.82, 1, 1]);
   return g;
 }
 
@@ -93,12 +93,12 @@ function hammer() {
   const g = new Group();
   const red = soft("#ff4d5e"),
     yellow = soft("#ffcf4a");
-  add(g, new CylinderGeometry(0.24, 0.24, 0.34, 28), red);
+  add(g, new CylinderGeometry(0.24, 0.24, 0.34, 48), red);
   for (const s of [-1, 1]) {
-    add(g, new TorusGeometry(0.23, 0.065, 12, 28), red, [0, s * 0.2, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
+    add(g, new TorusGeometry(0.23, 0.065, 20, 56), red, [0, s * 0.2, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
     add(g, ball, yellow, [0, s * 0.27, 0], [0.24, 0.1, 0.24]);
   }
-  add(g, new CapsuleGeometry(0.075, 0.8, 6, 14), yellow, [0.62, 0, 0], [1, 1, 1], [0, 0, Math.PI / 2]);
+  add(g, new CapsuleGeometry(0.075, 0.8, 10, 28), yellow, [0.62, 0, 0], [1, 1, 1], [0, 0, Math.PI / 2]);
   add(g, ball, red, [1.08, 0, 0], [0.11, 0.11, 0.11]);
   return g;
 }
@@ -143,7 +143,7 @@ export function glove(s: number) {
   const red = soft("#ef3b4d", 0.3);
   add(g, ball, red, [0, 0.05, 0], [0.27, 0.29, 0.25]);
   add(g, ball, red, [-s * 0.2, -0.04, 0.08], [0.11, 0.15, 0.12]);
-  add(g, new CylinderGeometry(0.18, 0.2, 0.15, 24), soft("#ffffff"), [0, -0.25, 0]);
+  add(g, new CylinderGeometry(0.18, 0.2, 0.15, 48), soft("#ffffff"), [0, -0.25, 0]);
   return g;
 }
 

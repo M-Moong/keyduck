@@ -17,7 +17,7 @@ const HOVER = 0.75; // how far in front of the character it floats
 const TOUCH = 0.1; // and how far when it lies on it
 const white = new MeshPhysicalMaterial({ color: "#ffffff", roughness: 0.55, clearcoat: 0.4, clearcoatRoughness: 0.3 });
 const cuff = new MeshPhysicalMaterial({ color: "#ff6b35", roughness: 0.45, clearcoat: 0.5, clearcoatRoughness: 0.25 });
-const ball = new SphereGeometry(1, 24, 18);
+const ball = new SphereGeometry(1, 48, 32);
 
 function part(parent: Group, geo: Mesh["geometry"], m: MeshPhysicalMaterial, pos: number[], scale = [1, 1, 1]) {
   const o = new Mesh(geo, m);
@@ -65,17 +65,17 @@ export class PetHand {
       a.position.set(x, 0.2, 0);
       const b = new Group();
       b.position.y = h * 0.6;
-      part(a, new CapsuleGeometry(0.085, h * 0.55, 6, 12), white, [0, h * 0.28, 0]);
-      part(b, new CapsuleGeometry(0.078, h * 0.4, 6, 12), white, [0, h * 0.22, 0]);
+      part(a, new CapsuleGeometry(0.085, h * 0.55, 10, 24), white, [0, h * 0.28, 0]);
+      part(b, new CapsuleGeometry(0.078, h * 0.4, 10, 24), white, [0, h * 0.22, 0]);
       a.add(b);
       this.pose.add(a);
       this.fingers.push({ a, b });
     });
     this.thumb.position.set(0.24, -0.03, 0.01);
-    part(this.thumb, new CapsuleGeometry(0.09, 0.2, 6, 12), white, [0, 0.14, 0]);
+    part(this.thumb, new CapsuleGeometry(0.09, 0.2, 10, 24), white, [0, 0.14, 0]);
     this.pose.add(this.thumb);
-    part(this.pose, new CylinderGeometry(0.2, 0.22, 0.2, 24), cuff, [0, -0.3, 0]);
-    part(this.pose, new CapsuleGeometry(0.15, 0.45, 6, 14), white, [0, -0.62, 0]);
+    part(this.pose, new CylinderGeometry(0.2, 0.22, 0.2, 48), cuff, [0, -0.3, 0]);
+    part(this.pose, new CapsuleGeometry(0.15, 0.45, 10, 28), white, [0, -0.62, 0]);
     this.root.matrixAutoUpdate = false;
     scene.add(this.root);
   }

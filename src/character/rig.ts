@@ -198,12 +198,12 @@ export function word(id: BodyId) {
 const ink = (c: string) =>
   new MeshPhysicalMaterial({ color: c, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 });
 const tube = (pts: P3[], r: number) =>
-  new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3().fromArray(p))), 24, r, 10, false);
+  new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3().fromArray(p))), 40, r, 16, false);
 function capped(pts: P3[], r: number, mat: Material) {
   const g = new Group();
   g.add(new Mesh(tube(pts, r), mat));
   for (const p of [pts[0], pts[pts.length - 1]]) {
-    const s = new Mesh(new SphereGeometry(r, 12, 8), mat);
+    const s = new Mesh(new SphereGeometry(r, 24, 16), mat);
     s.position.fromArray(p);
     g.add(s);
   }
@@ -464,11 +464,11 @@ export class Character {
     this.eyes = [-1, 1].map((s) => {
       const g = this.part(),
         open = new Group(),
-        ball = new Mesh(new SphereGeometry(1, 32, 24), dark);
+        ball = new Mesh(new SphereGeometry(1, 48, 32), dark);
       open.scale.set(...c.eye.r);
       open.add(ball);
       const spot = (x: number, y: number, r: number) => {
-        const m = new Mesh(new SphereGeometry(r, 12, 10), white);
+        const m = new Mesh(new SphereGeometry(r, 24, 16), white);
         m.position.set(x, y, 0.86);
         m.scale.set((1 / c.eye.r[0]) * 0.13, (1 / c.eye.r[1]) * 0.13, 0.4);
         open.add(m);
@@ -477,7 +477,7 @@ export class Character {
       const spots = [spot(0.3, 0.4, 0.31), spot(-0.28, -0.4, 0.15)];
       const patchy = this.id === "dog" && s > 0;
       const lid = new Mesh(
-        new SphereGeometry(1.05, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+        new SphereGeometry(1.05, 48, 24, 0, Math.PI * 2, 0, Math.PI / 2),
         new MeshPhysicalMaterial({
           color: patchy ? col.a : col.base,
           roughness: 0.5,
@@ -550,7 +550,7 @@ export class Character {
       this.up.add(new Mesh(geometry(this.shapes.billUp), orange));
       for (const s of [-1, 1]) {
         const n = new Mesh(
-          new SphereGeometry(1, 14, 10),
+          new SphereGeometry(1, 48, 32),
           new MeshStandardMaterial({ color: "#b84c00", roughness: 0.7 }),
         );
         n.position.set(s * 0.065, 0.185, 0.13);
@@ -561,7 +561,7 @@ export class Character {
       this.low = this.part();
       this.low.add(new Mesh(geometry(this.shapes.billLow), orange));
       this.hole = this.part();
-      const h = new Mesh(new SphereGeometry(1, 24, 16), red);
+      const h = new Mesh(new SphereGeometry(1, 48, 32), red);
       h.scale.set(0.2, 1, 0.26);
       this.hole.add(h);
     } else {
@@ -581,7 +581,7 @@ export class Character {
         this.smile.add(a);
       }
       this.hole = this.part();
-      const h = new Mesh(new SphereGeometry(1, 24, 16), red);
+      const h = new Mesh(new SphereGeometry(1, 48, 32), red);
       h.scale.set(dog ? 0.15 : 0.115, 1, 0.06);
       this.hole.add(h);
       if (this.id === "cat") {
@@ -618,7 +618,7 @@ export class Character {
       white = mat("#fbfaf6", 0.8),
       steel = mat("#4b5563", 0.3),
       frame = mat("#7a5a1e", 0.3);
-    const ball = new SphereGeometry(1, 20, 14);
+    const ball = new SphereGeometry(1, 32, 24);
     const piece = (x: number, y: number, z: number) => {
       const g = this.part(this.root);
       this.doctor.push({ g, at: new Vector3(x, y, z), n: new Vector3(0, 0, 1) });
@@ -658,7 +658,7 @@ export class Character {
     // Reading glasses low on the nose.
     const specs = piece(0, 0.82, 1.14);
     for (const s of [-1, 1]) {
-      const o = new Mesh(new TorusGeometry(0.15, 0.022, 10, 28), frame);
+      const o = new Mesh(new TorusGeometry(0.15, 0.022, 16, 56), frame);
       o.position.set(s * 0.22, 0, 0);
       specs.add(o);
       specs.add(

@@ -140,7 +140,7 @@ describe("Dev motion panel", function () {
     const hits = await invoke("get_hits");
     const settings = await invoke("get_settings");
     const acts = await browser.execute(() =>
-      [...document.querySelectorAll("#devpanel button")].map((b) => b.dataset.act),
+      [...document.querySelectorAll("#devpanel button[data-act]")].map((b) => b.dataset.act),
     );
     expect(acts.length).toBeGreaterThan(120);
     // "marks:saved" is checked against an empty store, and the reset button last.

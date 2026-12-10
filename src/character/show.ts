@@ -1,4 +1,4 @@
-// Director: turns key presses into motions, blends between them and decides how often to draw.
+// Director: turns key presses into motions and blends between them.
 import { Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, Vector3 } from "three";
 import { PetHand } from "./pethand";
 import { Brawl } from "./brawl";
@@ -104,7 +104,6 @@ export class Show {
   private orbit = 0;
   orbitTo = 0;
   private tall = 0;
-  private alive = false;
   private frame: Frame = { width: 1, height: 1, box: { x: 0, y: 0, width: 1, height: 1 } };
   private c: Cue;
 
@@ -549,7 +548,7 @@ export class Show {
       this.marks.release();
     }
     this.marks.after(this.ch, dt, !this.away && this.ch.root.visible);
-    this.alive = this.fx.step(dt);
+    this.fx.step(dt);
     this.shadows(p);
     this.tall += ((MOTIONS[this.id].tall ?? 0) - this.tall) * ease(dt, 7);
     this.quake *= Math.exp(-dt * 9);
@@ -702,23 +701,5 @@ export class Show {
         this.pet.root,
       ]);
     this.st.r.render(this.st.scene, cam);
-  }
-
-  /** Frames per second worth drawing now. */
-  want() {
-    const resting = this.id === "idle" || this.id === "sleep" || this.id === "rest";
-    const busy =
-      this.alive ||
-      this.brawl.busy ||
-      this.id === "blown" ||
-      this.heat >= 85 ||
-      this.face ||
-      this.change.phase !== "done" ||
-      this.fid ||
-      !resting ||
-      this.now - this.lastKey < 2.5 ||
-      this.c.t < 1.5;
-    if (busy || this.kb.busy() || Math.abs(this.orbit - this.orbitTo) > 0.002) return 60;
-    return this.calm ? 4 : this.id === "idle" ? 30 : 20;
   }
 }

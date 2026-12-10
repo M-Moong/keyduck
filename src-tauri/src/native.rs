@@ -1,4 +1,40 @@
-//! The few native window calls Tauri does not expose. Public AppKit API only.
+//! The few native window calls Tauri does not expose. Public AppKit API only, except `follow_display`.
+
+/// WebKit draws pages at about 60 frames a second even on a 120 Hz screen; this lets the page follow the screen.
+/// The switch is not public API: where WebKit no longer has it, nothing happens and the page stays at 60.
+#[cfg(target_os = "macos")]
+pub fn follow_display(window: &tauri::WebviewWindow) {
+    use objc2::runtime::{AnyClass, AnyObject, Bool};
+    use objc2::{msg_send, sel};
+    use objc2_foundation::{NSArray, NSString};
+
+    let _ = window.with_webview(|webview| unsafe {
+        // The pointer is the WKWebView, and this runs on the main thread.
+        let view = &*(webview.inner() as *const AnyObject);
+        let config: *mut AnyObject = msg_send![view, configuration];
+        let preferences: *mut AnyObject = msg_send![config, preferences];
+        let Some(class) = AnyClass::get(c"WKPreferences") else {
+            return;
+        };
+        let can: Bool = msg_send![preferences, respondsToSelector: sel!(_setEnabled:forFeature:)];
+        if !class.metaclass().responds_to(sel!(_features)) || !can.as_bool() {
+            return;
+        }
+        let features: *mut NSArray<AnyObject> = msg_send![class, _features];
+        let Some(features) = features.as_ref() else {
+            return;
+        };
+        for feature in features.iter() {
+            let key: *mut NSString = msg_send![&*feature, key];
+            if key
+                .as_ref()
+                .is_some_and(|k| k.to_string() == "PreferPageRenderingUpdatesNear60FPSEnabled")
+            {
+                let _: () = msg_send![preferences, _setEnabled: false, forFeature: &*feature];
+            }
+        }
+    });
+}
 
 #[cfg(target_os = "macos")]
 pub fn float_over_fullscreen(window: &tauri::WebviewWindow) {

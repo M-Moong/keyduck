@@ -111,21 +111,6 @@ export class Brawl {
     }
   }
 
-  /** Something here still moves, so frames are worth drawing. */
-  get busy() {
-    return (
-      !!this.swings.length ||
-      !!this.react ||
-      !!this.dodge ||
-      this.tears > 0 ||
-      this.rub.k > 0.002 ||
-      this.rub.near > 0.01 ||
-      this.hits.down ||
-      this.hits.grudge ||
-      this.hits.daze > 0
-    );
-  }
-
   reset() {
     this.hits.reset();
     for (const s of this.swings) this.putAway(s);

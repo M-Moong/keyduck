@@ -34,7 +34,7 @@ import { wrapped, type Kind, type Spot, type Wound } from "./wounds";
 const { PI, sin } = Math;
 const mat = (color: string, roughness = 0.6) =>
   new MeshPhysicalMaterial({ color, roughness, clearcoat: 0.25, clearcoatRoughness: 0.4 });
-const ball = new SphereGeometry(1, 20, 14);
+const ball = new SphereGeometry(1, 32, 24);
 function add(g: Group, geo: BufferGeometry, m: Material, pos = [0, 0, 0], scale = [1, 1, 1], rot = [0, 0, 0]) {
   const o = new Mesh(geo, m);
   o.position.fromArray(pos);
@@ -55,7 +55,7 @@ const tan = mat("#f2bd85", 0.7),
 function plaster() {
   const g = new Group();
   const strip = new BoxGeometry(0.27, 0.115, 0.018),
-    end = new CylinderGeometry(0.0575, 0.0575, 0.018, 18);
+    end = new CylinderGeometry(0.0575, 0.0575, 0.018, 32);
   for (const turn of [0.75, -0.75]) {
     const one = new Group();
     add(one, strip, tan);
@@ -70,8 +70,8 @@ function plaster() {
 // A medicated patch: a white pill with a blue pad.
 function patch() {
   const g = new Group();
-  add(g, new CapsuleGeometry(0.15, 0.18, 6, 14), white, [0, 0, 0], [1, 1, 0.12], [0, 0, PI / 2]);
-  add(g, new CapsuleGeometry(0.075, 0.14, 6, 14), mat("#9fd8ee", 0.7), [0, 0, 0.016], [1, 1, 0.12], [0, 0, PI / 2]);
+  add(g, new CapsuleGeometry(0.15, 0.18, 10, 28), white, [0, 0, 0], [1, 1, 0.12], [0, 0, PI / 2]);
+  add(g, new CapsuleGeometry(0.075, 0.14, 10, 28), mat("#9fd8ee", 0.7), [0, 0, 0.016], [1, 1, 0.12], [0, 0, PI / 2]);
   return g;
 }
 
@@ -84,7 +84,7 @@ function ice() {
     [0.07, -0.02],
   ])
     add(g, ball, mat("#d8f3ff", 0.1), [x, y, 0.11], [0.05, 0.04, 0.03]);
-  add(g, new CylinderGeometry(0.045, 0.05, 0.05, 20), white, [0, 0.19, 0.04], [1, 1, 1]);
+  add(g, new CylinderGeometry(0.045, 0.05, 0.05, 32), white, [0, 0.19, 0.04], [1, 1, 1]);
   add(g, ball, mat("#ef4a5a"), [0, 0.225, 0.04], [0.05, 0.025, 0.05]);
   return g;
 }
@@ -102,7 +102,7 @@ function gauze(k = 1) {
 function wrap(r: number, turns = 4) {
   const g = new Group();
   for (let i = 0; i < turns; i++)
-    add(g, new TorusGeometry(r, 0.052, 10, 28), i % 2 ? white : cream, [0, 0, (i - (turns - 1) / 2) * 0.07]);
+    add(g, new TorusGeometry(r, 0.052, 16, 56), i % 2 ? white : cream, [0, 0, (i - (turns - 1) / 2) * 0.07]);
   return g;
 }
 
@@ -199,6 +199,7 @@ const AWAY: [P3, P3][] = [
 const HOME = Object.keys(FACE) as Spot[]; // the first of AWAY, in this order
 
 const LOOK_EVERY = 0.25; // seconds between two looks at what can be seen
+const LOOK_WAIT = 0.05; // seconds after which the pixels of a look are read, whether the GPU has said so or not
 const SMALLER = 4; // the look is drawn this much smaller than the stage; 4 also makes 16 tiles, one for each mark alone
 const DISC = 0.15; // as wide as a mark
 const LEAVE = 0.15; // seconds a mark takes to shrink away before it pops up somewhere else
@@ -294,6 +295,16 @@ interface Item {
   hid: number;
 }
 
+/** Pixels on their way back from the GPU, and what the marks were like when they were drawn. */
+interface Pending {
+  sync: WebGLSync;
+  items: { it: Item; away: number | undefined; moving: boolean; off: boolean }[];
+  /** Bytes of what each of the three readings holds. */
+  sizes: number[];
+  /** Pixels of a disc that faces the camera squarely, at each probe's distance. */
+  full: number[];
+}
+
 export class Marks {
   private root = new Group(); // follows the character
   private items = new Map<Spot, Item>();
@@ -303,12 +314,20 @@ export class Marks {
   private probes = new Group(); // discs on the places a mark could go, drawn only for a look
   private looked = 0;
   private pose = "";
+  private pending: Pending | null = null;
+  private packs: WebGLBuffer[] = [];
+  private places = new WeakMap<Character, { p: Vector3; n: Vector3 }[]>();
 
   constructor(scene: Scene) {
     this.root.matrixAutoUpdate = false;
     this.root.add(this.straps);
     scene.add(this.root);
     this.probes.matrixAutoUpdate = false;
+    AWAY.forEach((_, i) => {
+      const o = new Mesh(disc, ids[i]);
+      o.matrixAutoUpdate = false;
+      this.probes.add(o);
+    });
     // A band over the forehead and two crossed over the belly.
     for (const [x, y, w, turn] of [
       [0.05, 1.15, 1.0, 0.06],
@@ -382,6 +401,7 @@ export class Marks {
    * Draws the stage small, in a corner of the canvas that the next frame paints over, to see which marks show: one
    * that stays out of sight moves to the nearest free place that shows. With a new `pose` all start at home again.
    * Every time, a moved one that the body has carried onto the face is taken off the picture.
+   * The pixels are not waited for (that would hold up the frame): a later call judges them.
    * `passing` is what does not count as in the way: particles, thrown keycaps and the viewer's own petting hand.
    */
   look(
@@ -396,12 +416,20 @@ export class Marks {
     if (pose !== this.pose) {
       this.pose = pose;
       this.looked = now; // not while the body is still on its way into the pose
+      this.pending = null;
       for (const it of this.items.values()) this.move(it, undefined);
     }
     if (!this.items.size || !this.root.visible) return;
     const due = Math.abs(now - this.looked) >= LOOK_EVERY;
     const moved = [...this.items.values()].filter((it) => it.away !== undefined && it.g.visible);
-    if (!due && !moved.length) return;
+    const gl = r.getContext() as WebGL2RenderingContext;
+    // After that long they are there, and reading them holds up nothing. Steps driven in one go, as by the tests, never
+    // hear from the GPU: only the time tells.
+    const back =
+      !!this.pending &&
+      (Math.abs(now - this.looked) >= LOOK_WAIT ||
+        gl.getSyncParameter(this.pending.sync, gl.SYNC_STATUS) === gl.SIGNALED);
+    if (!due && !back && !moved.length) return;
     scene.updateMatrixWorld();
     cam.updateMatrixWorld();
     findFace(ch.faceGroup, cam);
@@ -410,6 +438,7 @@ export class Marks {
       it.off = OFF;
       it.g.visible = false;
     }
+    if (back) this.judge(gl, cam, ch);
     if (!due) return;
     this.looked = now;
     const size = r.getSize(new Vector2());
@@ -419,14 +448,10 @@ export class Marks {
     const items = [...this.items.values()].filter((it) => it.g.visible || it.off > 0);
 
     // A disc on every place.
-    const places = AWAY.map(([from, to]) => ch.keycapPoint(from, to));
-    this.probes.clear();
+    const places = this.placesOf(ch);
     this.probes.matrix.copy(this.root.matrix);
     places.forEach(({ p, n }, i) => {
-      const o = new Mesh(disc, ids[i]);
-      o.matrixAutoUpdate = false;
-      ch.pin(p, n, o.matrix).multiply(T.makeTranslation(0, 0, 0.045));
-      this.probes.add(o);
+      ch.pin(p, n, this.probes.children[i].matrix).multiply(T.makeTranslation(0, 0, 0.045));
     });
     this.probes.updateMatrixWorld(true);
 
@@ -439,19 +464,16 @@ export class Marks {
       }),
     );
     const hidden = [this.root, ...passing].filter((o) => o.visible);
-    const gl = r.getContext();
     const [pw, ph] = [w, h].map((n) => Math.floor(n * r.getPixelRatio()));
+    const sizes: number[] = [];
+    // Into a buffer on the GPU: the call returns at once.
     const read = (across = 1) => {
-      const buf = new Uint8Array(4 * pw * ph * across ** 2);
-      gl.readPixels(0, 0, pw * across, ph * across, gl.RGBA, gl.UNSIGNED_BYTE, buf);
-      return buf;
-    };
-    /** Pixels of each id colour. */
-    const count = (buf: Uint8Array) => {
-      const n = new Array<number>(ids.length).fill(0);
-      for (let i = 0; i < buf.length; i += 4)
-        if (buf[i + 1] === 255 && buf[i + 2] === 0 && buf[i + 3] === 255 && buf[i] % 4 === 2) n[buf[i] >> 2]++;
-      return n;
+      const bytes = 4 * pw * ph * across ** 2;
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, (this.packs[sizes.length] ??= gl.createBuffer()));
+      gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes, gl.STREAM_READ);
+      gl.readPixels(0, 0, pw * across, ph * across, gl.RGBA, gl.UNSIGNED_BYTE, 0);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      sizes.push(bytes);
     };
     const shadows = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
@@ -462,21 +484,21 @@ export class Marks {
     r.clearColor();
     for (const o of hidden) o.visible = true;
     r.render(this.root, cam);
-    const seen = count(read());
+    read(); // seen
     for (const o of hidden) o.visible = false;
     r.autoClear = true;
     r.render(scene, cam);
     r.autoClear = false;
     r.clearColor();
     r.render(this.probes, cam);
-    const open = count(read()); // behind nothing of the stage; other marks are minded by their distance
+    read(); // open: behind nothing of the stage; other marks are minded by their distance
     for (const o of hidden) o.visible = true;
     r.clear();
     items.forEach((it, i) => {
       r.setViewport((i % SMALLER) * w, Math.floor(i / SMALLER) * h, w, h);
       r.render(it.g, cam); // alone: not even another mark in the way
     });
-    const whole = count(read(SMALLER));
+    read(SMALLER); // whole
     r.autoClear = true;
     r.setViewport(0, 0, size.x, size.y);
     r.shadowMap.autoUpdate = shadows;
@@ -488,17 +510,52 @@ export class Marks {
       const d = V.setFromMatrixPosition(o.matrixWorld).distanceTo(cam.position);
       return PI * (((DISC * this.root.matrix.getMaxScaleOnAxis()) / (d * tall)) * ph) ** 2;
     });
+    if (this.pending) gl.deleteSync(this.pending.sync);
+    this.pending = {
+      sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!,
+      items: items.map((it) => ({ it, away: it.away, moving: it.leave !== undefined, off: it.off > 0 })),
+      sizes,
+      full,
+    };
+    gl.flush();
+  }
+
+  private placesOf(ch: Character) {
+    let places = this.places.get(ch);
+    if (!places) this.places.set(ch, (places = AWAY.map(([from, to]) => ch.keycapPoint(from, to))));
+    return places;
+  }
+
+  // What the last look saw: a mark that has been out of sight for long enough moves.
+  private judge(gl: WebGL2RenderingContext, cam: PerspectiveCamera, ch: Character) {
+    const { sync, items: drawn, sizes, full } = this.pending!;
+    this.pending = null;
+    gl.deleteSync(sync);
+    /** Pixels of each id colour. */
+    const [seen, open, whole] = sizes.map((bytes, k) => {
+      const buf = new Uint8Array(bytes);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, this.packs[k]);
+      gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, buf);
+      gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+      const n = new Array<number>(ids.length).fill(0);
+      for (let i = 0; i < buf.length; i += 4)
+        if (buf[i + 1] === 255 && buf[i + 2] === 0 && buf[i + 3] === 255 && buf[i] % 4 === 2) n[buf[i] >> 2]++;
+      return n;
+    });
+    const places = this.placesOf(ch);
+    const items = drawn.map((d) => d.it).filter((it) => this.items.get(it.spot) === it);
     const shows = full.map((n, i) => open[i] / n);
     const going = (it: Item) => (it.leave === undefined ? it.away : it.to);
     const at = (it: Item) => {
       const k = going(it) ?? HOME.indexOf(it.spot);
       return k < 0 ? null : places[k].p;
     };
-    items.forEach((it, i) => {
-      if (it.leave !== undefined) return;
+    drawn.forEach(({ it, away, moving, off }, i) => {
+      // Not one that is gone or on its way elsewhere since it was drawn.
+      if (moving || it.leave !== undefined || it.away !== away || this.items.get(it.spot) !== it) return;
       // Off the face, covered, or only an edge-on sliver left (a wrap has a far side that never shows).
       const covered = seen[i] <= Math.max(whole[i] * (it.wrapped ? 0.28 : 0.4), full[0] * 0.2);
-      it.hid = it.off ? 2 : covered ? it.hid + 1 : Math.max(0, it.hid - 0.5); // a swinging glove uncovers it now and then
+      it.hid = off ? 2 : covered ? it.hid + 1 : Math.max(0, it.hid - 0.5); // a swinging glove uncovers it now and then
       if (it.hid < 2) return;
       const own = HOME.indexOf(it.spot);
       const from = own >= 0 ? places[own].p : V.setFromMatrixPosition(it.at).clone();
@@ -586,7 +643,7 @@ export class Marks {
   // The matrix of a spot: z points out of the body, or along the limb for a wrap.
   private place(ch: Character, it: Item, out: Matrix4) {
     if (it.away !== undefined) {
-      const { p, n } = ch.keycapPoint(...AWAY[it.away]);
+      const { p, n } = this.placesOf(ch)[it.away];
       return ch.pin(p, n, out).multiply(T.makeTranslation(0, 0, 0.065)); // over a mark it overlaps
     }
     const face = FACE[it.spot];

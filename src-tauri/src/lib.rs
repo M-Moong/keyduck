@@ -828,6 +828,10 @@ pub fn run() {
                 quit,
             });
             fit_main_window(app.handle());
+            #[cfg(target_os = "macos")]
+            if let Some(w) = app.get_webview_window("main") {
+                native::follow_display(&w); // the 3D stage is drawn at the screen's own rate
+            }
             #[cfg(all(feature = "e2e", target_os = "macos"))]
             if let Some(w) = app.get_webview_window("main") {
                 app.set_activation_policy(tauri::ActivationPolicy::Accessory);

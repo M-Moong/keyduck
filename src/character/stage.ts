@@ -34,7 +34,6 @@ export class Stage {
   private on: CharId | null = null; // who is on the stage or on the way there
   private losses = 0;
   private raf = 0;
-  private timer = 0;
   private last = 0;
   private recent: [number, number][] = []; // [time, keys] of the last second
   private shake = [0, 0, 0]; // px, px, degrees of the stage: kicked by each key report, decays in tick
@@ -52,6 +51,17 @@ export class Stage {
     // Also fires when the window is covered completely (macOS) or minimised.
     document.addEventListener("visibilitychange", () => (document.hidden ? this.sleep() : this.wake()));
     new ResizeObserver(() => this.resize()).observe(host);
+    // Moved to a screen of another density: the size stays, so the observer says nothing.
+    const density = () =>
+      matchMedia(`(resolution: ${devicePixelRatio}dppx)`).addEventListener(
+        "change",
+        () => {
+          this.resize();
+          density();
+        },
+        { once: true },
+      );
+    density();
     host.addEventListener("click", () => {
       if (this.show) return;
       this.still.squash();
@@ -481,36 +491,23 @@ export class Stage {
       const [x, y, r] = this.shake;
       this.host.style.transform = this.shake.some(Boolean) ? `translate3d(${x}px,${y}px,0) rotate(${r}deg)` : "";
     }
-    this.next(show.pet.shown || show.pet.inside ? 60 : show.want());
+    this.next();
   };
 
-  private next(fps: number) {
-    if (document.hidden || this.raf || this.timer) return;
-    if (fps >= 60) this.raf = requestAnimationFrame(this.tick);
-    else
-      this.timer = window.setTimeout(
-        () => {
-          this.timer = 0;
-          this.raf = requestAnimationFrame(this.tick);
-        },
-        1000 / fps - 4,
-      );
+  // One frame for each refresh of the screen; the motions go by the time that passed, whatever the rate.
+  private next() {
+    if (!document.hidden && !this.raf) this.raf = requestAnimationFrame(this.tick);
   }
 
   private sleep() {
     cancelAnimationFrame(this.raf);
-    clearTimeout(this.timer);
-    this.raf = this.timer = 0;
+    this.raf = 0;
   }
 
   private wake() {
-    if (!this.show || document.hidden) return;
-    if (this.timer) {
-      clearTimeout(this.timer);
-      this.timer = 0;
-    }
+    if (!this.show || this.raf || document.hidden) return;
     // After a pause the clock starts anew instead of jumping.
-    if (!this.raf) this.last = Math.max(this.last, performance.now() - 50);
-    this.next(60);
+    this.last = Math.max(this.last, performance.now() - 50);
+    this.next();
   }
 }

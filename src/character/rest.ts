@@ -46,7 +46,7 @@ const bump = (u: number) => sin(PI * clamp(u));
 
 const mat = (color: string, roughness = 0.4, more: object = {}) =>
   new MeshPhysicalMaterial({ color, roughness, clearcoat: 0.5, clearcoatRoughness: 0.25, ...more });
-const ball = new SphereGeometry(1, 24, 18);
+const ball = new SphereGeometry(1, 48, 32);
 function add(
   g: Group,
   geo: BufferGeometry,
@@ -68,7 +68,7 @@ function plaster() {
   const tan = mat("#f2bd85", 0.7),
     pad = mat("#ffe6c8", 0.8);
   const strip = new BoxGeometry(0.27, 0.115, 0.018);
-  const end = new CylinderGeometry(0.0575, 0.0575, 0.018, 18);
+  const end = new CylinderGeometry(0.0575, 0.0575, 0.018, 32);
   for (const turn of [0.75, -0.75]) {
     const one = new Group();
     add(one, strip, tan);
@@ -85,9 +85,9 @@ const group = (...parts: Group[]) => {
   return g;
 };
 const cable = (pts: number[][], r: number) =>
-  new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3().fromArray(p))), 40, r, 8);
-const cyl = (r: number, h: number, r2 = r) => new CylinderGeometry(r, r2, h, 28);
-const pill = (r: number, l: number) => new CapsuleGeometry(r, l, 6, 14);
+  new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3().fromArray(p))), 64, r, 16);
+const cyl = (r: number, h: number, r2 = r) => new CylinderGeometry(r, r2, h, 48);
+const pill = (r: number, l: number) => new CapsuleGeometry(r, l, 10, 28);
 
 /** The things each way of getting better uses, in the order of the care numbers. */
 function makeProps() {
@@ -120,7 +120,7 @@ function makeProps() {
 
   const bandage = one((g) => {
     for (let i = 0; i < 5; i++)
-      add(g, new TorusGeometry(0.2, 0.058, 10, 28), i % 2 ? white : mat("#f2eadb", 0.8), [0, 0, 0]);
+      add(g, new TorusGeometry(0.2, 0.058, 16, 56), i % 2 ? white : mat("#f2eadb", 0.8), [0, 0, 0]);
   });
 
   const drip = one((g) => {
@@ -178,11 +178,11 @@ function makeProps() {
   });
 
   const tub = one((g) => {
-    const side = new CylinderGeometry(1.55, 1.38, 0.82, 36, 1, true);
+    const side = new CylinderGeometry(1.55, 1.38, 0.82, 72, 1, true);
     add(g, side, mat("#c78a4f", 0.7, { side: DoubleSide }), [0, 0.41, 0]);
     for (const y of [0.2, 0.66])
-      add(g, new TorusGeometry(1.44 + y * 0.14, 0.04, 8, 48), dark, [0, y, 0], [1, 1, 1], [PI / 2, 0, 0]);
-    add(g, new TorusGeometry(1.55, 0.09, 12, 48), wood, [0, 0.82, 0], [1, 1, 1], [PI / 2, 0, 0]);
+      add(g, new TorusGeometry(1.44 + y * 0.14, 0.04, 14, 80), dark, [0, y, 0], [1, 1, 1], [PI / 2, 0, 0]);
+    add(g, new TorusGeometry(1.55, 0.09, 20, 80), wood, [0, 0.82, 0], [1, 1, 1], [PI / 2, 0, 0]);
     add(g, cyl(1.5, 0.04), mat("#8fd8e8", 0.08, { transparent: true, opacity: 0.75 }), [0, 0.7, 0]);
   });
   const towel = one((g) => {
@@ -191,9 +191,9 @@ function makeProps() {
   });
 
   const bowl = one((g) => {
-    const shell = new SphereGeometry(0.46, 32, 16, 0, PI * 2, PI / 2, PI / 2);
+    const shell = new SphereGeometry(0.46, 48, 24, 0, PI * 2, PI / 2, PI / 2);
     add(g, shell, mat("#4f86c6", 0.3, { side: DoubleSide }), [0, 0.34, 0], [1, 0.75, 1]);
-    add(g, new TorusGeometry(0.46, 0.035, 10, 40), white, [0, 0.34, 0], [1, 1, 1], [PI / 2, 0, 0]);
+    add(g, new TorusGeometry(0.46, 0.035, 16, 64), white, [0, 0.34, 0], [1, 1, 1], [PI / 2, 0, 0]);
     add(g, ball, mat("#fff3d6", 0.9), [0, 0.32, 0], [0.42, 0.1, 0.42]);
     add(g, ball, mat("#7fbf5a", 0.8), [0.08, 0.42, 0.05], [0.07, 0.03, 0.05]);
   });
@@ -206,7 +206,7 @@ function makeProps() {
   const halo = one((g) => {
     add(
       g,
-      new TorusGeometry(0.42, 0.05, 12, 40),
+      new TorusGeometry(0.42, 0.05, 18, 64),
       mat("#ffd24a", 0.4, { emissive: "#ffb300", emissiveIntensity: 0.5 }),
       [0, 0, 0],
       [1, 1, 1],
@@ -257,7 +257,7 @@ export class Rest {
   // Tufts that stand up round the cat's outline.
   private makeFur() {
     const f = plainSdf(CHARS.cat);
-    const tuft = new ConeGeometry(0.095, 0.24, 8).rotateX(PI / 2).translate(0, 0, 0.06);
+    const tuft = new ConeGeometry(0.095, 0.24, 20).rotateX(PI / 2).translate(0, 0, 0.06);
     const middle = [0, 0.8, -0.15];
     for (const [z, from, to, n] of [
       [-0.15, -0.35, PI + 0.35, 13],

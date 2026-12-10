@@ -27,6 +27,16 @@ export interface DevHooks {
   quiet(ms: number): void;
 }
 
+export interface Frames {
+  frames: number;
+  period: number;
+  mean: number;
+  p95: number;
+  late: number;
+  work: number;
+  worst: number;
+}
+
 type Inside = { show: Show | null; previewing: Blown | null; wake(): void };
 type Act = [id: string, label: string, run: () => void];
 
@@ -143,6 +153,46 @@ export function mountDevPanel(h: DevHooks) {
   const marksOf = (show: Show) => (show as unknown as { marks: Marks }).marks;
   const wear = (show: Show, list: wounds.Wound[]) => marksOf(show).set((show.marked = list));
   const saved = (show: Show) => wounds.load(localStorage, show.ch.id);
+
+  // Frame times of the stage for `ms`: from one drawn frame to the next, against the page's own refresh (a bare
+  // requestAnimationFrame beside it). `work` is the time spent inside a draw.
+  function measure(ms: number) {
+    return new Promise<Frames>((done) => {
+      const show = inside.show!;
+      const draw = show.draw;
+      const drawn: number[] = [];
+      const work: number[] = [];
+      const beats: number[] = [];
+      let raf = requestAnimationFrame(function beat(now) {
+        beats.push(now);
+        raf = requestAnimationFrame(beat);
+      });
+      show.draw = () => {
+        const t = performance.now();
+        draw.call(show);
+        drawn.push(t);
+        work.push(performance.now() - t);
+      };
+      window.setTimeout(() => {
+        cancelAnimationFrame(raf);
+        show.draw = draw;
+        const gaps = (all: number[]) => all.slice(1).map((t, i) => t - all[i]);
+        const at = (all: number[], q: number) => [...all].sort((a, b) => a - b)[Math.floor((all.length - 1) * q)] ?? 0;
+        const frame = gaps(drawn);
+        const period = at(gaps(beats), 0.5);
+        done({
+          frames: drawn.length,
+          period,
+          mean: frame.reduce((a, b) => a + b, 0) / (frame.length || 1),
+          p95: at(frame, 0.95),
+          late: frame.filter((t) => t > period * 1.5).length,
+          work: at(work, 0.95),
+          worst: at(work, 1),
+        });
+      }, ms);
+    });
+  }
+  Object.assign(window, { __meter: measure });
 
   // Drops whatever is being shown, so the next one starts at once. False during a real rest or before the 3D stage.
   function reset() {
@@ -466,7 +516,20 @@ export function mountDevPanel(h: DevHooks) {
   stop.type = "button";
   stop.dataset.act = "reset";
   stop.addEventListener("click", reset);
-  body.append(stop);
+  const meter = el("button", "프레임 측정 (5초)");
+  const result = el("output");
+  meter.type = "button";
+  meter.id = "meter";
+  meter.addEventListener("click", () => {
+    if (!inside.show) return;
+    meter.disabled = true;
+    result.textContent = "측정 중…";
+    void measure(5000).then((f) => {
+      meter.disabled = false;
+      result.textContent = `평균 ${f.mean.toFixed(1)}ms · p95 ${f.p95.toFixed(1)}ms · 밀린 ${f.late}/${f.frames} (주사 ${f.period.toFixed(1)}ms)`;
+    });
+  });
+  body.append(stop, meter, result);
   for (const [title, acts] of groups) {
     const group = el("details");
     const list = el("div");
