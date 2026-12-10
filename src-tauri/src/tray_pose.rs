@@ -39,7 +39,7 @@ pub fn redden(rgba: &mut [u8], level: u8) {
         2 => [229, 78, 48],
         _ => [240, 30, 30],
     };
-    for p in rgba.chunks_exact_mut(4) {
+    for p in rgba.as_chunks_mut::<4>().0 {
         if u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]) < 480 {
             p[..3].copy_from_slice(&to);
         }

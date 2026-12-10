@@ -248,7 +248,7 @@ pub fn top_keys(pairs: impl IntoIterator<Item = (String, u64)>) -> Vec<KeyCount>
         .filter(|(_, count)| *count > 0)
         .map(|(key, count)| KeyCount { key, count })
         .collect();
-    ranked.sort_by(|a, b| b.count.cmp(&a.count));
+    ranked.sort_by_key(|a| std::cmp::Reverse(a.count));
     ranked.truncate(3);
     ranked
 }

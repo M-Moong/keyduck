@@ -235,7 +235,7 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
         language: db::get_setting(conn, "language").map_err(err)?.unwrap_or_else(default_language),
         milestone_notifications: db::get_setting(conn, "milestone_notifications")
             .map_err(err)?
-            .map_or(true, |v| v == "1"),
+            .is_none_or(|v| v == "1"),
         character: db::get_setting(conn, "character").map_err(err)?.unwrap_or_else(|| "duck".into()),
         layout: db::get_setting(conn, "layout").map_err(err)?.unwrap_or_else(|| "default".into()),
         picture: picture::load(conn).map_err(err)?,
@@ -413,7 +413,7 @@ fn spawn_ticker(app: AppHandle) {
             }
 
             let running = state.tracker.lock().unwrap().is_some();
-            if beat && tick % 4 == 0 {
+            if beat && tick.is_multiple_of(4) {
                 let granted = input::permission_granted();
                 if last_granted != Some(granted) {
                     last_granted = Some(granted);
@@ -487,7 +487,7 @@ fn spawn_ticker(app: AppHandle) {
                     }
                 }
 
-                if beat && tick % 8 == 0 {
+                if beat && tick.is_multiple_of(8) {
                     let language = load_settings(&state.db.lock().unwrap()).map(|st| st.language);
                     if let Ok(language) = language {
                         show_menu(&app, &language, &s.total, running);

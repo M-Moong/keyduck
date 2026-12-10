@@ -58,7 +58,7 @@ pub fn on_tray_click(app: &AppHandle, icon: Area) {
     let Some(window) = app.get_webview_window(LABEL) else { return };
     let just_closed = app
         .try_state::<PanelState>()
-        .map_or(false, |s| s.hidden_by_focus_loss.lock().unwrap().map_or(false, |t| t.elapsed() < REOPEN_GUARD));
+        .is_some_and(|s| s.hidden_by_focus_loss.lock().unwrap().is_some_and(|t| t.elapsed() < REOPEN_GUARD));
     if window.is_visible().unwrap_or(false) || just_closed {
         hide(app);
         return;
