@@ -6,9 +6,13 @@ import catPlain from "../assets/cat-plain.png";
 import dog from "../assets/dog.png";
 import dogPlain from "../assets/dog-plain.png";
 import duck from "../assets/duck.png";
+import catHappy from "../assets/cat-happy.png";
+import dogHappy from "../assets/dog-happy.png";
+import duckHappy from "../assets/duck-happy.png";
 import duckPlain from "../assets/duck-plain.png";
 
 export const STILLS = { duck, dog, cat };
+const HAPPY = { duck: duckHappy, dog: dogHappy, cat: catHappy };
 const PLAIN = { duck: duckPlain, dog: dogPlain, cat: catPlain };
 // Same shape as the 3D face picture (FACE in chars.ts).
 const FACE_ASPECT = 1.24 / 1.12;
@@ -25,8 +29,9 @@ export class Still {
     host.prepend(this.el);
   }
 
-  set({ character, face }: Look) {
-    const src = (face ? PLAIN : STILLS)[character];
+  // A picture of the user's own covers the face, so it has no smiling version.
+  set({ character, face }: Look, happy = false) {
+    const src = (face ? PLAIN : happy ? HAPPY : STILLS)[character];
     const image = face?.image ?? null;
     if (this.shown?.src !== src || this.shown.image !== image) this.replace(src, image);
     if (!face) return;

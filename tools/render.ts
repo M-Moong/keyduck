@@ -60,6 +60,10 @@ function stills() {
     st.scene.add(ch.root);
     for (let i = 0; i < 400; i++) ch.apply({ ...REST, mouth: id === "duck" ? 0.25 : 0 }, 1 / 60);
     pictures[`${id}.png`] = shrink(snap(), 384).toDataURL();
+    // The toast dances with this one while an update installs.
+    for (let i = 0; i < 400; i++) ch.apply({ ...REST, happy: 1, mouth: id === "duck" ? 0.6 : 0.5 }, 1 / 60);
+    pictures[`${id}-happy.png`] = shrink(snap(), 384).toDataURL();
+    for (let i = 0; i < 400; i++) ch.apply({ ...REST, mouth: id === "duck" ? 0.25 : 0 }, 1 / 60);
     ch.setPicture(white);
     pictures[`${id}-plain.png`] = shrink(snap(), 384).toDataURL();
     st.scene.remove(ch.root);

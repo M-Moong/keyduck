@@ -10,7 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use crate::{panel, placement};
 
 pub const LABEL: &str = "toast";
-pub const SIZE_PT: (f64, f64) = (488.0, 96.0);
+pub const SIZE_PT: (f64, f64) = (340.0, 96.0);
 const HOLD: Duration = Duration::from_secs(5);
 
 /// Bumped on every show, so an older hide timer cannot hide a newer toast early.
