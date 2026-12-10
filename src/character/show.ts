@@ -663,6 +663,7 @@ export class Show {
       [Math.sin(a) * Math.cos(e) * d, y + Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d + 0.3],
       [Math.cos(this.now * 70) * this.quake * 0.4, y, 0.3],
     );
+    if (!this.away) this.marks.look(this.st.r, this.st.scene, cam, this.ch, this.id, this.now, [this.fx.group, this.kb.loose, this.pet.root]);
     this.st.r.render(this.st.scene, cam);
   }
 

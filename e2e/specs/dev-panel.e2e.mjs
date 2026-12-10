@@ -58,6 +58,9 @@ describe("Dev motion panel", function () {
     await $("#stage canvas").waitForExist({ timeout: 20000 });
     await browser.waitUntil(() => browser.execute(() => document.querySelector("#stage").classList.contains("live")), { timeout: 20000 });
     await browser.execute(() => {
+      // This app hears the real keyboard of the machine it runs on: someone typing would keep the character typing.
+      // The panel types through its own hold on stage.keys, so only real input stops here.
+      window.__stage.keys = () => {};
       window.__errors = [];
       addEventListener("error", (e) => window.__errors.push(String(e.message)));
       addEventListener("unhandledrejection", (e) => window.__errors.push(String(e.reason)));

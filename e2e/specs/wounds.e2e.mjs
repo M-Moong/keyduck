@@ -210,7 +210,8 @@ async function pluck(who, spots, done) {
   done({ out, healing: show.healing });
 }
 
-// A mark on a limb may be out of sight lying down: under the body, with the hand or ear it is on.
+// A mark on a limb may be out of sight lying down at its own spot, which is what is measured here: under the body,
+// with the hand or ear it is on. The stage then draws it elsewhere; wounds-poses.e2e.mjs checks that.
 const onLimb = (spot) => /^(hand|tail)/.test(spot);
 
 describe("Wounds", () => {

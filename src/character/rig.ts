@@ -333,7 +333,7 @@ export class Character {
   private prev: { x: number; y: number; z: number; yaw: number; vx: number; vy: number; vz: number; vw: number } | null = null;
   private time = 0;
   private blinkT = 9;
-  private faceGroup = new Group();
+  readonly faceGroup = new Group();
   private eyes: Eye[] = [];
   private tongue!: Group;
   private hole!: Group;
@@ -848,6 +848,13 @@ export class Character {
   surface(x: number, y: number, out: Matrix4) {
     const a = this.anchor(x, y, this.plain);
     return this.frame(new Vector3().fromArray(a.p), out, a.n);
+  }
+
+  /** The point of the keycap (as modelled) that a ray from `from` towards `to` meets, and the way out of it there. */
+  keycapPoint(from: P3, to: P3) {
+    const d = Bv.fromArray(to).sub(A.fromArray(from)).normalize().toArray();
+    const p = march(this.plain, from, d);
+    return { p: new Vector3().fromArray(p), n: new Vector3().fromArray(grad(this.plain, p)) };
   }
 
   /**

@@ -145,13 +145,15 @@ export class Fx {
   private conf: Pool;
   private zz: Pool;
   private heart: Pool;
+  /** Everything the particles are drawn with. */
+  readonly group = new Group();
   private soul = new Group();
   private haunted = false;
   /** Reduced motion: no particles except the sleeping Zs. */
   calm = false;
 
   constructor(scene: Scene, shapes: Record<string, Shape>) {
-    const g = new Group();
+    const g = this.group;
     scene.add(g);
     const soft = (c: string, o: MeshPhysicalMaterialParameters = {}) =>
       new MeshPhysicalMaterial({ color: c, roughness: 0.6, ...o });
