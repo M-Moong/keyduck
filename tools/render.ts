@@ -1,5 +1,5 @@
 // Renders every picture the app ships: stills of the characters, the app icon and the menu bar frames.
-// Run `pnpm dev`, open http://localhost:1420/tools/render.html and save what changed:
+// Run `pnpm dev`, open http://localhost:1430/tools/render.html and save what changed:
 //   src/assets/*.png, src-tauri/icons/source/*.png (then src-tauri/scripts/pack-icons.sh), src-tauri/icons/tray/*/*.png
 import {
   Group,
