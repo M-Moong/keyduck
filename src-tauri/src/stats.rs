@@ -303,11 +303,13 @@ pub fn notches_to_turns(notches: f64) -> f64 {
 }
 
 /// shortcut: trackpads have no notches, so 40 points of scroll counts as one notch; real trackpads and scroll speed differ.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS input hook reads trackpad scroll
 pub fn points_to_turns(points: f64) -> f64 {
     points.abs() / 40.0 / NOTCHES_PER_TURN
 }
 
 /// Vertical scroll to turns. Returns None for momentum events (fingers already lifted).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))] // only the macOS input hook reads trackpad scroll
 pub fn scroll_turns(continuous: bool, momentum: i64, line_delta: f64, point_delta: f64) -> Option<f64> {
     if momentum != 0 {
         return None;
