@@ -6,7 +6,8 @@ import { shots } from "../wdio.conf.mjs";
 
 const CHARS = ["duck", "dog", "cat"];
 const SEEN = 25; // percent of a mark that has to show for it to count as seen
-const FACE = 60; // percent of a mark that may lie over the face: none is parked on it
+const FACE = 60; // percent of a mark at its own place that may lie over the face
+const OFF = 0.03; // share of the marks that may be left undrawn for lack of a place off the face
 
 // The panel's buttons and the moments, in seconds after the click, at which they are looked at.
 const care = Array.from({ length: 11 }, (_, i) => i).flatMap((i) =>
@@ -99,8 +100,13 @@ async function look(who, poses, spots, enough, picture, done) {
           const W = gl.drawingBufferWidth;
           const H = gl.drawingBufferHeight;
           const buf = new Uint8Array(W * H * 4);
-          const drawn = [];
-          scene.traverse((o) => (o.isMesh || o.isPoints || o.isLine || o.isSprite) && drawn.push([o, o.visible]));
+          // What is on the stage, and whether it shows. Listed anew after every step: a mark that moves is made anew.
+          let drawn = [];
+          const gather = () => {
+            drawn = [];
+            scene.traverse((o) => (o.isMesh || o.isPoints || o.isLine || o.isSprite) && drawn.push([o, o.visible]));
+          };
+          gather();
           const only = (test) => {
             for (const [o, was] of drawn) o.visible = was && test(o);
           };
@@ -110,7 +116,7 @@ async function look(who, poses, spots, enough, picture, done) {
             for (let i = 3; i < buf.length; i += 4) if (buf[i] > 127 && (!also || also[i >> 2])) n++;
             return n;
           };
-          const rows = list.map(({ spot }) => ({ act, t, id: shown, set, spot, px: 0, seen: 0, face: 0 }));
+          const rows = list.map(({ spot }) => ({ act, t, id: shown, set, spot, px: 0, seen: 0, face: 0, moved: false, off: false, over: 0 }));
           // A swinging paw, or the body as it crawls, covers a mark for a moment: what is covered is looked at again
           // every 0.25 s, for up to a second.
           for (let again = 0; again < 5; again++) {
@@ -123,13 +129,24 @@ async function look(who, poses, spots, enough, picture, done) {
               }
               show.draw();
               scene.updateMatrixWorld();
+              gather();
             }
+            // The face as it shows: not what the body, a paw or a prop is in front of.
+            only((o) => !within(o, marks.root) && !passing.some((p) => within(o, p)));
+            r.render(scene, cam);
+            r.autoClear = false;
+            r.clearColor();
             only((o) => within(o, show.ch.faceGroup));
             r.render(scene, cam);
+            r.autoClear = true;
             pixels();
             const onFace = Uint8Array.from({ length: W * H }, (_, i) => buf[i * 4 + 3] > 127);
             for (const m of rows.filter((m) => m.seen < enough)) {
-              const g = marks.items.get(m.spot).g;
+              const it = marks.items.get(m.spot);
+              const g = it.g;
+              // Moved from its own place, and then possibly not drawn at all rather than over the face.
+              m.moved = it.away !== undefined;
+              m.off = m.moved && !g.visible;
               const mine = (o) => within(o, g);
               only(mine);
               r.render(scene, cam);
@@ -143,8 +160,10 @@ async function look(who, poses, spots, enough, picture, done) {
               r.autoClear = true;
               const share = (n) => (all ? Math.round((100 * n) / all) : 0);
               const seen = share(pixels());
-              // How much of it is drawn over the eyes, nose, bill or mouth.
-              if (seen >= m.seen) Object.assign(m, { px: all, seen, face: share(pixels(onFace)) });
+              // How much of it is drawn over the eyes, nose, bill or mouth; for a moved one every pixel counts.
+              const over = pixels(onFace);
+              if (m.moved) m.over = Math.max(m.over, over);
+              if (seen >= m.seen) Object.assign(m, { px: all, seen, face: share(over) });
             }
           }
           out.push(...rows);
@@ -179,10 +198,19 @@ async function home(who, spots, lie, done) {
     document.querySelector(`#devpanel [data-act="${act}"]`).click();
     stage.sleep();
   };
+  // The size of each mark at every step: where one changes place it has to be next to nothing.
+  const last = new Map();
+  const jumps = [];
   const run = (seconds) => {
     for (let i = 0; i < seconds * 60; i++) {
       show.step(1 / 60);
       if (i % 6 === 5) show.draw();
+      for (const it of show.marks.items.values()) {
+        const now = { away: it.away ?? -1, size: it.g.visible ? it.g.matrix.getMaxScaleOnAxis() : 0 };
+        const was = last.get(it.spot);
+        if (was && was.away !== now.away) jumps.push(Math.max(was.size, now.size));
+        last.set(it.spot, now);
+      }
     }
   };
   const away = () => [...show.marks.items.values()].filter((it) => it.away !== undefined).map((it) => it.spot);
@@ -197,6 +225,7 @@ async function home(who, spots, lie, done) {
   click("reset");
   run(6);
   out.after = away();
+  out.jumps = jumps;
   done(out);
 }
 
@@ -217,6 +246,9 @@ describe("Wounds in every pose", () => {
         const out = await browser.executeAsync(home, who, spots, lie);
         expect([lie, out.standing, out.after]).toEqual([lie, [], []]);
         expect(out.lying.length).toBeGreaterThan(0);
+        // Shrunk away, then popped up at the new place: never a jump from one to the other.
+        expect(out.jumps.length).toBeGreaterThan(0);
+        expect(Math.max(...out.jumps)).toBeLessThan(0.2);
       }
     });
 
@@ -229,10 +261,12 @@ describe("Wounds in every pose", () => {
         expect(error).toBeUndefined();
         for (const m of out.filter((m) => m.picture)) writeFileSync(join(shots, `${m.picture}.jpg`), Buffer.from(m.data.split(",")[1], "base64"));
         const rows = out.filter((m) => !m.picture);
-        if (process.env.E2E_TABLE) for (const m of rows) console.log("POSE", who, m.act, m.t, m.id, m.set, m.spot, m.px, m.seen, m.face);
-        // Getting up is a turn from one pose into another: what faces where changes faster than marks move.
-        const bad = rows.filter((m) => m.seen < SEEN || (m.face > FACE && !m.act.startsWith("getup")));
-        expect(bad.map((m) => `${m.act}@${m.t} ${m.set} ${m.spot}: seen ${m.seen} face ${m.face}`)).toEqual([]);
+        if (process.env.E2E_TABLE) for (const m of rows) console.log("POSE", who, m.act, m.t, m.id, m.set, m.spot, m.px, m.seen, m.face, +m.moved, +m.off, m.over);
+        // A moved mark is not on the face by a single pixel. One at its own place is held to the looser bound.
+        const bad = rows.filter((m) => (!m.off && m.seen < SEEN) || m.over > 0 || (!m.moved && m.face > FACE && !m.act.startsWith("getup")));
+        expect(bad.map((m) => `${m.act}@${m.t} ${m.set} ${m.spot}: seen ${m.seen} face ${m.face} moved ${m.moved} over ${m.over}`)).toEqual([]);
+        // Not being drawn is the last resort.
+        expect(rows.filter((m) => m.off).length).toBeLessThanOrEqual(rows.length * OFF);
       });
     }
 });

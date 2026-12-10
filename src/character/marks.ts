@@ -1,6 +1,7 @@
 // The marks that blow-ups and collapses leave: plasters, bandages, patches and ice packs, each at its own spot.
 // When every spot has one the character is wrapped from top to toe. Which marks there are is wounds.ts's business.
-// A mark whose own spot cannot be seen (lying on it, turned away, behind a paw or a tub) is drawn where it can.
+// A mark whose own spot cannot be seen (lying on it, turned away, behind a paw or a tub) is drawn where it can,
+// never over the face: with no such place it is not drawn until there is one.
 import {
   BoxGeometry,
   CapsuleGeometry,
@@ -9,6 +10,7 @@ import {
   Matrix4,
   Mesh,
   MeshPhysicalMaterial,
+  Box3,
   CircleGeometry,
   MeshBasicMaterial,
   Object3D,
@@ -135,6 +137,8 @@ const HOME = Object.keys(FACE) as Spot[]; // the first of AWAY, in this order
 const LOOK_EVERY = 0.25; // seconds between two looks at what can be seen
 const SMALLER = 4; // the look is drawn this much smaller than the stage; 4 also makes 16 tiles, one for each mark alone
 const DISC = 0.15; // as wide as a mark
+const LEAVE = 0.15; // seconds a mark takes to shrink away before it pops up somewhere else
+const OFF = 0.3; // seconds a mark that would cover the face stays out of sight, at least
 const disc = new CircleGeometry(DISC, 14);
 /** Flat colours that say which one a pixel belongs to. */
 const ids = Array.from({ length: 64 }, (_, i) => {
@@ -146,8 +150,56 @@ const ids = Array.from({ length: 64 }, (_, i) => {
 const M = new Matrix4();
 const T = new Matrix4();
 const V = new Vector3();
+const C = new Vector3();
 const Z = new Vector3(0, 0, 1);
 const Q = new Quaternion();
+
+/** Where the face is on the screen, in cells about two pixels wide. */
+const ACROSS = 160;
+const DOWN = 320;
+const taken = new Uint8Array(ACROSS * DOWN);
+const cell = (v: number, n: number) => Math.floor(((v + 1) / 2) * n);
+
+function findFace(face: Object3D, cam: Camera) {
+  taken.fill(0);
+  if (!face.visible) return; // a picture is worn instead
+  for (const part of face.children) {
+    // Not what is on the far side of the body: marks seen there cover nothing.
+    const out = C.setFromMatrixColumn(part.matrixWorld, 2).normalize();
+    if (!part.visible || out.dot(V.setFromMatrixPosition(part.matrixWorld).sub(cam.position).normalize()) > 0.7) continue;
+    part.traverseVisible((o) => {
+      if (!(o instanceof Mesh)) return;
+      const at = o.geometry.attributes.position;
+      for (let i = 0; i < at.count; i++) {
+        V.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).project(cam);
+        const x = cell(V.x, ACROSS);
+        const y = cell(V.y, DOWN);
+        if (x >= 0 && x < ACROSS && y >= 0 && y < DOWN) taken[y * ACROSS + x] = 1;
+      }
+    });
+  }
+}
+
+/** Whether `shape`, put at `at` in the world, would lie on the face; `room` is how many cells it has to keep clear. */
+function onFace(shape: Object3D, at: Matrix4, cam: Camera, room: number) {
+  const box = new Box3();
+  const walk = (o: Object3D, parent: Matrix4): boolean => {
+    o.updateMatrix();
+    const here = parent.clone().multiply(o.matrix);
+    if (o instanceof Mesh) {
+      o.geometry.boundingBox ?? o.geometry.computeBoundingBox();
+      const { min, max } = o.geometry.boundingBox!;
+      box.makeEmpty();
+      for (let i = 0; i < 8; i++) box.expandByPoint(V.set((i & 1 ? max : min).x, (i & 2 ? max : min).y, (i & 4 ? max : min).z).applyMatrix4(here).project(cam));
+      const to = Math.min(DOWN - 1, cell(box.max.y, DOWN) + room);
+      for (let y = Math.max(0, cell(box.min.y, DOWN) - room); y <= to; y++)
+        for (let x = Math.max(0, cell(box.min.x, ACROSS) - room); x <= Math.min(ACROSS - 1, cell(box.max.x, ACROSS) + room); x++)
+          if (taken[y * ACROSS + x]) return true;
+    }
+    return o.children.some((c) => walk(c, here));
+  };
+  return shape.children.some((c) => walk(c, at));
+}
 
 interface Item {
   spot: Spot;
@@ -157,6 +209,13 @@ interface Item {
   age: number;
   /** Where in AWAY it is while its own spot is out of sight. */
   away?: number;
+  /** Seconds it has been shrinking where it is, on its way to `to`. */
+  leave?: number;
+  to?: number;
+  /** Seconds it is still not drawn, because it would cover the face. */
+  off: number;
+  /** Where it is at its full size, in the body. */
+  at: Matrix4;
   /** How many looks in a row, about, it has been out of sight. */
   hid: number;
 }
@@ -205,7 +264,7 @@ export class Marks {
       g.matrixAutoUpdate = false;
       g.visible = false;
       this.root.add(g);
-      this.items.set(w.spot, { spot: w.spot, kind: w.kind, g, wrapped: false, age: 0, hid: 0 });
+      this.items.set(w.spot, { spot: w.spot, kind: w.kind, g, wrapped: false, age: 0, hid: 0, off: 0, at: new Matrix4() });
     }
   }
 
@@ -235,6 +294,7 @@ export class Marks {
   /**
    * Draws the stage small, in a corner of the canvas that the next frame paints over, to see which marks show: one
    * that stays out of sight moves to the nearest free place that shows. With a new `pose` all start at home again.
+   * Every time, a moved one that the body has carried onto the face is taken off the picture.
    * `passing` is what does not count as in the way: particles, thrown keycaps and the viewer's own petting hand.
    */
   look(r: WebGLRenderer, scene: Scene, cam: PerspectiveCamera, ch: Character, pose: string, now: number, passing: Object3D[]) {
@@ -243,13 +303,25 @@ export class Marks {
       this.looked = now; // not while the body is still on its way into the pose
       for (const it of this.items.values()) this.move(it, undefined);
     }
-    if (!this.items.size || !this.root.visible || Math.abs(now - this.looked) < LOOK_EVERY) return;
+    if (!this.items.size || !this.root.visible) return;
+    const due = Math.abs(now - this.looked) >= LOOK_EVERY;
+    const moved = [...this.items.values()].filter((it) => it.away !== undefined && it.g.visible);
+    if (!due && !moved.length) return;
+    scene.updateMatrixWorld();
+    cam.updateMatrixWorld();
+    findFace(ch.faceGroup, cam);
+    for (const it of moved) {
+      if (!onFace(it.g, M.multiplyMatrices(this.root.matrix, it.at), cam, 1)) continue;
+      it.off = OFF;
+      it.g.visible = false;
+    }
+    if (!due) return;
     this.looked = now;
     const size = r.getSize(new Vector2());
     const w = Math.floor(size.x / SMALLER);
     const h = Math.floor(size.y / SMALLER);
     if (w < 8 || h < 8) return;
-    const items = [...this.items.values()].filter((it) => it.g.visible);
+    const items = [...this.items.values()].filter((it) => it.g.visible || it.off > 0);
 
     // A disc on every place.
     const places = AWAY.map(([from, to]) => ch.keycapPoint(from, to));
@@ -279,36 +351,29 @@ export class Marks {
       gl.readPixels(0, 0, pw * across, ph * across, gl.RGBA, gl.UNSIGNED_BYTE, buf);
       return buf;
     };
-    /** Pixels of each id colour, only inside what `mask` has drawn when it is given. */
-    const count = (buf: Uint8Array, mask?: Uint8Array) => {
+    /** Pixels of each id colour. */
+    const count = (buf: Uint8Array) => {
       const n = new Array<number>(ids.length).fill(0);
-      for (let i = 0; i < buf.length; i += 4)
-        if (buf[i + 1] === 255 && buf[i + 2] === 0 && buf[i + 3] === 255 && buf[i] % 4 === 2 && (!mask || mask[i + 3] > 127)) n[buf[i] >> 2]++;
+      for (let i = 0; i < buf.length; i += 4) if (buf[i + 1] === 255 && buf[i + 2] === 0 && buf[i + 3] === 255 && buf[i] % 4 === 2) n[buf[i] >> 2]++;
       return n;
     };
     const shadows = r.shadowMap.autoUpdate;
     r.shadowMap.autoUpdate = false;
     r.setViewport(0, 0, w, h);
-    r.render(ch.faceGroup, cam);
-    const face = read();
     for (const o of hidden) o.visible = false;
     r.render(scene, cam); // what is in the way
     r.autoClear = false;
     r.clearColor();
     for (const o of hidden) o.visible = true;
     r.render(this.root, cam);
-    const drawn = read();
-    const seen = count(drawn);
-    const covering = count(drawn, face);
+    const seen = count(read());
     for (const o of hidden) o.visible = false;
     r.autoClear = true;
     r.render(scene, cam);
     r.autoClear = false;
     r.clearColor();
     r.render(this.probes, cam);
-    const probed = read();
-    const open = count(probed); // behind nothing of the stage; other marks are minded by their distance
-    const onFace = count(probed, face);
+    const open = count(read()); // behind nothing of the stage; other marks are minded by their distance
     for (const o of hidden) o.visible = true;
     r.clear();
     items.forEach((it, i) => {
@@ -328,32 +393,51 @@ export class Marks {
       return PI * ((DISC * this.root.matrix.getMaxScaleOnAxis()) / (d * tall) * ph) ** 2;
     });
     const shows = full.map((n, i) => open[i] / n);
-    const at = (it: Item) => (it.away !== undefined ? places[it.away].p : HOME.includes(it.spot) ? places[HOME.indexOf(it.spot)].p : null);
+    const going = (it: Item) => (it.leave === undefined ? it.away : it.to);
+    const at = (it: Item) => {
+      const k = going(it) ?? HOME.indexOf(it.spot);
+      return k < 0 ? null : places[k].p;
+    };
     items.forEach((it, i) => {
-      // Covered, or only an edge-on sliver left (a wrap has a far side that never shows). One that has moved is
-      // also no good once the body has turned it onto the face.
-      const covered = seen[i] <= Math.max(whole[i] * (it.wrapped ? 0.28 : 0.4), full[0] * 0.2) || (it.away !== undefined && covering[i] > seen[i] / 2);
-      it.hid = covered ? it.hid + 1 : Math.max(0, it.hid - 0.5); // a swinging glove uncovers it now and then
+      if (it.leave !== undefined) return;
+      // Off the face, covered, or only an edge-on sliver left (a wrap has a far side that never shows).
+      const covered = seen[i] <= Math.max(whole[i] * (it.wrapped ? 0.28 : 0.4), full[0] * 0.2);
+      it.hid = it.off ? 2 : covered ? it.hid + 1 : Math.max(0, it.hid - 0.5); // a swinging glove uncovers it now and then
       if (it.hid < 2) return;
       const own = HOME.indexOf(it.spot);
-      const from = own >= 0 ? places[own].p : V.setFromMatrixPosition(it.g.matrix);
+      const from = own >= 0 ? places[own].p : V.setFromMatrixPosition(it.at).clone();
+      const shape = it.wrapped ? new Group().add(this.pad(it)) : it.g;
       let best = -1;
       let score = -Infinity;
-      places.forEach(({ p }, k) => {
+      places.forEach(({ p, n }, k) => {
         if (k === it.away || shows[k] < 0.12) return;
         const near = Math.min(9, ...items.map((o) => (o === it ? 9 : (at(o)?.distanceTo(p) ?? 9))));
         if (near < 0.12) return;
-        // Better to overlap another mark, or the edge of the face, than to stay unseen.
-        const s = Math.min(shows[k], 0.7) * 10 - from.distanceTo(p) - Math.max(0, 0.34 - near) * 30 - (onFace[k] / (open[k] || 1)) * 20;
-        if (s > score) [best, score] = [k, s];
+        // Better to overlap another mark than to stay unseen.
+        const s = Math.min(shows[k], 0.7) * 10 - from.distanceTo(p) - Math.max(0, 0.34 - near) * 30;
+        if (s <= score) return;
+        ch.pin(p, n, M).multiply(T.makeTranslation(0, 0, 0.065));
+        M.premultiply(this.root.matrix).scale(C.setScalar(this.size(it, false)));
+        if (!onFace(shape, M, cam, 2)) [best, score] = [k, s];
       });
       if (best >= 0) this.move(it, best);
     });
   }
 
   private move(it: Item, to: number | undefined) {
-    it.away = to === HOME.indexOf(it.spot) ? undefined : to;
-    it.hid = it.away === undefined ? 0 : 1; // a new place that turns out to be hidden is left at the next look
+    if (to === HOME.indexOf(it.spot)) to = undefined;
+    it.hid = to === undefined ? 0 : 1; // a new place that turns out to be hidden is left at the next look
+    it.to = to;
+    if (to === it.away) it.leave = undefined;
+    else it.leave ??= 0;
+  }
+
+  private pad(it: Item) {
+    return this.all ? gauze(1.15) : PARTS[it.kind]();
+  }
+
+  private size(it: Item, wrapping: boolean) {
+    return wrapping ? 1 : it.spot in LIMBS || it.spot.startsWith("side") ? 0.75 : 1;
   }
 
   after(ch: Character, dt: number, visible: boolean) {
@@ -364,21 +448,28 @@ export class Marks {
     if (!visible) return;
     for (const it of this.items.values()) {
       const shown = it.spot !== this.held;
-      it.g.visible = shown;
-      if (!shown) {
-        it.age = 0;
-        continue;
+      if (it.leave !== undefined && (it.leave += dt) >= LEAVE) {
+        it.away = it.to;
+        it.leave = undefined;
+        it.age = it.off = 0;
       }
-      it.age += dt;
+      it.off = Math.max(0, it.off - dt);
+      it.g.visible = shown && !it.off;
+      // Whatever has been out of sight pops up again.
+      if (!it.g.visible) it.age = 0;
+      if (!shown) continue;
+      if (!it.off) it.age += dt;
       const round = LIMBS[it.spot]?.[0].wrap;
       const wantWrap = !!round && it.away === undefined && (this.all || it.kind === "bandage");
       if (wantWrap !== it.wrapped || !it.g.children.length) {
         it.g.clear();
-        it.g.add(wantWrap ? wrap(round.r) : this.all ? gauze(1.15) : PARTS[it.kind]());
+        it.g.add(wantWrap ? wrap(round.r) : this.pad(it));
         it.wrapped = wantWrap;
       }
       this.place(ch, it, M);
-      const k = smooth(0, 0.3, it.age) * (1 + sin(Math.min(it.age, 0.5) * PI * 2) * 0.12 * (it.age < 0.5 ? 1 : 0)) * (it.wrapped ? 1 : it.spot in LIMBS || it.spot.startsWith("side") ? 0.75 : 1);
+      const size = this.size(it, it.wrapped);
+      it.at.copy(M).scale(C.setScalar(size));
+      const k = smooth(0, 0.3, it.age) * (1 + sin(Math.min(it.age, 0.5) * PI * 2) * 0.12 * (it.age < 0.5 ? 1 : 0)) * size * (it.leave === undefined ? 1 : 1 - it.leave / LEAVE);
       it.g.matrix.copy(M).multiply(new Matrix4().makeScale(k, k, k));
       it.g.matrixWorldNeedsUpdate = true;
     }
