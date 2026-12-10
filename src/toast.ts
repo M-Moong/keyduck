@@ -1,7 +1,7 @@
 // Milestone toast: a small card the backend shows over other apps. It never takes focus.
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { lookOf } from "./character/look";
+import { lookOf, type Look } from "./character/look";
 import { Still } from "./character/still";
 import { Bag } from "./character/mood";
 import { LINES, type Line } from "./says";
@@ -11,6 +11,7 @@ const SHOW_MS = 4000; // exit starts here; the backend hides the window at 5 s
 const EXIT_MS = 260; // matches the exit animation in toast.css
 let timer = 0;
 let still: Still;
+let look: Look = { character: "duck", face: null };
 const popup = new Bag<Line>(LINES.popup);
 let offering = false; // the card offers an update: it stays, and a click does not open the dashboard
 
@@ -24,11 +25,12 @@ function exit(then?: () => void) {
 
 async function show(p: { keys: number; test: boolean }) {
   offering = false;
+  $("stage").classList.remove("dance");
   $("t-install").hidden = true;
   try {
     const s = await invoke<Settings>("get_settings");
     translate(s.language);
-    still.set(await lookOf(s));
+    still.set((look = await lookOf(s)));
   } catch {
     // keep the current language and character
   }
@@ -51,7 +53,7 @@ async function offer(version: string) {
   try {
     const s = await invoke<Settings>("get_settings");
     translate(s.language);
-    still.set(await lookOf(s));
+    still.set((look = await lookOf(s)));
   } catch {
     // keep the current language and character
   }
@@ -63,7 +65,9 @@ async function offer(version: string) {
   install.hidden = false;
   install.disabled = false;
   install.removeAttribute("aria-busy");
+  install.removeAttribute("aria-label");
   install.textContent = t("updateInstall");
+  $("stage").classList.remove("dance");
   const card = $("card");
   card.classList.remove("in", "out");
   void card.offsetWidth;
@@ -76,14 +80,22 @@ async function install() {
   const button = $("t-install") as HTMLButtonElement;
   button.disabled = true;
   button.setAttribute("aria-busy", "true"); // draws the spinner (toast.css)
-  button.textContent = t("updateBusy");
+  button.setAttribute("aria-label", t("toastUpdating"));
+  button.textContent = "";
+  setText("t-title", t("toastUpdating"));
+  still.set(look, true);
+  $("stage").classList.add("dance");
   try {
     await invoke("install_update"); // the app restarts when this succeeds
   } catch {
     button.disabled = false;
     button.removeAttribute("aria-busy");
+    button.removeAttribute("aria-label");
     button.textContent = t("updateInstall");
+    setText("t-title", t("updateTitle"));
     setText("t-line", t("updateFailed"));
+    still.set(look);
+    $("stage").classList.remove("dance");
   }
 }
 

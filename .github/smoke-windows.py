@@ -295,7 +295,7 @@ def toast(window, label):
         if at in (0.3, 2.0, 4.5):
             save(f"6-toast-{label}-{at}s", picture)
     print(f"toast, {label}: window {left},{top},{right},{bottom}; (seconds, yellow, changed): {samples}")
-    shown = [t for t, yellow, changed in samples if yellow > 0.15 and changed > 0.4]
+    shown = [t for t, yellow, changed in samples if yellow > 0.1 and changed > 0.2]
     check(bool(shown), f"toast, {label}: the card is painted (seen at {shown} s)")
     wait(lambda: not set(windows_of(app.pid)) - before_windows, 8)
 

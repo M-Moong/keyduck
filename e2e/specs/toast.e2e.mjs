@@ -28,6 +28,7 @@ const look = () =>
     const b = button.getBoundingClientRect();
     const close = document.getElementById("t-close").getBoundingClientRect();
     return {
+      narrow: window.innerWidth <= 400,
       cut,
       lines,
       // Hidden (milestone) has no box.
@@ -36,13 +37,40 @@ const look = () =>
         : {
             width: Math.round(b.width),
             gapToClose: Math.round(close.left - b.right),
+            rightOfCard: Math.round(card.right - b.right),
             offCentre: Math.round(Math.abs((b.top + b.bottom - card.top - card.bottom) / 2)),
           },
       spinner: !button.hidden && getComputedStyle(button, "::before").content !== "none",
     };
   });
 
-const full = (spinner) => ({ cut: [], lines: [1, 1], button: { width: 108, gapToClose: 10, offCentre: 0 }, spinner });
+const button = { width: 60, gapToClose: 8, rightOfCard: 41, offCentre: 0 };
+const full = (spinner) => ({ narrow: true, cut: [], lines: [1, 1], button, spinner });
+
+const pet = () =>
+  browser.execute(() => ({
+    text: document.getElementById("t-install").textContent,
+    // The last picture is the one fading in.
+    happy: [...document.querySelectorAll("#stage .still img")].at(-1).src.includes("happy"),
+    dance: getComputedStyle(document.getElementById("stage")).animationName,
+  }));
+
+// "Reduce motion" cannot be switched on from here, so its rule is applied to every screen for a moment.
+async function reduced(read) {
+  const set = (from, to) =>
+    browser.execute(
+      (a, b) => {
+        for (const sheet of document.styleSheets)
+          for (const rule of sheet.cssRules) if (rule.media?.mediaText === a) rule.media.mediaText = b;
+      },
+      from,
+      to,
+    );
+  await set("(prefers-reduced-motion: reduce)", "screen");
+  const seen = await read();
+  await set("screen", "(prefers-reduced-motion: reduce)");
+  return seen;
+}
 
 const waitText = (id, text) =>
   browser.waitUntil(() => browser.execute((i, t) => document.getElementById(i).textContent === t, id, text), {
@@ -65,9 +93,9 @@ describe("toast", () => {
   });
   after(() => invoke("set_settings", { settings }));
 
-  for (const [language, install, busy, failed] of [
-    ["ko", "설치", "설치하는 중…", "업데이트에 실패했어요. 다시 눌러 주세요."],
-    ["en", "Install", "Installing…", "Update failed. Try again."],
+  for (const [language, install, title, busy, failed] of [
+    ["ko", "설치", "업데이트 있어요", "업데이트 중…", "실패! 다시 눌러 주세요"],
+    ["en", "Install", "Update available", "Updating…", "Failed. Try again."],
   ]) {
     it(`shows every state in full (${language})`, async () => {
       await invoke("set_settings", { settings: { ...settings, language } });
@@ -76,11 +104,15 @@ describe("toast", () => {
       expect(await look()).toEqual(full(false));
 
       await browser.execute(() => document.getElementById("t-install").click());
-      await waitText("t-install", busy);
+      await waitText("t-title", busy);
+      expect(await pet()).toEqual({ text: "", happy: true, dance: "t-dance" });
+      expect(await reduced(pet)).toEqual({ text: "", happy: true, dance: "none" });
       expect(await look()).toEqual(full(true));
 
       await browser.execute(() => window.__release());
       await waitText("t-line", failed);
+      await waitText("t-title", title);
+      expect(await pet()).toEqual({ text: install, happy: false, dance: "none" });
       expect(await look()).toEqual(full(false));
     });
 
@@ -90,7 +122,7 @@ describe("toast", () => {
         await invoke("plugin:event|emit", { event: "toast-show", payload: { keys: 10_000_000, test } });
         await browser.waitUntil(() => browser.execute((t) => document.getElementById("t-tag").hidden !== t, test));
         await browser.waitUntil(() => browser.execute(() => document.getElementById("t-install").hidden));
-        expect(await look()).toEqual({ cut: [], lines: [1, 1], button: null, spinner: false });
+        expect(await look()).toEqual({ narrow: true, cut: [], lines: [1, 1], button: null, spinner: false });
       }
     });
   }
