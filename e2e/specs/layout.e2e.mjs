@@ -28,6 +28,7 @@ const visible = (sel) =>
     sel,
   );
 const pick = async (layout) => {
+  await browser.execute(() => document.querySelector("#devpanel")?.remove()); // measure the app as it ships
   await $("#open-settings").click();
   await $(`[data-set-layout="${layout}"]`).click();
   await expect($(`[data-set-layout="${layout}"]`)).toHaveAttribute("aria-pressed", "true");
