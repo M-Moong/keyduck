@@ -50,6 +50,47 @@ describe("Keyduck", () => {
     await expect($('#weapons [data-weapon="hammer"]')).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("the palm is the first weapon, and there is no fist", async () => {
+    const list = () =>
+      browser.execute(() => [...document.querySelectorAll("#weapons button")].map((b) => b.dataset.weapon));
+    expect(await list()).toEqual(["hand", "hammer", "cap", "fish", "pet"]);
+    // Someone who had the fist chosen gets the palm.
+    await browser.execute(() => {
+      localStorage.setItem("weapon", "fist");
+      location.reload();
+    });
+    await browser.waitUntil(() => browser.execute(() => !!window.__stage?.show?.ch), { timeout: 20000 });
+    await expect($('#weapons [data-weapon="hand"]')).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("a slap with the palm is felt and recorded as hand", async () => {
+    const counts = () =>
+      browser.execute(() =>
+        ["today", "total"].flatMap((d) =>
+          ["hit", "hand"].map((k) =>
+            Number(document.querySelector(`[data-${d}="${k}"]`).textContent.replace(/\D/g, "")),
+          ),
+        ),
+      );
+    await $("#tab-hits").click(); // loads the records
+    await $("#tab-typing").click();
+    const before = await counts();
+    await browser.execute(() => {
+      window.__random = Math.random;
+      Math.random = () => 0.999; // no dodge, no critical
+    });
+    await (await $("#stage canvas")).click();
+    await browser.waitUntil(() => browser.execute(() => window.__stage.show.brawl.react?.weapon === "hand"), {
+      timeout: 5000,
+      timeoutMsg: "no reaction to the palm",
+    });
+    await browser.execute(() => (Math.random = window.__random));
+    await browser.waitUntil(async () => (await counts()).every((n, i) => n === before[i] + 1), {
+      timeout: 5000,
+      timeoutMsg: `hit and hand did not go up by one from ${before}`,
+    });
+  });
+
   it("stroking the character counts one petting", async () => {
     await $('#weapons [data-weapon="pet"]').click();
     const before = await pets();

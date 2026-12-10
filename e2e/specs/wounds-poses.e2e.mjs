@@ -29,7 +29,7 @@ const POSES = [
   ["ko", [3, 6]], // it gets up by itself at 10 s
   ["kick", [3]],
   ...[0, 1, 2].map((v) => [`getup:${v}`, [1.2]]),
-  ...["hand", "fist", "hammer", "cap", "fish"].map((w) => [`crit:${w}`, [2.2]]),
+  ...["hand", "hammer", "cap", "fish"].map((w) => [`crit:${w}`, [2.2]]),
   ["lump", [2.5]],
   ["bruise", [2.5]],
   ...care,

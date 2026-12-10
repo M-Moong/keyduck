@@ -3,14 +3,13 @@
 import type { CharId } from "./chars";
 
 // "hand" is the palm; the id stays so that records of the bare hand carry on as the palm's.
-export const WEAPONS = ["hand", "fist", "hammer", "cap", "fish"] as const;
+export const WEAPONS = ["hand", "hammer", "cap", "fish"] as const;
 export type Weapon = (typeof WEAPONS)[number];
 
 export const CRIT = 0.02;
-/** Dizziness from here on: a hit adds 1, a critical 3. */
-export const WOBBLY_AT = 10;
-export const STARS_AT = 20;
-export const KO_AT = 30;
+/** A KO comes at a dizziness drawn from this range: a hit adds 1, a critical 3. */
+export const KO_MIN = 30;
+export const KO_MAX = 50;
 export const COMBO_GAP = 1.5; // a longer pause ends the combo and lets the head clear
 export const DOWN = 10; // lying after a KO; nothing that happens in the meantime makes it longer
 export const GRUDGE = 7; // without a hit this long after getting up, all is forgiven
@@ -31,10 +30,28 @@ const DODGE: Record<CharId | "guard", [number, number, number]> = {
 export class Hits {
   combo = 0;
   daze = 0;
+  /** Dizziness that knocks out; drawn anew each time it gets up from a KO. */
+  koAt: number;
+  private random: () => number;
   private last = -99;
   private downUntil = 0;
   private grudgeUntil = 0;
 
+  constructor(random: () => number = Math.random) {
+    this.random = random;
+    this.koAt = this.draw();
+  }
+
+  private draw() {
+    return KO_MIN + Math.floor(this.random() * (KO_MAX - KO_MIN + 1));
+  }
+  // Wobbly at a third of the way to the KO and seeing stars at two thirds, so that both still warn of it.
+  get wobblyAt() {
+    return Math.round(this.koAt / 3);
+  }
+  get starsAt() {
+    return Math.round((this.koAt * 2) / 3);
+  }
   get down() {
     return this.downUntil > 0;
   }
@@ -42,7 +59,7 @@ export class Hits {
     return this.grudgeUntil > 0;
   }
   get dizzy(): Dizzy {
-    return this.down ? "ko" : this.daze >= STARS_AT ? "stars" : this.daze >= WOBBLY_AT ? "wobbly" : "fine";
+    return this.down ? "ko" : this.daze >= this.starsAt ? "stars" : this.daze >= this.wobblyAt ? "wobbly" : "fine";
   }
 
   hit(now: number, who: CharId, random = Math.random): { outcome: Outcome; combo: number; ko: boolean } {
@@ -59,7 +76,7 @@ export class Hits {
     this.combo++;
     let ko = false;
     this.daze += crit ? 3 : 1;
-    if (this.daze >= KO_AT) {
+    if (this.daze >= this.koAt) {
       ko = true;
       this.daze = 0;
       this.downUntil = now + DOWN;
@@ -73,6 +90,7 @@ export class Hits {
     if (now - this.last > COMBO_GAP) this.daze = Math.max(0, this.daze - CLEARS * dt);
     if (this.down && now >= this.downUntil) {
       this.downUntil = 0;
+      this.koAt = this.draw();
       this.grudgeUntil = now + GRUDGE;
       return "up";
     }
@@ -85,6 +103,7 @@ export class Hits {
 
   /** Petting makes up at once; so does another character. */
   reset() {
+    if (this.down) this.koAt = this.draw(); // petted up from a KO
     this.combo = this.daze = this.downUntil = this.grudgeUntil = 0;
     this.last = -99;
   }

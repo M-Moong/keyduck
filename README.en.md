@@ -41,7 +41,7 @@ macOS (Apple Silicon · Intel) · Windows (64-bit)
 <table>
 <tr>
 <td width="33%" align="center" valign="top"><img src="docs/images/tired.gif" width="100%" alt="After a long rush the duck turns red, collapses and gets up again"><br><b>Reacts to typing</b><br>Collapses when rushed, dozes at rest.</td>
-<td width="33%" align="center" valign="top"><img src="docs/images/hit-en.gif" width="100%" alt="Hitting the duck with a palm, fist, hammer, keycap and giant fish"><br><b>Hitting</b><br>5 weapons; full rage means a time-out.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/hit-en.gif" width="100%" alt="Hitting the duck with a palm, hammer, keycap and giant fish"><br><b>Hitting</b><br>4 weapons; full rage means a time-out.</td>
 <td width="33%" align="center" valign="top"><img src="docs/images/pet-en.gif" width="100%" alt="Petting the duck with the heart hand"><br><b>Petting</b><br>Heal marks with the first-aid kit.</td>
 </tr>
 </table>
