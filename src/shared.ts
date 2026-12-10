@@ -59,7 +59,8 @@ const numberText = (n: Shown) => n.prefix + n.value.toLocaleString(loc(), number
 
 const shownNumber = (value: number, digits = 0, group = true, suffix = ""): Shown => ({
   value,
-  digits,
+  // A whole number after rounding has no ".0": "79", not "79.0".
+  digits: Number.isInteger(Number(value.toFixed(digits))) ? 0 : digits,
   group,
   prefix: "",
   suffix,
@@ -162,7 +163,7 @@ export function renderProgress(keys: number) {
 }
 
 export function compare(m: number): string {
-  if (m >= ROUTE_M) return t("cmpRoute", { n: (m / ROUTE_M).toFixed(2) });
+  if (m >= ROUTE_M) return t("cmpRoute", { n: (m / ROUTE_M).toFixed(2).replace(/\.00$/, "") });
   if (m >= FIELD_M) return t("cmpFields", { n: fmt(m / FIELD_M) });
   return t("cmpPct", { n: fmt((m / FIELD_M) * 100) });
 }

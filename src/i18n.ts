@@ -236,9 +236,9 @@ export const DICT: Record<Lang, Record<Key, string>> = { en, ko };
 
 // [English, Korean] names for KeyboardEvent.code values. Letters are built in keyLabel.
 export const KEY_NAMES: Record<string, [string, string]> = {
-  Space: ["Space", "스페이스"],
-  Enter: ["Enter", "엔터"],
-  NumpadEnter: ["Enter", "엔터"],
+  Space: ["Space", "Space"],
+  Enter: ["Enter", "Enter"],
+  NumpadEnter: ["Enter", "Enter"],
   Backspace: ["Backspace", "백스페이스"],
   Tab: ["Tab", "탭"],
   CapsLock: ["Caps", "캡스락"],
