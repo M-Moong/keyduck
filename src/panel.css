@@ -1,4 +1,4 @@
-/* Menu bar panel, 340x96 like the toast. Same tokens and parts as the main window (styles.css). */
+/* Menu bar panel, 340x96. Same tokens and parts as the main window (styles.css). */
 /* The window is transparent; the rounded card is the panel root and fills the window. */
 html,
 body {
