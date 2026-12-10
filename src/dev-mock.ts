@@ -1,5 +1,5 @@
 // Dev-only: fakes the Tauri IPC so the UI can be opened in a plain browser.
-// main.ts loads this under `import.meta.env.DEV` only, so it never reaches the production bundle.
+// main.ts loads this under `import.meta.env.DEV` only, outside a real Tauri window (`pnpm dev` in a browser), so it never reaches the production bundle.
 // Query params: mock=active|zero|stopped|denied, theme=light|dark, lang=ko|en,
 // grant (permission granted after 1.5s),
 // milestone (fire a milestone), typing (simulate fast typing), page=settings,

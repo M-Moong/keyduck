@@ -1015,7 +1015,8 @@ function bindUi() {
 }
 
 async function init() {
-  if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
+  if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window))
+    (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
   stage = new Stage($("stage"));
   if (DEV_PANEL) Object.assign(window, { __stage: stage, __spots: SPOTS }); // for looking at motions from a test page and from pnpm e2e
   stage.onReport = onReport;

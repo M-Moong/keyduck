@@ -133,7 +133,8 @@ async function openMain(view: "dashboard" | "settings") {
 }
 
 async function init() {
-  if (import.meta.env.DEV) (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
+  if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window))
+    (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
   cap = new Keycap($("stage"));
 
   try {
