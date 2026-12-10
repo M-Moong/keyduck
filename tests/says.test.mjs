@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { greetings, HEAL_LINES, LINES, occasions, RAGE_LINES, REST_LINES, VISIT_LINES } from "../src/says.ts";
 
 const DAY = { hour: 15, weekday: 3, keys: 100, clicks: 10, metres: 5, wheel: 3, minutes: 5, rate: 1, character: "duck" };

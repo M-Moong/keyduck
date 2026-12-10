@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { add, kindOf, KIT_AT, load, pickSpot, save, SPOTS, wrapped } from "../src/character/wounds.ts";
 
 const memory = () => {

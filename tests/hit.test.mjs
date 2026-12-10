@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { CRIT, DOWN, GRUDGE, Hits, KO_AT, STARS_AT, WEAPONS, WOBBLY_AT } from "../src/character/hit.ts";
 import { DICT } from "../src/i18n.ts";
 import { HIT_LINES, LINES } from "../src/says.ts";

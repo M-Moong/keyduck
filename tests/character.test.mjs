@@ -1,6 +1,6 @@
 // Run with `pnpm test`.
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { Change } from "../src/character/change.ts";
 import { Bag, level, Mood } from "../src/character/mood.ts";
 

@@ -1,0 +1,5 @@
+# Docs are hand-written; the Rust side is formatted by rustfmt.
+*.md
+pnpm-lock.yaml
+dist
+src-tauri
