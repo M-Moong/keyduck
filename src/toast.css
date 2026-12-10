@@ -98,6 +98,21 @@ body.toast-body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.t-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.t-row .t-line {
+  min-width: 0;
+  flex: 1;
+}
+/* Next to the install button the line may take two lines instead of cutting off. */
+.t-line:has(+ .t-install:not([hidden])) {
+  white-space: normal;
+  word-break: keep-all;
+  line-height: 1.25;
+}
 .t-close {
   flex: none;
   width: 26px;
@@ -122,4 +137,22 @@ body.toast-body {
 }
 .t-install:disabled {
   opacity: 0.6;
+}
+/* With reduced motion (styles.css) the ring stays still. */
+.t-install[aria-busy="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  vertical-align: -1px;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+  border-radius: 50%;
+  animation: t-spin 800ms cubic-bezier(0.5, 0.15, 0.5, 0.85) infinite;
+}
+@keyframes t-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

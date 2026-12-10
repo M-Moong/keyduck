@@ -62,6 +62,7 @@ async function offer(version: string) {
   const install = $("t-install") as HTMLButtonElement;
   install.hidden = false;
   install.disabled = false;
+  install.removeAttribute("aria-busy");
   install.textContent = t("updateInstall");
   const card = $("card");
   card.classList.remove("in", "out");
@@ -74,11 +75,13 @@ async function offer(version: string) {
 async function install() {
   const button = $("t-install") as HTMLButtonElement;
   button.disabled = true;
+  button.setAttribute("aria-busy", "true"); // draws the spinner (toast.css)
   button.textContent = t("updateBusy");
   try {
     await invoke("install_update"); // the app restarts when this succeeds
   } catch {
     button.disabled = false;
+    button.removeAttribute("aria-busy");
     button.textContent = t("updateInstall");
     setText("t-line", t("updateFailed"));
   }
