@@ -278,9 +278,9 @@ def card_pixels(picture, before, left, top):
 
 def toast(window, label):
     """Clicks the test button and watches the screen: the card itself must appear, not only its window."""
-    x, y, width, _ = in_window(window)
+    x, y, width, height = in_window(window)
     before_windows, before = set(windows_of(app.pid)), grab()
-    click_at(x + width - 124, y + 602)  # "Send test notification", below "Preview the care scene" (English, 880 px wide)
+    click_at(x + width - 124, y + height - 105)  # "Send test notification", above the last (update) row (English, 880 px wide)
     if not wait(lambda: set(windows_of(app.pid)) - before_windows, 5):
         check(False, f"toast, {label}: its window appears")
         return
@@ -302,11 +302,17 @@ def toast(window, label):
 
 def settings_and_toast(window):
     focus(window)
-    x, y, width, _ = in_window(window)
+    x, y, width, height = in_window(window)
     scene = max(270, width * 0.36)  # the left column, with the gear at its top right
     click_at(x + scene - 36, y + 34)
     time.sleep(2)
     shot("5-settings")
+    # The rows are taller than the window: the test button is clicked with the page scrolled to its end.
+    user32.SetCursorPos(x + width - 200, y + height // 2)
+    for _ in range(20):
+        mouse(0x0800, data=-120)
+    time.sleep(2)
+    shot("5-settings-end")
     # Windows with "animation effects" off asks pages for reduced motion: the card must show either way.
     animations = wintypes.BOOL()
     user32.SystemParametersInfoW(0x1042, 0, ctypes.byref(animations), 0)
@@ -418,7 +424,10 @@ def fits(window):
 
 app = subprocess.Popen([EXE])
 try:
-    check(wait(lambda: os.path.exists(DB), 20), "the database file appears")
+    # The app opens it after its first web view is made, which took over 20 s on a slow runner.
+    started = time.time()
+    check(wait(lambda: os.path.exists(DB), 60), "the database file appears")
+    print(f"database: waited {time.time() - started:.1f} s")
     check(wait(lambda: main_window(app.pid), 20), "the dashboard window appears")
     if not main_window(app.pid):
         sys.exit("no dashboard window")
