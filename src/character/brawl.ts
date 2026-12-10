@@ -222,6 +222,11 @@ export class Brawl {
   }
 
   /** How fast the hand sweeps over the character, in half bodies a second; 0 when it is not on it. */
+  /** The body is still posed by the hand: stroked, or on its way back from it. */
+  get rubbing() {
+    return this.rub.k > 0.01;
+  }
+
   get rubSpeed() {
     return this.rub.on ? Math.min(3, Math.hypot(this.rub.vx, this.rub.vy)) : 0;
   }

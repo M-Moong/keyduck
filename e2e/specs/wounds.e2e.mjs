@@ -243,6 +243,79 @@ async function pluck(who, spots, done) {
   done({ out, healing: show.healing });
 }
 
+// Runs in the page: bandages on both hands, then the petting hand pressed at `at` (as in Show.locate), and let go.
+async function stroke(who, at, motion, done) {
+  const stage = window.__stage;
+  const show = stage.show;
+  stage.sleep();
+  stage.chars.delete(who);
+  show.character(await stage.built(show, who));
+  show.setRunning(true);
+  show.setCalm(false);
+  show.rage(0, null);
+  show.play(motion);
+  show.marked = ["handL", "handR"].map((spot) => ({ spot, kind: "bandage" }));
+  show.marks.set(show.marked);
+  localStorage.setItem(`wounds.${who}`, JSON.stringify(show.marked));
+  const run = (seconds) => {
+    for (let i = 0; i < seconds * 60; i++) {
+      if (show.pet.down) show.pet.point(point[0] + 12 * Math.sin(i / 5), point[1], true); // rubbing, not only held
+      show.step(1 / 60);
+      if (i % 6 === 5) show.draw(); // the stage looks at what can be seen as it draws
+    }
+  };
+  let point;
+  run(2);
+  let near = Infinity;
+  for (let y = 0; y < show.frame.height; y += 4)
+    for (let x = 0; x < show.frame.width; x += 4) {
+      const a = show.locate(x, y);
+      const d = a ? Math.hypot(a.x - at[0], a.y - at[1]) : Infinity;
+      if (d < near) [near, point] = [d, [x, y]];
+    }
+  show.petTool = true;
+  show.pet.point(...point, true);
+  show.pet.down = motion === "idle"; // pressing would get a knocked-out one up: it only hovers over that
+  run(3);
+  show.pet.point(...point, true);
+  show.step(1 / 60);
+
+  // Of the pixels of the hand drawn alone, how many the stage's own picture shows.
+  const { r, scene, cam } = show.st;
+  const gl = r.getContext();
+  const pixels = () => {
+    const buf = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+    gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+    return buf;
+  };
+  show.draw();
+  const whole = pixels();
+  const others = scene.children.filter((o) => o.visible && o !== show.pet.root && !o.isLight);
+  for (const o of others) o.visible = false;
+  r.render(scene, cam);
+  const hand = pixels();
+  for (const o of others) o.visible = true;
+  let all = 0;
+  let seen = 0;
+  for (let i = 0; i < hand.length; i += 4) {
+    if (hand[i + 3] < 255) continue; // not the soft edge
+    all++;
+    if ([0, 1, 2].every((k) => Math.abs(hand[i + k] - whole[i + k]) <= 8)) seen++;
+  }
+
+  show.pet.down = false;
+  show.pet.point(0, 0, false);
+  show.petTool = false;
+  run(4);
+  done({
+    all,
+    seen: Math.round((100 * seen) / (all || 1)),
+    saved: JSON.parse(localStorage.getItem(`wounds.${who}`) ?? "null"),
+    marked: show.marked.length,
+    drawn: [...show.marks.items.values()].filter((it) => it.g.visible && it.wrapped && it.away === undefined).length,
+  });
+}
+
 // A mark on a limb may be out of sight lying down at its own spot, which is what is measured here: under the body,
 // with the hand or ear it is on. The stage then draws it elsewhere; wounds-poses.e2e.mjs checks that.
 const onLimb = (spot) => /^(hand|tail)/.test(spot);
@@ -307,6 +380,26 @@ describe("Wounds", function () {
         }
         expect(bad).toEqual([]);
       });
+
+  // Forehead, cheek, belly (the dog rolls over there, paws up), and over one that lies knocked out.
+  const PLACES = [
+    ["forehead", [0, 0.9], "idle"],
+    ["cheek", [0.8, -0.3], "idle"],
+    ["belly", [0, -0.8], "idle"],
+    ["lying", [0, 0], "down"],
+  ];
+  for (const who of CHARS)
+    it(`${who}: the petting hand stays in sight and the bandages stay on`, async function () {
+      for (const [name, at, motion] of PLACES) {
+        const m = await browser.executeAsync(stroke, who, at, motion);
+        if (process.env.E2E_TABLE) console.log("PET", who, name, JSON.stringify(m));
+        expect(m.all).toBeGreaterThan(500);
+        expect([name, m.seen >= 95 || m.seen]).toEqual([name, true]);
+        expect([name, m.marked, m.saved?.length]).toEqual([name, 2, 2]);
+        // Knocked out, the arms are under the body: the marks may then be elsewhere or out of sight.
+        if (motion === "idle") expect([name, m.drawn]).toEqual([name, 2]);
+      }
+    });
 
   for (const who of CHARS)
     it(`${who}: first aid takes each of the twelve off at a click on it`, async function () {
