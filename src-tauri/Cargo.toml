@@ -1,6 +1,6 @@
 [package]
 name = "desktrace"
-version = "1.2.0"
+version = "1.3.0"
 description = "Daily keyboard and mouse usage counter"
 authors = []
 license = "GPL-3.0-only"
