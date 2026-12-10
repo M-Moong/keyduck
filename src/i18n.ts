@@ -250,6 +250,7 @@ export const KEY_NAMES: Record<string, [string, string]> = {
   AltRight: ["Alt", "알트"],
   MetaLeft: ["Cmd", "커맨드"],
   MetaRight: ["Cmd", "커맨드"],
+  Fn: ["Fn", "Fn"],
   Escape: ["Esc", "Esc"],
   Delete: ["Delete", "Delete"],
   ArrowUp: ["↑", "↑"],

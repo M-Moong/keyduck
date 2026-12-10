@@ -183,6 +183,8 @@ export function keyLabel(code: string): string {
   }
   const digit = /^(?:Digit|Numpad)(\d)$/.exec(code)?.[1];
   if (digit) return digit;
+  // The same physical key is Cmd on a Mac and the Windows key on a PC.
+  if (code.startsWith("Meta") && navigator.userAgent.includes("Windows")) return "Win";
   const names = KEY_NAMES[code];
   return names ? names[state.lang === "ko" ? 1 : 0] : code;
 }

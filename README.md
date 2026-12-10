@@ -109,7 +109,7 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 | 어떻게 삭제하나요? | 메뉴에서 **종료**하고 앱을 지운 뒤(Windows는 설정에서 제거) 데이터 폴더를 지워요. |
 | 창을 닫았는데 어디 갔나요? | 메뉴 막대·트레이의 키보드 아이콘을 누르거나 다시 실행해요. Windows는 **^** 뒤에 숨어 있을 수 있어요. |
 | 어제 기록도 볼 수 있나요? | 아니요, 오늘만 보여 줘요(때리기 누적은 예외). |
-| 어떤 키를 세나요? | 누르고 있어도 한 번이에요. macOS는 Shift·Control·Option·Command·Caps Lock을 세지 않고, Windows는 합계에만 넣어요. |
+| 어떤 키를 세나요? | 누르고 있어도 한 번이에요. Shift·Control·Option·Command·Caps Lock·Fn 같은 조합 키도 세요. Windows에서는 Fn이 컴퓨터에 전달되지 않아 세지 못해요. |
 
 </details>
 

@@ -100,7 +100,12 @@ fn key_name(scan: u32, extended: bool) -> Option<&'static str> {
             0x4F => "End",
             0x50 => "ArrowDown",
             0x51 => "PageDown",
+            0x1D => "ControlRight",
+            0x36 => "ShiftRight",
+            0x38 => "AltRight",
             0x53 => "Delete",
+            0x5B => "MetaLeft",
+            0x5C => "MetaRight",
             _ => return None,
         });
     }
@@ -133,6 +138,7 @@ fn key_name(scan: u32, extended: bool) -> Option<&'static str> {
         0x1A => "BracketLeft",
         0x1B => "BracketRight",
         0x1C => "Enter",
+        0x1D => "ControlLeft",
         0x1E => "KeyA",
         0x1F => "KeyS",
         0x20 => "KeyD",
@@ -145,6 +151,7 @@ fn key_name(scan: u32, extended: bool) -> Option<&'static str> {
         0x27 => "Semicolon",
         0x28 => "Quote",
         0x29 => "Backquote",
+        0x2A => "ShiftLeft",
         0x2B => "Backslash",
         0x2C => "KeyZ",
         0x2D => "KeyX",
@@ -156,7 +163,10 @@ fn key_name(scan: u32, extended: bool) -> Option<&'static str> {
         0x33 => "Comma",
         0x34 => "Period",
         0x35 => "Slash",
+        0x36 => "ShiftRight",
+        0x38 => "AltLeft",
         0x39 => "Space",
+        0x3A => "CapsLock",
         _ => return None,
     })
 }
@@ -190,6 +200,24 @@ mod tests {
                     assert!(key_index(n).is_some(), "{n} is not in KEY_CODES");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn modifiers_are_ranked_left_and_right_apart() {
+        let mut hook = Hook::default();
+        for (scan, extended, expected) in [
+            (0x2A, false, "ShiftLeft"),
+            (0x36, true, "ShiftRight"),
+            (0x1D, false, "ControlLeft"),
+            (0x1D, true, "ControlRight"),
+            (0x38, false, "AltLeft"),
+            (0x38, true, "AltRight"),
+            (0x5B, true, "MetaLeft"),
+            (0x5C, true, "MetaRight"),
+            (0x3A, false, "CapsLock"),
+        ] {
+            assert_eq!(name(hook.key(scan, 0, extended, true)), Some(expected));
         }
     }
 

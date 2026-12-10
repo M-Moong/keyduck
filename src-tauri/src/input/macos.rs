@@ -17,8 +17,8 @@ use core_foundation::mach_port::CFMachPortRef;
 use core_foundation::runloop::{kCFRunLoopCommonModes, kCFRunLoopDefaultMode, CFRunLoop};
 use core_foundation::string::{CFString, CFStringRef};
 use core_graphics::event::{
-    CGEvent, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType, CallbackResult,
-    EventField,
+    CGEvent, CGEventFlags, CGEventTap, CGEventTapLocation, CGEventTapOptions, CGEventTapPlacement, CGEventType,
+    CallbackResult, EventField,
 };
 
 use crate::stats::{in_language, scroll_turns, Button, InputEvent, Pending};
@@ -150,6 +150,7 @@ pub fn start(sink: Arc<Pending>) -> Result<Listener, String> {
     let thread = std::thread::spawn(move || {
         let events = vec![
             CGEventType::KeyDown,
+            CGEventType::FlagsChanged,
             CGEventType::LeftMouseDown,
             CGEventType::RightMouseDown,
             CGEventType::OtherMouseDown,
@@ -277,6 +278,16 @@ fn mac_key_name(code: u16) -> Option<&'static str> {
         0x32 => "Backquote",
         0x33 => "Backspace",
         0x35 => "Escape",
+        0x36 => "MetaRight",
+        0x37 => "MetaLeft",
+        0x38 => "ShiftLeft",
+        0x39 => "CapsLock",
+        0x3A => "AltLeft",
+        0x3B => "ControlLeft",
+        0x3C => "ShiftRight",
+        0x3D => "AltRight",
+        0x3E => "ControlRight",
+        0x3F => "Fn",
         0x73 => "Home",
         0x74 => "PageUp",
         0x75 => "Delete",
@@ -288,6 +299,26 @@ fn mac_key_name(code: u16) -> Option<&'static str> {
         0x7E => "ArrowUp",
         _ => return None,
     })
+}
+
+/// The key a flagsChanged event pressed down, `None` for a release. Such events never auto-repeat.
+fn modifier_press(code: u16, flags: u64) -> Option<&'static str> {
+    // The key's own bit, left and right apart (NX_DEVICE* in IOKit/hidsystem/IOLLEvent.h).
+    let down = match code {
+        // Caps Lock sends one event per press and its flag is the lock light, not the key.
+        0x39 => return mac_key_name(code),
+        0x3B => 0x0001,
+        0x38 => 0x0002,
+        0x3C => 0x0004,
+        0x37 => 0x0008,
+        0x36 => 0x0010,
+        0x3A => 0x0020,
+        0x3D => 0x0040,
+        0x3E => 0x2000,
+        0x3F => CGEventFlags::CGEventFlagSecondaryFn.bits(),
+        _ => return None,
+    };
+    mac_key_name(code).filter(|_| flags & down != 0)
 }
 
 #[cfg(test)]
@@ -321,16 +352,46 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn a_modifier_counts_when_pressed_not_when_released() {
+        let fn_bit = CGEventFlags::CGEventFlagSecondaryFn.bits();
+        for (code, bit, name) in [
+            (0x38, 0x0002, "ShiftLeft"),
+            (0x3C, 0x0004, "ShiftRight"),
+            (0x3B, 0x0001, "ControlLeft"),
+            (0x3E, 0x2000, "ControlRight"),
+            (0x3A, 0x0020, "AltLeft"),
+            (0x3D, 0x0040, "AltRight"),
+            (0x37, 0x0008, "MetaLeft"),
+            (0x36, 0x0010, "MetaRight"),
+            (0x3F, fn_bit, "Fn"),
+        ] {
+            assert_eq!(modifier_press(code, bit), Some(name));
+            assert_eq!(modifier_press(code, 0), None, "{name} released");
+        }
+        // Left Shift let go while right Shift is still held.
+        assert_eq!(modifier_press(0x38, 0x0002_0004), None);
+        // Caps Lock: one event per press, whether it turns the light on or off.
+        assert_eq!(modifier_press(0x39, 0x0001_0000), Some("CapsLock"));
+        assert_eq!(modifier_press(0x39, 0), Some("CapsLock"));
+        assert_eq!(modifier_press(0x00, u64::MAX), None, "not a modifier");
+    }
 }
 
 fn to_input_event(etype: CGEventType, event: &CGEvent) -> Option<InputEvent> {
     match etype {
+        CGEventType::FlagsChanged => {
+            let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
+            modifier_press(code as u16, event.get_flags().bits()).map(|name| InputEvent::Key(Some(name)))
+        }
         CGEventType::KeyDown => {
-            // Auto-repeat is holding a key down, not a new press.
-            if event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT) != 0 {
+            let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
+            // Auto-repeat is holding a key down, not a new press. 0xB3 is the extra key-down some Macs
+            // send for the Fn (globe) key, which flagsChanged has already counted.
+            if event.get_integer_value_field(EventField::KEYBOARD_EVENT_AUTOREPEAT) != 0 || code == 0xB3 {
                 None
             } else {
-                let code = event.get_integer_value_field(EventField::KEYBOARD_EVENT_KEYCODE);
                 let language = match LANGUAGE.load(Ordering::Relaxed) {
                     0 => None,
                     n => Some(n == 2),
