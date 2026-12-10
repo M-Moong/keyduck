@@ -4,6 +4,7 @@ const CHARS = ["duck", "dog", "cat"];
 // How the character is held while it is measured; `rest` plays a rest of the rage gauge `at` seconds in.
 const POSES = {
   stand: { motion: "idle" },
+  "glancing left": { motion: "idle", gaze: { x: -1, y: 0.6 } }, // brings the left eye towards the marks there
   knockout: { motion: "down" },
   "exhausted lying": { rest: { care: 2 }, at: 4 }, // the "timber" collapse
   "resting lying": { rest: { care: 3 }, at: 9 }, // the drip, on its side
@@ -30,6 +31,8 @@ async function measure(who, pose, spots, kinds, shot, done) {
   const run = (seconds) => {
     for (let i = 0; i < seconds * 60; i++) show.step(1 / 60);
   };
+  // The glance of the test before would stay: its next one is due by a clock that is set back here.
+  [show.lookTo, show.lookNext] = pose.gaze ? [pose.gaze, 1e9] : [{ x: 0, y: 0 }, 0];
   run(1);
   if (pose.rest)
     show.rage(100, {
@@ -244,7 +247,9 @@ async function pluck(who, spots, done) {
 // with the hand or ear it is on. The stage then draws it elsewhere; wounds-poses.e2e.mjs checks that.
 const onLimb = (spot) => /^(hand|tail)/.test(spot);
 
-describe("Wounds", () => {
+describe("Wounds", function () {
+  // On the suite: WDIO reads a test's time limit before its body runs, so this.timeout() inside one does nothing.
+  this.timeout(60000);
   let spots;
   const kinds = ["plaster", "bandage", "patch", "ice"];
   before(async () => {
@@ -261,7 +266,6 @@ describe("Wounds", () => {
   for (const who of CHARS)
     for (const [name, pose] of Object.entries(POSES))
       it(`${who} ${name}: every mark is on the body, clear of the face`, async function () {
-        this.timeout(60000);
         const rows = await browser.executeAsync(measure, who, pose, spots, kinds, !!process.env.E2E_SHOT);
         if (process.env.E2E_TABLE)
           for (const m of rows)
@@ -306,7 +310,6 @@ describe("Wounds", () => {
 
   for (const who of CHARS)
     it(`${who}: first aid takes each of the twelve off at a click on it`, async function () {
-      this.timeout(60000);
       const { out, healing } = await browser.executeAsync(pluck, who, spots);
       expect(out.filter((c) => !c.gone || c.took !== 1)).toEqual([]);
       expect(out.length).toBe(12);

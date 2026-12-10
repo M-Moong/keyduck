@@ -217,6 +217,8 @@ async function home(who, spots, lie, done) {
   stage.chars.delete(who);
   show.character(await stage.built(show, who));
   show.petTool = false;
+  // No fidgets: a paw at a cheek moves the mark there, rightly, and it stays moved until the pose changes.
+  show.fidNext = Infinity;
   const click = (act) => {
     document.querySelector(`#devpanel [data-act="${act}"]`).click();
     stage.sleep();
@@ -249,10 +251,13 @@ async function home(who, spots, lie, done) {
   run(6);
   out.after = away();
   out.jumps = jumps;
+  show.fidNext = 3;
   done(out);
 }
 
-describe("Wounds in every pose", () => {
+describe("Wounds in every pose", function () {
+  // On the suite: WDIO reads a test's time limit before its body runs, so this.timeout() inside one does nothing.
+  this.timeout(120000);
   let spots;
   before(async () => {
     await browser.switchToWindow("main");
@@ -267,7 +272,6 @@ describe("Wounds in every pose", () => {
 
   for (const who of CHARS)
     it(`${who}: marks are at their own places standing, and back there after lying down`, async function () {
-      this.timeout(60000);
       for (const lie of ["ko", "motion:sleep", "motion:rest"]) {
         const out = await browser.executeAsync(home, who, spots, lie);
         expect([lie, out.standing, out.after]).toEqual([lie, [], []]);
@@ -282,7 +286,6 @@ describe("Wounds in every pose", () => {
     for (let from = 0; from < POSES.length; from += 12) {
       const some = POSES.slice(from, from + 12);
       it(`${who}: every mark can be seen, ${some[0][0]} to ${some.at(-1)[0]}`, async function () {
-        this.timeout(120000);
         const { out, error } = await browser.executeAsync(look, who, some, spots, SEEN, !!process.env.E2E_SHOT);
         expect(error).toBeUndefined();
         for (const m of out.filter((m) => m.picture))
