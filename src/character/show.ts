@@ -1,5 +1,5 @@
 // Director: turns key presses into motions and blends between them.
-import { Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, Vector3 } from "three";
+import { Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, Vector3, type Light } from "three";
 import { PetHand } from "./pethand";
 import { Brawl } from "./brawl";
 import { Change } from "./change";
@@ -709,12 +709,20 @@ export class Show {
       [Math.sin(a) * Math.cos(e) * d, y + Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d + 0.3],
       [Math.cos(this.now * 70) * this.quake * 0.4, y, 0.3],
     );
+    const { r, scene } = this.st;
+    // Stroking is a pose of its own: marks that its paws moved elsewhere go back home when it ends.
+    const pose = this.brawl.rubbing ? `${this.id} rub` : this.id;
     if (!this.away)
-      this.marks.look(this.st.r, this.st.scene, cam, this.ch, this.id, this.now, [
-        this.fx.group,
-        this.kb.loose,
-        this.pet.root,
-      ]);
-    this.st.r.render(this.st.scene, cam);
+      this.marks.look(r, scene, cam, this.ch, pose, this.now, [this.fx.group, this.kb.loose, this.pet.root]);
+    r.render(scene, cam);
+    if (!this.pet.shown) return;
+    // The hand once more, over everything: where the body curves back or bulges out, it would sink out of sight.
+    const rest = scene.children.filter((o) => o.visible && o !== this.pet.root && !(o as Light).isLight);
+    for (const o of rest) o.visible = false;
+    r.autoClear = r.shadowMap.autoUpdate = false;
+    r.clearDepth();
+    r.render(scene, cam);
+    r.autoClear = r.shadowMap.autoUpdate = true;
+    for (const o of rest) o.visible = true;
   }
 }

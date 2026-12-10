@@ -10,7 +10,7 @@ const rectOf = (sel) =>
     const r = document.querySelector(s).getBoundingClientRect();
     return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height };
   }, sel);
-const overlap = (a, b) => a.l < b.r - 1 && b.l < a.r - 1 && a.t < b.b - 1 && b.t < a.b - 1;
+const GROUPS = 12;
 const invoke = (cmd) => browser.executeAsync((c, done) => window.__TAURI__.core.invoke(c).then(done), cmd);
 const click = (act) => browser.execute((a) => document.querySelector(`#devpanel [data-act="${a}"]`).click(), act);
 
@@ -102,36 +102,48 @@ describe("Dev motion panel", function () {
     });
   });
 
-  const places = async (layout, others) => {
-    await browser.execute((l) => (document.documentElement.dataset.layout = l), layout);
-    await browser.execute(() =>
-      document.querySelectorAll("#devpanel, #devpanel details").forEach((d, i) => (d.open = i < 2)),
-    );
-    await browser.pause(900);
-    const p = await browser.execute(() => ({
-      w: innerWidth,
-      h: innerHeight,
-      scroll: document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth,
-    }));
-    const panel = await rectOf("#devpanel");
-    expect(p.scroll).toBe(false);
-    expect(panel.l).toBeGreaterThanOrEqual(0);
-    expect(panel.b).toBeLessThanOrEqual(p.h);
-    expect(panel.r).toBeLessThan(p.w * 0.45); // on the left
-    expect(panel.h).toBeGreaterThan(80);
-    for (const s of others) expect([s, overlap(panel, await rectOf(s))]).toEqual([s, false]);
-    return p;
-  };
-
   for (const [w, h] of [
     [880, 740],
     [800, 700],
   ]) {
-    it(`open panel covers nothing at ${w}x${h}`, async () => {
+    it(`panel sits under the app at ${w}x${h}, every group open`, async () => {
       await browser.setWindowSize(w, h);
-      await places("default", [".sheet", "#stage", "#weapons", ".controls", ".say"]);
-      expect((await rectOf("#stage")).h).toBeGreaterThan(230); // the character keeps its room
-      await places("hud", ["#page-typing > .hero", ".top", ".stats", "#weapons", ".tabs"]);
+      for (const layout of ["default", "hud"]) {
+        await browser.execute((l) => (document.documentElement.dataset.layout = l), layout);
+        await browser.pause(900);
+        const p = await browser.execute(() => {
+          const panel = document.querySelector("#devpanel");
+          const buttons = [...panel.querySelectorAll("button")];
+          return {
+            w: innerWidth,
+            sideways: document.documentElement.scrollWidth > innerWidth || panel.scrollWidth > panel.clientWidth,
+            folds: panel.querySelectorAll("details").length,
+            groups: panel.querySelectorAll("section").length,
+            shown: buttons.filter((b) => b.getBoundingClientRect().height > 0).length,
+            buttons: buttons.length,
+          };
+        });
+        expect([p.sideways, p.folds, p.groups]).toEqual([false, 0, GROUPS]);
+        expect(p.shown).toBe(p.buttons);
+        const app = await rectOf(".app");
+        const panel = await rectOf("#devpanel");
+        expect(app.h).toBeGreaterThanOrEqual(700); // the dashboard keeps its room
+        expect(panel.t).toBeGreaterThanOrEqual(app.b - 1);
+        expect(panel.w).toBeGreaterThanOrEqual(p.w - 1);
+        // Scrolled to the end, the last button is whole and on screen.
+        const end = await browser.execute(() => {
+          const panel = document.querySelector("#devpanel");
+          panel.scrollTop = panel.scrollHeight;
+          scrollTo(0, document.documentElement.scrollHeight);
+          const r = [...panel.querySelectorAll("button")].at(-1).getBoundingClientRect();
+          const out = { t: r.top, b: r.bottom, h: innerHeight };
+          panel.scrollTop = 0;
+          scrollTo(0, 0);
+          return out;
+        });
+        expect(end.t).toBeGreaterThanOrEqual(0);
+        expect(end.b).toBeLessThanOrEqual(end.h);
+      }
       await browser.execute(() => (document.documentElement.dataset.layout = "default"));
     });
   }

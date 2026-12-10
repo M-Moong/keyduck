@@ -514,9 +514,9 @@ export function mountDevPanel(h: DevHooks) {
 
   const el = <K extends keyof HTMLElementTagNameMap>(tag: K, text = "") =>
     Object.assign(document.createElement(tag), { textContent: text });
-  const panel = el("details");
+  const panel = el("footer");
   panel.id = "devpanel";
-  const body = el("div");
+  const bar = el("div");
   const stop = el("button", "■ 원래대로");
   stop.type = "button";
   stop.dataset.act = "reset";
@@ -534,9 +534,10 @@ export function mountDevPanel(h: DevHooks) {
       result.textContent = `평균 ${f.mean.toFixed(1)}ms · p95 ${f.p95.toFixed(1)}ms · ${f.fps.toFixed(0)}fps · 밀린 ${f.late}/${f.frames} (주사 ${f.period.toFixed(1)}ms)`;
     });
   });
-  body.append(stop, meter, result);
+  bar.append(el("h2", "모션 보기"), stop, meter, result);
+  panel.append(bar);
   for (const [title, acts] of groups) {
-    const group = el("details");
+    const group = el("section");
     const list = el("div");
     for (const [id, label, run] of acts) {
       const b = el("button", label);
@@ -545,9 +546,8 @@ export function mountDevPanel(h: DevHooks) {
       b.addEventListener("click", run);
       list.append(b);
     }
-    group.append(el("summary", title), list);
-    body.append(group);
+    group.append(el("h3", title), list);
+    panel.append(group);
   }
-  panel.append(el("summary", "모션 보기"), body);
-  document.querySelector(".scene")!.append(panel);
+  document.body.append(panel);
 }

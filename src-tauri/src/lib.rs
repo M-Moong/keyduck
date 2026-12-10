@@ -827,6 +827,10 @@ pub fn run() {
                 settings,
                 quit,
             });
+            // `tauri dev` only: room under the app for the "모션 보기" panel (dev-panel.css), cut to the screen below.
+            if let Some(w) = app.get_webview_window("main").filter(|_| tauri::is_dev()) {
+                let _ = w.set_size(tauri::LogicalSize::new(880.0, 1020.0));
+            }
             fit_main_window(app.handle());
             #[cfg(target_os = "macos")]
             if let Some(w) = app.get_webview_window("main") {
