@@ -5,7 +5,10 @@ const invoke = (cmd, args) => browser.execute((c, a) => window.__TAURI_INTERNALS
 const look = () =>
   browser.execute(() => {
     // The hidden window may leave the entrance half way (scaled), so jump to its end.
-    document.getElementById("card").getAnimations().forEach((a) => a.finish());
+    document
+      .getElementById("card")
+      .getAnimations()
+      .forEach((a) => a.finish());
     const card = document.getElementById("card").getBoundingClientRect();
     const inside = (el) => {
       const r = el.getBoundingClientRect();
