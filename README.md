@@ -8,8 +8,7 @@
 
 **내가 누른 키를 세어 주고, 빨리 치면 지쳐서 뻗어 버리는 키캡 오리예요.**
 
-<a href="https://github.com/M-Moong/keyduck/releases/latest/download/Keyduck_macOS.dmg"><img src="docs/images/download-macos-ko.png" width="220" alt="macOS용 내려받기"></a>
-<a href="https://github.com/M-Moong/keyduck/releases/latest/download/Keyduck_Windows_setup.exe"><img src="docs/images/download-windows-ko.png" width="220" alt="Windows용 내려받기"></a>
+<a href="https://github.com/M-Moong/keyduck/releases/latest/download/Keyduck_macOS.dmg"><img src="docs/images/download-macos-ko.png" width="220" alt="macOS용 내려받기"></a> <a href="https://github.com/M-Moong/keyduck/releases/latest/download/Keyduck_Windows_setup.exe"><img src="docs/images/download-windows-ko.png" width="220" alt="Windows용 내려받기"></a>
 
 macOS (Apple Silicon · Intel) · Windows (64비트)
 
@@ -19,12 +18,13 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 
 <div align="center">
 
-| <img src="docs/images/char-duck.png" width="180" alt="오리"> | <img src="docs/images/char-dog.png" width="180" alt="강아지"> | <img src="docs/images/char-cat.png" width="180" alt="고양이"> |
-| :---: | :---: | :---: |
-| **오리** | **강아지** | **고양이** |
-| 허세 많은 자신감파. 안 아픈 척, 안 힘든 척해요. | 해맑은 응원단. 뭐든 놀이예요. | 새침한 츤데레 집사 감독. 유일하게 막고 냥펀치로 반격해요. |
-| “안 아픈데요? 꽥!” | “멍! 같이 놀아요!” | “냥. 특별히 세어 줄게요.” |
-| “일부러 누운 거라니까요, 꽥.” | “놀아주는 거예요? 멍!” | “집사가 감히냥?” |
+<table>
+<tr>
+<td width="33%" align="center" valign="top"><img src="docs/images/char-duck.png" width="180" alt="오리"><br><b>오리</b><br>허세 많은 자신감파<br>“안 아픈데요? 꽥!”</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/char-dog.png" width="180" alt="강아지"><br><b>강아지</b><br>해맑은 응원단<br>“멍! 같이 놀아요!”</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/char-cat.png" width="180" alt="고양이"><br><b>고양이</b><br>새침한 집사 감독<br>“집사가 감히냥?”</td>
+</tr>
+</table>
 
 </div>
 
@@ -38,41 +38,24 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 
 ## 주요 기능
 
-### 오늘의 대시보드
+<table>
+<tr>
+<td width="33%" align="center" valign="top"><img src="docs/images/tired.gif" width="100%" alt="오래 몰아친 뒤 빨갛게 달아오른 오리가 뻗었다가 일어나요"><br><b>타자에 반응</b><br>빨리 치면 뻗고, 쉬면 졸아요.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/hit-ko.gif" width="100%" alt="손바닥, 주먹, 뿅망치, 키캡, 대왕 생선으로 오리를 때려요"><br><b>때리기</b><br>무기 5종, 가득 차면 폭발·탈진.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/pet-ko.gif" width="100%" alt="하트 손으로 오리를 쓰다듬어요"><br><b>쓰다듬기</b><br>상처는 구급상자로 치료해요.</td>
+</tr>
+</table>
 
-누른 키·클릭·휠·마우스 거리, 많이 누른 키, 시간대별 그래프를 보여 줘요. 한글(ㅇ)과 영어(D)는 따로 세고, 자정에 새로 시작해요.
-
-<img src="docs/images/dashboard-ko.png" width="880" alt="오늘 누른 키, 클릭, 휠 회전, 마우스 이동, 많이 누른 키, 시간대별 그래프"> <img src="docs/images/hourly-ko.png" width="880" alt="14시 막대에 올리면 그 시간의 키 입력 수와 많이 누른 키가 나와요">
-
-### 타자에 반응하는 캐릭터
-
-빨리 치면 헐떡이다 뻗고, 쉬면 졸아요.
-
-<img src="docs/images/tired.gif" width="317" alt="오래 몰아친 뒤 빨갛게 달아오른 오리가 뻗었다가 일어나요">
-
-### 때리기와 쓰다듬기
-
-무기 5종으로 때리거나 3D 손으로 쓰다듬어요. 기록은 **때리기 기록** 탭에 모여요.
-
-<img src="docs/images/hit-ko.gif" width="317" alt="손바닥, 주먹, 뿅망치, 키캡, 대왕 생선으로 오리를 때려요"> <img src="docs/images/pet-ko.gif" width="317" alt="하트 손으로 오리를 쓰다듬어요">
-
-### 분노 게이지와 치료
-
-게이지가 가득 차면 폭발하거나 탈진해서 20초 쉬어요. 쌓인 상처는 구급상자로 치료해 주세요.
-
-<img src="docs/images/hits-ko.png" width="880" alt="때리기 기록 탭: 때린 횟수, 크리티컬, 최고 콤보, KO, 쓰다듬기, 많이 쓴 무기">
-
-### 메뉴 막대·트레이
-
-작은 키보드가 타자에 맞춰 움직여요. **창을 닫아도 키덕은 계속 세요.** 하루 10,000타마다 축하 팝업도 떠요.
-
-<img src="docs/images/menubar.gif" width="320" alt="메뉴 막대 키보드가 숨 쉬고, 타자 치고, 헐떡이고, 뻗어요"> <img src="docs/images/panel-ko.gif" width="360" alt="요약 패널"> <img src="docs/images/toast-ko.png" width="364" alt="키보드 1만 타 돌파 팝업">
-
-### 내 사진을 얼굴로
-
-설정에서 사진을 고르면 돼요. JPEG·PNG·WebP·GIF(정지 화면), 20 MB까지.
-
-<img src="docs/images/picture-ko.png" width="880" alt="계란 프라이 사진을 오리 얼굴로 쓰고 크기와 위치를 맞춰요">
+<table>
+<tr>
+<td width="50%" align="center" valign="top"><img src="docs/images/hourly-ko.png" width="100%" alt="오늘 누른 키, 클릭, 마우스 이동, 많이 누른 키, 시간대별 그래프"><br><b>오늘의 대시보드</b><br>키·클릭·마우스, 시간대별 그래프.</td>
+<td width="50%" align="center" valign="top"><img src="docs/images/hits-ko.png" width="100%" alt="때리기 기록 탭: 때린 횟수, 크리티컬, 최고 콤보, KO, 쓰다듬기, 많이 쓴 무기"><br><b>때리기 기록</b><br>콤보, KO, 많이 쓴 무기.</td>
+</tr>
+<tr>
+<td width="50%" align="center" valign="top"><img src="docs/images/picture-ko.png" width="100%" alt="계란 프라이 사진을 오리 얼굴로 쓰고 크기와 위치를 맞춰요"><br><b>내 사진을 얼굴로</b><br>JPEG·PNG·WebP·GIF, 20 MB까지.</td>
+<td width="50%" align="center" valign="top"><img src="docs/images/menubar.gif" width="80%" alt="메뉴 막대 키보드가 숨 쉬고, 타자 치고, 헐떡이고, 뻗어요"><br><img src="docs/images/panel-ko.gif" width="80%" alt="요약 패널"><br><img src="docs/images/toast-ko.png" width="80%" alt="키보드 1만 타 돌파 팝업"><br><b>메뉴 막대·트레이</b><br><b>창을 닫아도 계속 세요.</b></td>
+</tr>
+</table>
 
 ## 설치 방법
 
