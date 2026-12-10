@@ -3,6 +3,10 @@
 body:has(> #devpanel) {
   overflow-y: auto;
 }
+/* A short window scrolls the page to reach the panel; a scrollbar would narrow the app. */
+html:has(#devpanel) {
+  scrollbar-width: none;
+}
 body:has(> #devpanel) > .app {
   height: max(700px, 100dvh - 280px);
 }
