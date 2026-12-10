@@ -31,9 +31,11 @@ describe("Frames", function () {
     if (process.env.E2E_TABLE) console.log(JSON.stringify({ standing, typing }));
     for (const f of [standing, typing]) {
       expect(f.period).toBeLessThan(18); // 60 Hz at least
-      // Loose enough for a busy machine (17 ms was seen with other builds running); waiting on the GPU gave 22 to 49.
-      expect(f.p95).toBeLessThanOrEqual(20);
     }
+    // Loose enough for a busy machine (17 ms was seen with other builds running); waiting on the GPU gave 22 to 49.
+    expect(typing.p95).toBeLessThanOrEqual(20);
+    // At 60 frames on a 120 Hz screen one late refresh makes 25 ms.
+    expect(standing.p95).toBeLessThanOrEqual(26);
     // Waiting, it is drawn about 60 times a second, whatever the screen's rate.
     expect(standing.fps).toBeGreaterThan(50);
     expect(standing.fps).toBeLessThan(66);
