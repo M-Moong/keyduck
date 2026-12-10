@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { CRIT, DOWN, GRUDGE, Hits, KO_AT, STARS_AT, WEAPONS, WOBBLY_AT } from "../src/character/hit.ts";
+import { CRIT, DOWN, GRUDGE, Hits, KO_MAX, KO_MIN, WEAPONS } from "../src/character/hit.ts";
 import { DICT } from "../src/i18n.ts";
 import { HIT_LINES, LINES } from "../src/says.ts";
 
@@ -11,6 +11,23 @@ const rolls =
     r.shift() ?? 0.99;
 const plain = (h, now, who = "dog") => h.hit(now, who, rolls(0.99, 0.99));
 
+test("the KO comes at 30 to 50, drawn at the start and again after getting up", () => {
+  assert.deepEqual([KO_MIN, KO_MAX], [30, 50]);
+  assert.deepEqual([new Hits(() => 0).koAt, new Hits(() => 0.999999).koAt], [30, 50]);
+  const h = new Hits(rolls(0.75, 0, 0.5));
+  const at = h.koAt;
+  assert.deepEqual([at, h.wobblyAt, h.starsAt], [45, 15, 30]);
+  for (let i = 0; i < at; i++) plain(h, 0);
+  assert.equal(h.koAt, at); // kept until it is up
+  h.step(DOWN, 0.1);
+  assert.equal(h.koAt, 30);
+  for (let i = 0; i < 30; i++) plain(h, 20);
+  h.reset(); // petted up
+  assert.equal(h.koAt, 40);
+  h.reset(); // petted while standing: no new draw
+  assert.equal(h.koAt, 40);
+});
+
 test("a critical is 2%", () => {
   const at = (r) => new Hits().hit(0, "dog", rolls(0.99, r)).outcome;
   assert.equal(CRIT, 0.02);
@@ -20,21 +37,21 @@ test("a critical is 2%", () => {
 test("hits in a row go from fine to wobbly, stars and KO", () => {
   const h = new Hits();
   const seen = [];
-  for (let i = 1; i <= KO_AT; i++) {
+  for (let i = 1; i <= h.koAt; i++) {
     const r = plain(h, i * 0.2);
     assert.equal(r.combo, i);
-    assert.equal(r.ko, i === KO_AT);
+    assert.equal(r.ko, i === h.koAt);
     seen.push(h.dizzy);
   }
   assert.deepEqual(
-    [seen[WOBBLY_AT - 2], seen[WOBBLY_AT - 1], seen[STARS_AT - 1], seen[KO_AT - 1]],
+    [seen[h.wobblyAt - 2], seen[h.wobblyAt - 1], seen[h.starsAt - 1], seen[h.koAt - 1]],
     ["fine", "wobbly", "stars", "ko"],
   );
 });
 
 test("a pause ends the combo and the dizziness wears off by itself", () => {
   const h = new Hits();
-  for (let i = 0; i < STARS_AT; i++) plain(h, i * 0.02);
+  for (let i = 0; i < h.starsAt; i++) plain(h, i * 0.02);
   for (let t = 2; t < 6; t += 0.1) h.step(t, 0.1);
   assert.equal(h.dizzy, "fine");
   assert.equal(plain(h, 6).combo, 1);
@@ -42,13 +59,13 @@ test("a pause ends the combo and the dizziness wears off by itself", () => {
 
 test("up again after the KO, forgiving after the grudge, at once when petted", () => {
   const h = new Hits();
-  for (let i = 0; i < KO_AT; i++) plain(h, 0);
+  for (let i = 0; i < h.koAt; i++) plain(h, 0);
   assert.equal(h.step(DOWN - 0.1, 0.1), null);
   assert.equal(h.step(DOWN, 0.1), "up");
   assert.ok(h.grudge);
   assert.equal(h.step(DOWN + GRUDGE - 0.1, 0.1), null);
   assert.equal(h.step(DOWN + GRUDGE, 0.1), "calm");
-  for (let i = 0; i < KO_AT; i++) plain(h, 20);
+  for (let i = 0; i < h.koAt; i++) plain(h, 20);
   h.reset();
   assert.ok(!h.grudge && !h.down);
 });
@@ -57,7 +74,7 @@ test("the cat on its guard blocks and strikes back far more", () => {
   const outcome = (h, r) => h.hit(30, "cat", rolls(r, 0.99)).outcome;
   assert.equal(outcome(new Hits(), 0.3), "hit");
   const guard = new Hits();
-  for (let i = 0; i < KO_AT; i++) guard.hit(25, "cat", rolls(0.99, 0.99));
+  for (let i = 0; i < guard.koAt; i++) guard.hit(25, "cat", rolls(0.99, 0.99));
   guard.step(25 + DOWN, 0.1);
   assert.deepEqual([outcome(guard, 0.3), outcome(guard, 0.6), outcome(guard, 0.8)], ["block", "counter", "hit"]);
   // The others never block or strike back.
@@ -79,7 +96,7 @@ test("every character has its own lines for everything, in both languages", () =
 test("a KO lasts 10 seconds", () => {
   assert.equal(DOWN, 10);
   const h = new Hits();
-  for (let i = 0; i < KO_AT; i++) plain(h, 0);
+  for (let i = 0; i < h.koAt; i++) plain(h, 0);
   assert.ok(h.down);
   assert.equal(h.step(9.9, 0.1), null);
   assert.ok(h.down);
@@ -89,7 +106,7 @@ test("a KO lasts 10 seconds", () => {
 test("lying down, a hit only counts as a hit: no critical, combo or KO, and no longer on the floor", () => {
   const h = new Hits();
   let ko;
-  for (let i = 0; i < KO_AT; i++) ko = plain(h, 0);
+  for (let i = 0; i < h.koAt; i++) ko = plain(h, 0);
   assert.ok(ko.ko);
   const combo = h.combo;
   for (let t = 1; t < 9.5; t += 0.5) {
@@ -104,9 +121,8 @@ test("lying down, a hit only counts as a hit: no critical, combo or KO, and no l
 });
 
 test("the weapons are in order, and records of the bare hand go on as the palm's", () => {
-  assert.deepEqual([...WEAPONS], ["hand", "fist", "hammer", "cap", "fish"]);
+  assert.deepEqual([...WEAPONS], ["hand", "hammer", "cap", "fish"]);
   assert.equal(DICT.ko.hand, "손바닥");
-  assert.equal(DICT.ko.fist, "주먹");
 });
 
 test("petting has lines for the first time, a long go, making up and any other, at least 12 each", () => {

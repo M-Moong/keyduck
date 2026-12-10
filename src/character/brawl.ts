@@ -3,7 +3,7 @@
 import { Matrix4, Mesh, MeshStandardMaterial, Vector3, type BufferGeometry, type Group, type Scene } from "three";
 import type { CharId } from "./chars";
 import { starGeometry, type Fx } from "./fx";
-import { Hits, WEAPONS, WOBBLY_AT, type Outcome, type Weapon } from "./hit";
+import { Hits, WEAPONS, type Outcome, type Weapon } from "./hit";
 import type { Cue, MotionId } from "./motions";
 import type { Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
@@ -22,7 +22,7 @@ export type Report =
   | { type: "healed" }; // the last one came off
 
 const SULK: Record<CharId, MotionId> = { dog: "cry", duck: "strike", cat: "guard" };
-const IMPACT: Record<Weapon, number> = { hand: 0.09, fist: 0.1, hammer: 0.13, cap: 0.16, fish: 0.13 }; // seconds of swing
+const IMPACT: Record<Weapon, number> = { hand: 0.13, hammer: 0.13, cap: 0.16, fish: 0.13 }; // seconds of swing
 const AFTER = 0.34; // the weapon stays this long after it landed
 const FLIGHT = 1.15;
 const DODGE_TIME = 0.75;
@@ -201,14 +201,6 @@ export class Brawl {
       ch.kick("bx", push * 5 * k);
       ch.kick("tw", push * 4 * k);
       ch.kick("belly", 1.2 * k);
-    } else if (weapon === "fist") {
-      // Heavy: the body is squashed and shoved, the cheek goes flat.
-      ch.kick("s", -9 * k);
-      ch.kick("bx", push * 12 * k);
-      ch.kick("bz", -6 * k);
-      ch.kick("belly", 5 * k);
-      ch.kick("rip", 3 * k);
-      this.fx.dust(at.x, at.y - 0.1, at.z, 5, 0.8);
     } else if (weapon === "hammer") {
       ch.kick("s", -8 * k);
       ch.kick("belly", 3 * k);
@@ -268,7 +260,7 @@ export class Brawl {
         rub.nth = 1;
         if (show.id === "sleep") show.home();
         show.stir(0);
-        const makeup = this.hits.down || this.hits.grudge || this.hits.daze >= WOBBLY_AT || this.tears > 0;
+        const makeup = this.hits.down || this.hits.grudge || this.hits.daze >= this.hits.wobblyAt || this.tears > 0;
         this.hits.reset();
         this.tears = this.lumpLeft = this.patchLeft = this.gloved = 0;
         this.react = null;
@@ -575,17 +567,10 @@ export class Brawl {
       c.shake(0.08);
     }
     if (hurt) return;
-    if (r.weapon === "fist" && t < 0.35) {
-      // The fist flattens the cheek: the face is pressed in and the mouth pushed out sideways.
-      const k = bump(t / 0.35) * soft;
-      p.sq -= 0.12 * k;
-      p.bz -= 0.18 * k;
-      p.mouth = 0.4 + 0.5 * k;
-    }
     if (ow || (crit && t < FLIGHT)) {
       p.happy = 0;
       p.squint = 1;
-      p.mouth = r.weapon === "fist" && !crit ? max(0.9, p.mouth) : crit ? 1 : 0.75;
+      p.mouth = crit ? 1 : 0.75;
       p.tongue = 0;
       p.earL = p.earR = d * 0.3 - 0.2;
       return;
@@ -753,13 +738,17 @@ function move(s: Swing, k: number, u: number) {
   const flip = from < 0 ? PI : 0;
   const back = 1 - Math.exp(-u * 9);
   if (s.id === "hand") {
-    // The palm comes in turned a little towards the viewer, so that it is seen and not its edge.
-    g.position.set(at.x + from * (1.3 * (1 - k) + 0.12 + back * 0.6), at.y + 0.15 * (1 - k), at.z + 0.3);
-    g.rotation.set(0, from < 0 ? PI - 0.7 : 0.7, 0.55 * (1 - k) + back * 0.35);
-  } else if (s.id === "fist") {
-    // A straight punch, fast in and held for a moment before it draws back.
-    g.position.set(at.x + from * (1.5 * (1 - k) + 0.1 + back * 0.5), at.y + 0.05 * (1 - k), at.z + 0.3);
-    g.rotation.set(0, from < 0 ? PI - 0.45 : 0.45, 0.2 * (1 - k) + back * 0.15);
+    // Swung round from the side about a point under the wrist: wound back, smacked on, a little past it and away.
+    const L = 0.7;
+    const a = 1.35 * (1 - k) - 0.22 * bump(u / 0.16) + 0.8 * smooth(0.14, AFTER, u);
+    g.position.set(at.x + from * (0.08 + L * sin(a)), at.y - L * (1 - cos(a)), at.z + 0.3);
+    // Seen from the palm as it is wound back, turned onto the character as it lands, the fingers leading the swing.
+    const turn = 0.72 + 0.5 * (1 - k);
+    g.rotation.set(0, from < 0 ? -turn : turn, -from * (a - 0.45 * k));
+    // The left hand from the left: the same one mirrored. It gives way a moment as it smacks on.
+    const squash = bump(u / 0.1);
+    const o = g.children[0];
+    o.scale.set(from * 1.4 * (1 - squash * 0.2), 1.4 * (1 + squash * 0.05), 1.4 * (1 + squash * 0.08));
   } else if (s.id === "hammer") {
     // Swings down about the end of its handle.
     const L = 1.0;

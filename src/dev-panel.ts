@@ -107,7 +107,6 @@ const CARE_NAMES = [
 ];
 const WEAPON_NAMES: Record<Weapon, string> = {
   hand: "손바닥",
-  fist: "주먹",
   hammer: "뿅망치",
   cap: "키캡",
   fish: "생선",
@@ -212,13 +211,13 @@ export function mountDevPanel(h: DevHooks) {
     show: Show,
     weapon: Weapon,
     outcome: Outcome = "hit",
-    { x = 0.2, y = 0, daze }: { x?: number; y?: number; daze?: number } = {},
+    { x = 0.2, y = 0, daze }: { x?: number; y?: number; daze?: (h: Hits) => number } = {},
   ) {
     const { hits } = show.brawl;
     hits.hit = (now, who) => {
       delete (hits as Partial<Hits>).hit;
       if (outcome === "miss" || outcome === "block" || outcome === "counter") return { outcome, combo: 0, ko: false };
-      if (daze !== undefined) hits.daze = daze;
+      if (daze) hits.daze = daze(hits);
       const rolls = [0.999, outcome === "crit" ? 0 : 0.999]; // no dodge, then the critical or not
       return Hits.prototype.hit.call(hits, now, who, () => rolls.shift()!);
     };
@@ -231,7 +230,7 @@ export function mountDevPanel(h: DevHooks) {
     play(ms, (show) => blow(show, weapon, outcome, opts));
   const knockOut = (then?: (show: Show) => void, ms = 13_000) =>
     play(ms, (show) => {
-      blow(show, "hammer", "hit", { y: 0.7, daze: 29 });
+      blow(show, "hammer", "hit", { y: 0.7, daze: (h) => h.koAt - 1 });
       then?.(show);
     });
 
@@ -368,18 +367,18 @@ export function mountDevPanel(h: DevHooks) {
           "콤보 8연타",
           () =>
             play(5000, (show) => {
-              for (let i = 0; i < 8; i++) later(i * 220, () => blow(show, "fist", "hit", { x: i % 2 ? 0.5 : -0.5 }));
+              for (let i = 0; i < 8; i++) later(i * 220, () => blow(show, "hand", "hit", { x: i % 2 ? 0.5 : -0.5 }));
             }),
         ],
         ["lump", "머리에 혹", () => hit("hammer", "crit", { y: 0.8 }, 6000)],
-        ["bruise", "몸에 멍", () => hit("fist", "crit", { y: -0.3 }, 6000)],
+        ["bruise", "몸에 멍", () => hit("hand", "crit", { y: -0.3 }, 6000)],
         [
           "typinghit",
           "타자 중 맞고 울기",
           () => play(4500, (show) => (typing(150, 3500), later(300, () => blow(show, "hand")))),
         ],
-        ["dizzy:wobbly", "비틀비틀", () => hit("hand", "hit", { daze: 9 })],
-        ["dizzy:stars", "별 보임", () => hit("hand", "hit", { daze: 19 })],
+        ["dizzy:wobbly", "비틀비틀", () => hit("hand", "hit", { daze: (h) => h.wobblyAt - 1 })],
+        ["dizzy:stars", "별 보임", () => hit("hand", "hit", { daze: (h) => h.starsAt - 1 })],
         ["miss", "피하기 (MISS)", () => hit("hand", "miss")],
         ["block", "막기 (고양이)", () => hit("hand", "block")],
         ["counter", "반격 (고양이)", () => hit("hand", "counter")],
@@ -392,7 +391,7 @@ export function mountDevPanel(h: DevHooks) {
         [
           "kick",
           "누운 채 툭툭 차기",
-          () => knockOut((show) => [1500, 2300, 3100].forEach((at) => later(at, () => blow(show, "fist")))),
+          () => knockOut((show) => [1500, 2300, 3100].forEach((at) => later(at, () => blow(show, "hand")))),
         ],
         ...[0, 1, 2].map((v): Act => [`getup:${v}`, `일어나기 ${v + 1}`, () => motion("getup", v)]),
         ...motions("hurt").filter(([id]) => id !== "motion:down"),

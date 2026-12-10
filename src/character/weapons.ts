@@ -12,6 +12,8 @@ import {
   type BufferGeometry,
 } from "three";
 import type { Weapon } from "./hit";
+import { geometry } from "./scene";
+import { cone, ellip, mesh, smin, smooth, sphere, type P3 } from "./sdf";
 
 const soft = (color: string, roughness = 0.4) =>
   new MeshPhysicalMaterial({ color: new Color(color), roughness, clearcoat: 0.5, clearcoatRoughness: 0.25 });
@@ -34,43 +36,55 @@ function add(
 }
 const ball = new SphereGeometry(1, 24, 18);
 
-// An open palm that slaps flat: four fingers up and a thumb out, a puffy cuff behind. The palm faces -x.
+// An open palm that slaps flat: one soft piece with the fingers together and the thumb along the side, on a short
+// wrist. Fingers go to +y, the thumb to +z, and the palm faces -x.
+function handShape() {
+  // Fingers from the thumb's side: [z, tip height].
+  const fingers = [
+    [0.168, 0.36],
+    [0.056, 0.42],
+    [-0.056, 0.39],
+    [-0.165, 0.29],
+  ];
+  const f = (p: P3) => {
+    // Barely blended with each other, so that the grooves between them stay and their edges are smooth.
+    const four = fingers
+      .map(([z, y]) => cone(p, [0, -0.02, z * 0.95], [-0.03, y, z * 1.08], 0.065, 0.055))
+      .reduce((a, b) => smin(a, b, 0.025));
+    let d = smin(ellip(p, [0, -0.07, 0], [0.105, 0.23, 0.23]), four, 0.07);
+    d = smin(d, ellip(p, [-0.035, -0.12, 0.11], [0.09, 0.15, 0.12]), 0.07); // the ball of the thumb
+    d = smin(d, cone(p, [-0.02, -0.15, 0.15], [-0.04, 0.12, 0.31], 0.085, 0.058), 0.045);
+    return smin(d, cone([p[0] * 1.3, p[1], p[2]], [0, -0.2, 0], [0, -0.36, 0], 0.14, 0.13), 0.08);
+  };
+  const skin = new Color("#ffe0bd"),
+    pink = new Color("#ffb09a");
+  return geometry(
+    mesh(
+      f,
+      [
+        [-0.22, -0.55, -0.3],
+        [0.2, 0.52, 0.42],
+      ],
+      0.013,
+      (p, n) => {
+        // Rosy on the palm side: the heel, the middle and the finger tips.
+        const tips = Math.max(...fingers.map(([z, y]) => 1 - smooth(0.04, 0.13, sphere(p, [-0.05, y, z], 0))));
+        const k = smooth(0.2, 0.9, -n[0]) * Math.max(tips, 1 - smooth(0.08, 0.24, sphere(p, [-0.1, -0.1, 0], 0)));
+        const c = skin.clone().lerp(pink, k * 0.8);
+        return { color: [c.r, c.g, c.b] };
+      },
+    ),
+  );
+}
+let hand: BufferGeometry | null = null; // meshed once, shared by every copy
+
 function palm() {
   const g = new Group();
-  const skin = soft("#ffe3c4", 0.5),
-    pad = soft("#ffb9a0", 0.5);
-  add(g, ball, skin, [0, -0.04, 0], [0.13, 0.3, 0.27]);
-  add(g, ball, pad, [-0.1, -0.06, 0], [0.04, 0.17, 0.17]);
-  [
-    [-0.21, 0.32, 0.3],
-    [-0.07, 0.4, 0.36],
-    [0.07, 0.4, 0.36],
-    [0.21, 0.32, 0.3],
-  ].forEach(([z, y, h], i) => {
-    add(g, new CapsuleGeometry(0.055, h, 6, 12), skin, [0, 0.1 + y / 2, z], [1, 1, 1], [-(z * 0.9), 0, 0]);
-    add(g, ball, pad, [-0.05, 0.1 + y * 0.5 + (i % 3 === 0 ? 0 : 0.03), z], [0.012, 0.05, 0.035]);
-  });
-  add(g, new CapsuleGeometry(0.065, 0.22, 6, 12), skin, [0, -0.02, 0.34], [1, 1, 1], [-1.0, 0, 0]);
-  add(g, new CylinderGeometry(0.2, 0.2, 0.17, 24), soft("#ff6b35"), [0.3, -0.04, 0], [1, 1, 0.9], [0, 0, Math.PI / 2]);
-  add(g, new CapsuleGeometry(0.13, 0.4, 6, 14), soft("#2f9469"), [0.62, -0.04, 0], [1, 1, 1], [0, 0, Math.PI / 2]);
-  return g;
-}
-
-// A clenched fist: a round block, four finger knuckles in a row at the front, the thumb folded over them. Knuckles to -x.
-function fist() {
-  const g = new Group();
-  const skin = soft("#ffd9b3", 0.5),
-    crease = soft("#e8a37a", 0.5);
-  add(g, ball, skin, [0.02, 0, 0], [0.27, 0.27, 0.3]);
-  for (let i = 0; i < 4; i++) {
-    const z = -0.2 + i * 0.133;
-    add(g, ball, skin, [-0.2, 0.1, z], [0.12, 0.1, 0.075]); // knuckle
-    add(g, ball, crease, [-0.255, 0.0, z], [0.03, 0.12, 0.06]); // the curled finger's seam
-    add(g, ball, skin, [-0.2, -0.1, z], [0.1, 0.09, 0.07]); // finger tip
-  }
-  add(g, new CapsuleGeometry(0.075, 0.3, 6, 12), skin, [-0.2, -0.17, 0], [1, 1, 1], [Math.PI / 2, 0, 0]);
-  add(g, new CylinderGeometry(0.2, 0.2, 0.17, 24), soft("#ff6b35"), [0.34, 0, 0], [1, 1, 0.9], [0, 0, Math.PI / 2]);
-  add(g, new CapsuleGeometry(0.13, 0.4, 6, 14), soft("#2f9469"), [0.66, 0, 0], [1, 1, 1], [0, 0, Math.PI / 2]);
+  const skin = soft("#ffffff", 0.5);
+  skin.vertexColors = true;
+  add(g, (hand ??= handShape()), skin);
+  add(g, new CylinderGeometry(0.135, 0.145, 0.13, 28), soft("#ff6b35"), [0, -0.39, 0], [0.82, 1, 1]);
+  add(g, new CapsuleGeometry(0.115, 0.16, 6, 14), soft("#2f9469"), [0, -0.54, 0], [0.82, 1, 1]);
   return g;
 }
 
@@ -115,21 +129,13 @@ function fish() {
   return g;
 }
 
-// The hands are drawn bigger than a real one, so that they are seen against the character.
+// The hand is drawn bigger than a real one, so that it is seen against the character.
 const big = (g: Group, k: number) => {
   g.scale.setScalar(k);
   return new Group().add(g);
 };
 export const makeWeapon = (id: Weapon, key: BufferGeometry): Group =>
-  id === "hand"
-    ? big(palm(), 1.4)
-    : id === "fist"
-      ? big(fist(), 1.4)
-      : id === "hammer"
-        ? hammer()
-        : id === "cap"
-          ? keycap(key)
-          : fish();
+  id === "hand" ? big(palm(), 1.4) : id === "hammer" ? hammer() : id === "cap" ? keycap(key) : fish();
 
 /** A boxing glove, thumb towards the middle of the body (`s` -1 left, 1 right). */
 export function glove(s: number) {
