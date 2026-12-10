@@ -15,6 +15,10 @@ const FADE_MS = 250; // matches .stage in styles.css
 const MAX_KEYS = 8; // per report; more only happens after a stall
 const SHAKE = [10, 10, 3]; // limits of the key shake: px, px, degrees
 const RETRY_MS = [500, 5_000, 60_000]; // after a lost WebGL context
+const FAST_MS = 500; // drawn at the screen's rate this long after an input or the last visible movement
+// While waiting, a refresh this soon after the last frame is left out: 60 frames a second on a 120 Hz screen.
+// shortcut: 72 on 144 Hz and 50 on 100 Hz; keep a frame deadline if such screens matter.
+const QUIET_GAP_MS = 10.5;
 
 type Shapes = Record<string, Shape>;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
@@ -35,6 +39,7 @@ export class Stage {
   private losses = 0;
   private raf = 0;
   private last = 0;
+  private fastUntil = 0;
   private recent: [number, number][] = []; // [time, keys] of the last second
   private shake = [0, 0, 0]; // px, px, degrees of the stage: kicked by each key report, decays in tick
   private chosen: Weapon | "pet" = "hand";
@@ -96,7 +101,7 @@ export class Stage {
     this.show?.rage(heat, blown);
     this.host.dataset.heat = String(heat);
     if (blown?.hospital) void this.callDoctor();
-    this.wake();
+    this.start();
   }
 
   /** Plays a rest on the stage without the backend: not counted, no mark left. False when it is no time for it. */
@@ -479,6 +484,8 @@ export class Stage {
     this.raf = 0;
     const show = this.show;
     if (!show) return;
+    if (show.lively) this.fastUntil = now + FAST_MS;
+    else if (now > this.fastUntil && now - this.last < QUIET_GAP_MS) return this.next();
     const dt = Math.min((now - this.last) / 1000, 0.1);
     this.last = now;
     for (let left = dt; left > 1e-5; left -= 1 / 30) show.step(Math.min(left, 1 / 30));
@@ -494,7 +501,8 @@ export class Stage {
     this.next();
   };
 
-  // One frame for each refresh of the screen; the motions go by the time that passed, whatever the rate.
+  // One frame for each refresh of the screen, about 60 a second while only waiting. The motions go by the time
+  // that passed, whatever the rate.
   private next() {
     if (!document.hidden && !this.raf) this.raf = requestAnimationFrame(this.tick);
   }
@@ -504,7 +512,13 @@ export class Stage {
     this.raf = 0;
   }
 
+  // Something the user can see happens: from the next refresh on, one frame for each.
   private wake() {
+    this.fastUntil = performance.now() + FAST_MS;
+    this.start();
+  }
+
+  private start() {
     if (!this.show || this.raf || document.hidden) return;
     // After a pause the clock starts anew instead of jumping.
     this.last = Math.max(this.last, performance.now() - 50);

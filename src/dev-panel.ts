@@ -31,6 +31,7 @@ export interface Frames {
   frames: number;
   period: number;
   mean: number;
+  fps: number;
   p95: number;
   late: number;
   work: number;
@@ -180,12 +181,16 @@ export function mountDevPanel(h: DevHooks) {
         const at = (all: number[], q: number) => [...all].sort((a, b) => a - b)[Math.floor((all.length - 1) * q)] ?? 0;
         const frame = gaps(drawn);
         const period = at(gaps(beats), 0.5);
+        const mean = frame.reduce((a, b) => a + b, 0) / (frame.length || 1);
+        // Late against the rate it is drawn at: waiting, that is below the screen's.
+        const usual = Math.max(period, at(frame, 0.5));
         done({
           frames: drawn.length,
           period,
-          mean: frame.reduce((a, b) => a + b, 0) / (frame.length || 1),
+          mean,
+          fps: mean && 1000 / mean,
           p95: at(frame, 0.95),
-          late: frame.filter((t) => t > period * 1.5).length,
+          late: frame.filter((t) => t > usual * 1.5).length,
           work: at(work, 0.95),
           worst: at(work, 1),
         });
@@ -526,7 +531,7 @@ export function mountDevPanel(h: DevHooks) {
     result.textContent = "측정 중…";
     void measure(5000).then((f) => {
       meter.disabled = false;
-      result.textContent = `평균 ${f.mean.toFixed(1)}ms · p95 ${f.p95.toFixed(1)}ms · 밀린 ${f.late}/${f.frames} (주사 ${f.period.toFixed(1)}ms)`;
+      result.textContent = `평균 ${f.mean.toFixed(1)}ms · p95 ${f.p95.toFixed(1)}ms · ${f.fps.toFixed(0)}fps · 밀린 ${f.late}/${f.frames} (주사 ${f.period.toFixed(1)}ms)`;
     });
   });
   body.append(stop, meter, result);

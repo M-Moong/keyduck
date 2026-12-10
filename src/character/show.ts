@@ -101,6 +101,7 @@ export class Show {
   private lookTo = { x: 0, y: 0 };
   private lookNext = 1;
   private quake = 0;
+  private airborne = false; // particles, other than the sleeper's Zs
   private orbit = 0;
   orbitTo = 0;
   private tall = 0;
@@ -289,6 +290,20 @@ export class Show {
   /** Recovering from a full gauge: no typing, no hitting. */
   get blown() {
     return !!this.resting;
+  }
+
+  /** More is moving than the quiet breathing of waiting or pausing. */
+  get lively() {
+    const { group } = MOTIONS[this.id];
+    return (
+      (group !== "idle" && group !== "paused") ||
+      !!this.fid ||
+      !!this.face ||
+      this.change.phase !== "done" ||
+      this.airborne ||
+      this.brawl.busy ||
+      this.pet.shown
+    );
   }
 
   /** Back to what it does when left alone. */
@@ -548,7 +563,7 @@ export class Show {
       this.marks.release();
     }
     this.marks.after(this.ch, dt, !this.away && this.ch.root.visible);
-    this.fx.step(dt);
+    this.airborne = this.fx.step(dt);
     this.shadows(p);
     this.tall += ((MOTIONS[this.id].tall ?? 0) - this.tall) * ease(dt, 7);
     this.quake *= Math.exp(-dt * 9);

@@ -221,6 +221,11 @@ export class Brawl {
     }
   }
 
+  /** A weapon is on its way, or the character still shows what a blow did to it. */
+  get busy() {
+    return !!(this.swings.length || this.react || this.dodge) || this.tears > 0 || this.hits.dizzy !== "fine";
+  }
+
   /** How fast the hand sweeps over the character, in half bodies a second; 0 when it is not on it. */
   get rubSpeed() {
     return this.rub.on ? Math.min(3, Math.hypot(this.rub.vx, this.rub.vy)) : 0;
