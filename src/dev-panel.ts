@@ -10,6 +10,7 @@ import type { Marks } from "./character/marks";
 import type { Blown } from "./character/rest";
 import type { Show } from "./character/show";
 import type { Stage } from "./character/stage";
+import { STYLES } from "./character/strikes";
 import * as wounds from "./character/wounds";
 
 export interface DevHooks {
@@ -130,6 +131,29 @@ const WEAPON_NAMES: Record<Weapon, string> = {
   hammer: "뿅망치",
   cap: "키캡",
   fish: "생선",
+};
+const STYLE_NAMES: Record<string, string> = {
+  cheekL: "왼뺨",
+  cheekR: "오른뺨",
+  flick: "이마 딱밤",
+  pat: "정수리 톡톡",
+  back: "등짝 스매싱",
+  flurry: "연속 왕복",
+  bonk: "내려찍기",
+  sweep: "옆 휘두르기",
+  rapid: "연타",
+  spin: "빙글 돌려 치기",
+  upper: "올려치기",
+  lob: "던지기",
+  fast: "직구",
+  skip: "튕겨 맞히기",
+  drop: "머리에 떨구기",
+  scatter: "흩뿌리기",
+  swing: "휘두르기",
+  slap: "찰싹 따귀",
+  mouth: "입에 물리기",
+  slam: "머리 내리치기",
+  poke: "주둥이 콕",
 };
 // Keys a second that look like each kind of work.
 const PACE: Record<Tier, number> = { slow: 500, normal: 200, fast: 100 };
@@ -289,7 +313,7 @@ export function mountDevPanel(h: DevHooks) {
     show: Show,
     weapon: Weapon,
     outcome: Outcome = "hit",
-    { x = 0.2, y = 0, daze }: { x?: number; y?: number; daze?: (h: Hits) => number } = {},
+    { x = 0.2, y = 0, daze, style }: { x?: number; y?: number; daze?: (h: Hits) => number; style?: string } = {},
   ) {
     const { hits } = show.brawl;
     hits.hit = (now, who) => {
@@ -300,7 +324,7 @@ export function mountDevPanel(h: DevHooks) {
       return Hits.prototype.hit.call(hits, now, who, () => rolls.shift()!);
     };
     const c = canvas();
-    show.brawl.strike(weapon, x, y, c.clientWidth / 2, c.clientHeight / 2);
+    show.brawl.strike(weapon, x, y, c.clientWidth / 2, c.clientHeight / 2, style);
   }
   const canvas = () => document.querySelector<HTMLCanvasElement>("#stage canvas")!;
 
@@ -462,6 +486,16 @@ export function mountDevPanel(h: DevHooks) {
         ["block", "막기 (고양이)", () => hit("hand", "block")],
         ["counter", "반격 (고양이)", () => hit("hand", "counter")],
       ],
+    ],
+    [
+      "타격 방식",
+      WEAPONS.flatMap((w) =>
+        STYLES[w].map((s): Act => [
+          `style:${w}:${s.id}`,
+          `${WEAPON_NAMES[w]} · ${STYLE_NAMES[s.id]}`,
+          () => hit(w, "hit", { style: s.id, y: s.at[0] === "head" ? 0.7 : 0, x: s.side ? s.side * 0.5 : 0.5 }),
+        ]),
+      ),
     ],
     [
       "넉아웃",

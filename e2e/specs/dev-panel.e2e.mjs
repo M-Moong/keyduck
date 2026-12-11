@@ -10,7 +10,7 @@ const rectOf = (sel) =>
     const r = document.querySelector(s).getBoundingClientRect();
     return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height };
   }, sel);
-const GROUPS = 13;
+const GROUPS = 14;
 const invoke = (cmd) => browser.executeAsync((c, done) => window.__TAURI__.core.invoke(c).then(done), cmd);
 // A button that waits for the one playing is reached by stopping that first.
 const click = (act) =>
@@ -54,6 +54,8 @@ const reached = (act, before) => {
       return b.react?.weapon === a && b.react.outcome === "hit";
     case "crit":
       return b.react?.weapon === a && b.react.outcome === "crit";
+    case "style":
+      return b.react?.weapon === a && b.react.style.id === c;
     case "combo":
       return b.hits.combo >= 8;
     case "lump":
@@ -182,7 +184,7 @@ describe("Dev motion panel", function () {
         interval: 40,
         timeoutMsg: `${act} did not reach its state`,
       });
-      if (/^(hit|crit|pet)/.test(act)) await browser.pause(act === "pet:makeup" ? 2500 : 300); // let it land and report
+      if (/^(hit|crit|style|pet)/.test(act)) await browser.pause(act === "pet:makeup" ? 2500 : 300); // let it land and report
       if (act.startsWith("char:")) await browser.pause(600);
     }
     expect(await browser.execute(() => window.__errors)).toEqual([]);
