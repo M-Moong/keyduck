@@ -238,11 +238,10 @@ export function mountDevPanel(h: DevHooks) {
   }
   Object.assign(window, { __meter: measure });
 
-  // While something plays, a badge names it and the other buttons wait; "원래대로" always stops it.
+  // While something plays, a badge names it; another button switches to that one at once, "원래대로" stops it.
   let pressed: HTMLButtonElement | null = null;
   function lock(b: HTMLButtonElement | null) {
     for (const x of document.querySelectorAll<HTMLButtonElement>("#devpanel section button")) {
-      x.disabled = !!b;
       x.classList.toggle("playing", x === b);
     }
     const badge = document.querySelector<HTMLElement>("#devpanel-now")!;

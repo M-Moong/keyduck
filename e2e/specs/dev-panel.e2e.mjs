@@ -12,13 +12,7 @@ const rectOf = (sel) =>
   }, sel);
 const GROUPS = 14;
 const invoke = (cmd) => browser.executeAsync((c, done) => window.__TAURI__.core.invoke(c).then(done), cmd);
-// A button that waits for the one playing is reached by stopping that first.
-const click = (act) =>
-  browser.execute((a) => {
-    const b = document.querySelector(`#devpanel [data-act="${a}"]`);
-    if (b.disabled) document.querySelector('#devpanel [data-act="reset"]').click();
-    b.click();
-  }, act);
+const click = (act) => browser.execute((a) => document.querySelector(`#devpanel [data-act="${a}"]`).click(), act);
 const playing = () =>
   browser.execute(() => {
     const badge = document.querySelector("#devpanel-now");
@@ -209,8 +203,13 @@ describe("Dev motion panel", function () {
   it("goes back to normal by itself", async () => {
     await click("motion:stomp");
     expect(await browser.execute(() => window.__stage.show.id)).toBe("stomp");
-    const busy = { badge: "재생 중: 발 구르기", off: true, on: false, marked: ["motion:stomp"], stop: true };
+    const busy = { badge: "재생 중: 발 구르기", off: false, on: true, marked: ["motion:stomp"], stop: true };
     expect(await playing()).toEqual(busy);
+    // Another button switches at once, while the first still plays.
+    await click("motion:dance");
+    expect(await browser.execute(() => window.__stage.show.id)).toBe("dance");
+    expect((await playing()).marked).toEqual(["motion:dance"]);
+    await click("motion:stomp");
     await browser.pause(3000);
     expect(await browser.execute(() => window.__stage.show.id)).toBe("stomp"); // lasts, though nobody types
     await browser.waitUntil(() => browser.execute(() => window.__stage.show.id === "idle"), { timeout: 5000 });
