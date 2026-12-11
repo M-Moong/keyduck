@@ -24,9 +24,10 @@ body:has(> #devpanel) > .app {
   position: sticky;
   top: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 8px 0 2px;
+  padding: 0 0 2px;
   background: var(--chip-bg);
 }
 #devpanel h2,
@@ -48,4 +49,30 @@ body:has(> #devpanel) > .app {
   border-radius: 7px;
   background: var(--track);
   font-size: 11px;
+}
+#devpanel strong {
+  flex-basis: 100%;
+  margin: 0 -10px;
+  padding: 4px 10px;
+  background: repeating-linear-gradient(-45deg, #ffd43b 0 14px, #ffc107 14px 28px);
+  color: #212529;
+  font-size: 12px;
+  text-align: center;
+}
+#devpanel-now {
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--c-keys);
+  color: #fff;
+  font-weight: 700;
+}
+#devpanel section button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+#devpanel section button.playing {
+  opacity: 1;
+  background: var(--c-keys);
+  color: #fff;
+  font-weight: 700;
 }

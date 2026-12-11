@@ -12,7 +12,25 @@ const rectOf = (sel) =>
   }, sel);
 const GROUPS = 13;
 const invoke = (cmd) => browser.executeAsync((c, done) => window.__TAURI__.core.invoke(c).then(done), cmd);
-const click = (act) => browser.execute((a) => document.querySelector(`#devpanel [data-act="${a}"]`).click(), act);
+// A button that waits for the one playing is reached by stopping that first.
+const click = (act) =>
+  browser.execute((a) => {
+    const b = document.querySelector(`#devpanel [data-act="${a}"]`);
+    if (b.disabled) document.querySelector('#devpanel [data-act="reset"]').click();
+    b.click();
+  }, act);
+const playing = () =>
+  browser.execute(() => {
+    const badge = document.querySelector("#devpanel-now");
+    const buttons = [...document.querySelectorAll("#devpanel section button")];
+    return {
+      badge: badge.hidden ? "" : badge.textContent,
+      off: buttons.filter((b) => b.disabled).length === buttons.length,
+      on: buttons.filter((b) => b.disabled).length === 0,
+      marked: buttons.filter((b) => b.classList.contains("playing")).map((b) => b.dataset.act),
+      stop: !document.querySelector('#devpanel [data-act="reset"]').disabled,
+    };
+  });
 
 // What the stage must be like after a button. Runs in the page.
 const reached = (act, before) => {
@@ -189,9 +207,12 @@ describe("Dev motion panel", function () {
   it("goes back to normal by itself", async () => {
     await click("motion:stomp");
     expect(await browser.execute(() => window.__stage.show.id)).toBe("stomp");
+    const busy = { badge: "재생 중: 발 구르기", off: true, on: false, marked: ["motion:stomp"], stop: true };
+    expect(await playing()).toEqual(busy);
     await browser.pause(3000);
     expect(await browser.execute(() => window.__stage.show.id)).toBe("stomp"); // lasts, though nobody types
     await browser.waitUntil(() => browser.execute(() => window.__stage.show.id === "idle"), { timeout: 5000 });
+    expect(await playing()).toEqual({ badge: "", off: false, on: true, marked: [], stop: true });
   });
 
   it("a release build has none of it", async () => {
@@ -206,7 +227,7 @@ describe("Dev motion panel", function () {
       .join("\n");
     rmSync(out, { recursive: true, force: true });
     expect(text.length).toBeGreaterThan(100_000);
-    for (const s of ["모션 보기", "devpanel", "원래대로", "키보드 휘두르기", "__stage"])
+    for (const s of ["모션 보기", "개발 모드", "devpanel", "원래대로", "키보드 휘두르기", "__stage"])
       expect([s, text.includes(s)]).toEqual([s, false]);
   });
 });

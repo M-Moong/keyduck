@@ -208,8 +208,21 @@ export function mountDevPanel(h: DevHooks) {
   }
   Object.assign(window, { __meter: measure });
 
+  // While something plays, a badge names it and the other buttons wait; "원래대로" always stops it.
+  let pressed: HTMLButtonElement | null = null;
+  function lock(b: HTMLButtonElement | null) {
+    for (const x of document.querySelectorAll<HTMLButtonElement>("#devpanel section button")) {
+      x.disabled = !!b;
+      x.classList.toggle("playing", x === b);
+    }
+    const badge = document.querySelector<HTMLElement>("#devpanel-now")!;
+    badge.hidden = !b;
+    badge.textContent = b && `재생 중: ${b.textContent}`;
+  }
+
   // Drops whatever is being shown, so the next one starts at once. False during a real rest or before the 3D stage.
   function reset() {
+    lock(null);
     const { show, previewing } = inside;
     if (!show || (show.blown && !previewing)) return false;
     timers.forEach(clearTimeout); // clears intervals as well
@@ -248,6 +261,7 @@ export function mountDevPanel(h: DevHooks) {
     run(show);
     inside.wake();
     later(ms, reset);
+    lock(pressed);
   }
 
   const typing = (ms: number, until: number) => {
@@ -482,7 +496,9 @@ export function mountDevPanel(h: DevHooks) {
             if (!reset()) return;
             stage.setRunning(true);
             // The stage ends the scene by itself after twenty seconds.
-            if (h.care(care, boom)) later(20_200, reset);
+            if (!h.care(care, boom)) return;
+            later(20_200, reset);
+            lock(pressed);
           },
         ]),
       ),
@@ -544,7 +560,12 @@ export function mountDevPanel(h: DevHooks) {
       result.textContent = `평균 ${f.mean.toFixed(1)}ms · p95 ${f.p95.toFixed(1)}ms · ${f.fps.toFixed(0)}fps · 밀린 ${f.late}/${f.frames} (주사 ${f.period.toFixed(1)}ms)`;
     });
   });
-  bar.append(el("h2", "모션 보기"), stop, meter, result);
+  const mode = el("strong", "🛠 개발 모드 · 배포 앱에는 없는 화면");
+  const badge = el("span");
+  badge.id = "devpanel-now";
+  badge.setAttribute("role", "status");
+  badge.hidden = true;
+  bar.append(mode, el("h2", "모션 보기"), stop, badge, meter, result);
   panel.append(bar);
   for (const [title, acts] of groups) {
     const group = el("section");
@@ -553,7 +574,10 @@ export function mountDevPanel(h: DevHooks) {
       const b = el("button", label);
       b.type = "button";
       b.dataset.act = id;
-      b.addEventListener("click", run);
+      b.addEventListener("click", () => {
+        pressed = b;
+        run();
+      });
       list.append(b);
     }
     group.append(el("h3", title), list);
