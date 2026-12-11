@@ -497,7 +497,7 @@ export function mountDevPanel(h: DevHooks) {
       CARE_NAMES.flatMap((name, care): Act[] =>
         [true, false].map((boom): Act => [
           `care:${care}:${boom ? "boom" : "tired"}`,
-          `${boom ? "폭발" : "탈진"} ${name}`,
+          `${boom ? "키보드 다운(펑)" : "키보드 다운(방전)"} ${name}`,
           () => {
             if (!reset()) return;
             stage.setRunning(true);
