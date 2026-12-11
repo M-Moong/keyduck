@@ -11,10 +11,10 @@ const FACE = 60; // percent of a mark at its own place that may lie over the fac
 const OFF = 0.03; // share of the marks that may be left undrawn for lack of a place off the face
 
 // The panel's buttons and the moments, in seconds after the click, at which they are looked at.
-const care = Array.from({ length: 11 }, (_, i) => i).flatMap((i) =>
+const care = Array.from({ length: 10 }, (_, i) => i).flatMap((i) =>
   ["boom", "tired"].map((how) => {
     const from = how === "boom" ? 4.2 : 5.2; // see careFrom in rest.ts: before it the collapse, from it the care
-    return [`care:${i}:${how}`, i === 10 ? [3.5, from + 3, 15] : [3.5, from + 4, 15]];
+    return [`care:${i}:${how}`, [3.5, from + 4, 15]];
   }),
 );
 const POSES = [

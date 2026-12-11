@@ -230,7 +230,7 @@ export function installMock(params: URLSearchParams) {
 
   Object.assign(window, {
     __mock: {
-      rage(heat: number, rest: { boom: boolean; care: number; hospital: boolean } | null = null, left = 20_000) {
+      rage(heat: number, rest: { boom: boolean; care: number } | null = null, left = 20_000) {
         emit("rage", { heat, rest, left });
       },
       key(code: string) {

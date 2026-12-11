@@ -78,6 +78,8 @@ const reached = ([act, before]) => {
       return show.healing;
     case "healall":
       return show.marked.length === 0 && !show.healing;
+    case "ambulance":
+      return !!previewing?.hospital && show.id === "blown";
     case "char":
       return show.ch.id === a && !show.away;
     case "twirl":

@@ -12,15 +12,13 @@ pub const REST: Duration = Duration::from_secs(20);
 /// Filled at this many keys a second or more over the last `WINDOW`: a blow-up. Slower: worn out.
 const BURST: f64 = 6.0;
 const WINDOW: Duration = Duration::from_secs(20);
-/// Ways of looking after itself; the last one is the visit to the doctor.
-pub const CARES: u8 = 11;
-const HOSPITAL: u8 = CARES - 1;
+/// Ways of looking after itself.
+pub const CARES: u8 = 10;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Rest {
     pub boom: bool,
     pub care: u8,
-    pub hospital: bool,
     #[serde(skip)]
     start: Duration,
 }
@@ -79,7 +77,6 @@ impl Rage {
         self.rest = Some(Rest {
             boom: rate >= BURST,
             care,
-            hospital: care == HOSPITAL,
             start: now,
         });
         self.gauge = 0.0;
@@ -162,24 +159,6 @@ mod tests {
         assert_eq!(r.view(ms(at + 20_000)).heat, 0);
         r.step(ms(at + 20_000), typed + 950, true);
         assert_eq!(r.view(ms(at + 20_000)).heat, 10);
-    }
-
-    #[test]
-    fn the_doctor_is_one_of_the_cares_and_comes_by_chance() {
-        let mut r = Rage::default();
-        r.step(ms(0), 0, true);
-        let (mut typed, mut visits) = (0, 0);
-        for i in 0..300u64 {
-            let t = i * 30_000;
-            r.step(ms(t), typed, true);
-            typed += 500 + i % 7;
-            assert!(r.step(ms(t + 1), typed, true));
-            let rest = r.rest.unwrap();
-            assert_eq!(rest.hospital, rest.care == HOSPITAL);
-            visits += rest.hospital as u32;
-        }
-        // About one in eleven, and not every third.
-        assert!((10..=50).contains(&visits), "{visits} visits of 300");
     }
 
     #[test]

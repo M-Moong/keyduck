@@ -201,9 +201,9 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
 
 /// What the character's hit records count: each is a number of times, except "combo", which keeps the longest.
 // "hand" is the palm: records of the bare hand carry on under it. Old "fist" rows stay, but none are added.
-// "healed" is a finished round of first aid.
-pub const HIT_KINDS: [&str; 10] = [
-    "hit", "crit", "ko", "pet", "hand", "hammer", "cap", "fish", "plunger", "healed",
+// "healed" is a finished round of first aid, "hospital" a finished visit by ambulance.
+pub const HIT_KINDS: [&str; 11] = [
+    "hit", "crit", "ko", "pet", "hand", "hammer", "cap", "fish", "plunger", "healed", "hospital",
 ];
 
 /// One hit or pat: every name in `kinds` goes up by one.
@@ -238,16 +238,6 @@ pub fn add_blow(conn: &Connection, date: &str, kind: &str) -> Result<u64> {
         [date],
         |r| r.get::<_, i64>(0).map(|n| n as u64),
     )
-}
-
-/// A visit to the doctor.
-pub fn add_visit(conn: &Connection, date: &str) -> Result<()> {
-    conn.execute(
-        "INSERT INTO hit_daily (date, kind, count) VALUES (?1, 'hospital', 1)
-         ON CONFLICT (date, kind) DO UPDATE SET count = count + 1",
-        [date],
-    )?;
-    Ok(())
 }
 
 /// Hit records of one day, or of all days with `None`.
@@ -522,7 +512,7 @@ mod tests {
         assert_eq!(add_blow(&conn, "2026-12-07", "boom").unwrap(), 1);
         assert_eq!(add_blow(&conn, "2026-12-07", "tired").unwrap(), 2);
         assert_eq!(add_blow(&conn, "2026-12-07", "boom").unwrap(), 3);
-        add_visit(&conn, "2026-12-07").unwrap();
+        add_hit(&conn, "2026-12-07", &["hospital".into()], 0).unwrap();
         assert_eq!(add_blow(&conn, "2026-12-08", "tired").unwrap(), 1);
         let total = hit_counts(&conn, None).unwrap();
         assert_eq!(

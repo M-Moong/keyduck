@@ -22,9 +22,11 @@ export interface Wound {
   kind: Kind;
 }
 
-/** From this many the first-aid kit shows up, and from this many it asks for attention. */
+/** From this many the first-aid kit shows up, and from this many an ambulance takes its place. */
 export const KIT_AT = 5;
-export const KIT_LOUD_AT = 10;
+export const AMBULANCE_AT = 10;
+/** Seconds into a rest at which the doctor's visit starts: the ambulance goes straight there. */
+export const VISIT_FROM = 4.2;
 
 /** What a care sticks on: its own item when it has one, otherwise a plaster (the care ids are those of rest.ts). */
 const OWN: Record<number, Kind> = { 1: "ice", 2: "bandage", 6: "patch" };

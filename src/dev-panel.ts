@@ -113,19 +113,7 @@ const FIDGET_NAMES: Record<keyof typeof FIDGETS, string> = {
   wash: "세수",
   peek: "엿보기",
 };
-const CARE_NAMES = [
-  "반창고",
-  "얼음주머니",
-  "붕대",
-  "링거",
-  "알약",
-  "충전",
-  "파스",
-  "목욕",
-  "죽",
-  "공중 스트레칭",
-  "병원 (염소 의사)",
-];
+const CARE_NAMES = ["반창고", "얼음주머니", "붕대", "링거", "알약", "충전", "파스", "목욕", "죽", "공중 스트레칭"];
 const WEAPON_NAMES: Record<Weapon, string> = {
   hand: "손바닥",
   hammer: "뿅망치",
@@ -387,6 +375,20 @@ export function mountDevPanel(h: DevHooks) {
     };
   }
 
+  // The ambulance as the button sends it, over marks not saved: nothing is recorded, and the marks come back.
+  function ambulance() {
+    if (!reset()) return;
+    const show = inside.show!;
+    if (show.marked.length < wounds.AMBULANCE_AT) addMarks(wounds.AMBULANCE_AT - show.marked.length);
+    const before = saved(show);
+    const id = show.ch.id;
+    play(18_000, () => stage.ambulance());
+    aid = () => {
+      aid = null;
+      wounds.save(localStorage, id, before);
+    };
+  }
+
   // The real kit button, over marks stuck on here: that round is not to be recorded either.
   document.querySelector(".arena")!.addEventListener(
     "click",
@@ -399,7 +401,8 @@ export function mountDevPanel(h: DevHooks) {
       )
         return;
       e.stopPropagation();
-      firstAid();
+      if (show.marked.length >= wounds.AMBULANCE_AT) ambulance();
+      else firstAid();
     },
     true,
   );
@@ -491,9 +494,9 @@ export function mountDevPanel(h: DevHooks) {
       ),
     ],
     [
-      "넉아웃",
+      "마우스 다운",
       [
-        ["ko", "넉아웃 (10초 눕기)", () => knockOut()],
+        ["ko", "마우스 다운 (10초 눕기)", () => knockOut()],
         [
           "kick",
           "누운 채 툭툭 차기",
@@ -514,7 +517,7 @@ export function mountDevPanel(h: DevHooks) {
       ],
     ],
     [
-      "폭발 · 치료",
+      "키보드 다운 · 치료",
       CARE_NAMES.flatMap((name, care): Act[] =>
         [true, false].map((boom): Act => [
           `care:${care}:${boom ? "boom" : "tired"}`,
@@ -535,8 +538,8 @@ export function mountDevPanel(h: DevHooks) {
       [
         ["marks:1", "상처 +1", stick((show) => show.marked, 1)],
         ["marks:5", "상처 5개 (상자 등장)", stick(() => [], 5)],
-        ["marks:10", "상처 10개 (상자 들썩)", stick(() => [], 10)],
-        ["marks:all", "온몸 12개", stick((show) => show.marked, wounds.SPOTS.length)],
+        ["marks:10", "상처 10개 (앰뷸런스)", stick(() => [], 10)],
+        ["marks:all", "온몸 12개 (사이렌)", stick((show) => show.marked, wounds.SPOTS.length)],
         ["heal", "구급상자 치료 시작", firstAid],
         [
           "healall",
@@ -546,6 +549,7 @@ export function mountDevPanel(h: DevHooks) {
             later(800, () => stage.healAll());
           },
         ],
+        ["ambulance", "앰뷸런스 진료", ambulance],
         ["marks:0", "모두 떼기", stick(() => [])],
         ["marks:saved", "저장된 상처로", stick(saved)],
       ],

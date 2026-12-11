@@ -1,5 +1,6 @@
-// After a full rage gauge: the blow-up or the collapse, then twenty seconds of looking after itself or a visit
-// to the doctor. The backend (rage.rs) decides when and which; here it is only played, by the time left.
+// After a full rage gauge: the blow-up or the collapse, then twenty seconds of looking after itself. The backend
+// (rage.rs) decides when and which; here it is only played, by the time left. The visit to the doctor, which the
+// ambulance button calls, is played here too.
 import {
   BoxGeometry,
   CapsuleGeometry,
@@ -26,11 +27,12 @@ import type { Keyboard } from "./keyboard";
 import { crash, hand, headPoint, MOTIONS, sit, stand, throwCaps, topple, type Cue, type MotionId } from "./motions";
 import { REST, type Character, type Pose } from "./rig";
 import { clamp, grad, lerp, march, smooth } from "./sdf";
+import { VISIT_FROM } from "./wounds";
 
 export interface Blown {
   boom: boolean;
-  care: number; // 0 to 9, 10 is the doctor
-  hospital: boolean;
+  care: number; // 0 to 9
+  hospital: boolean; // sent by ambulance: only the doctor's visit, with no blow-up before it
   until: number; // on the performance.now() clock
   preview?: boolean; // only shown: no mark, no record
 }
@@ -38,7 +40,7 @@ export interface Blown {
 const LONG = 20; // seconds, as REST in rage.rs
 const POP = 1; // the moment it bursts
 const BACK = 19; // gets up again
-const careFrom = (b: Blown) => (b.boom ? 4.2 : 5.2);
+const careFrom = (b: Pick<Blown, "boom" | "hospital">) => (b.boom || b.hospital ? VISIT_FROM : 5.2);
 const COLLAPSES: MotionId[] = ["faceplant", "puddle", "timber", "soul", "crawl", "beetle"];
 const SMALL = 0.66; // patient and doctor side by side
 const { sin, cos, abs, PI, max } = Math;
@@ -286,7 +288,7 @@ export class Rest {
 
   /** When in the rest the mark sticks on. */
   attachAt(b: Blown) {
-    return b.hospital ? 12 : careFrom(b) + 3;
+    return careFrom(b) + 3;
   }
 
   elapsed(b: Blown) {
@@ -557,7 +559,7 @@ export class Rest {
     hand(p, "L", -1.1, 0.2, 0.55, 1);
     hand(p, "R", 1.1, 0.2, 0.55, 1);
     // Answers when the talk (see startVisit in main.ts) gets to it.
-    const since = careFrom({ boom: true } as Blown) + t;
+    const since = VISIT_FROM + t;
     const talking = since > 11.5 && since < 14.5;
     p.mouth = talking ? abs(sin(c.clock * 11)) * 0.7 : 0.1;
     if (c.ch.id === "duck") {

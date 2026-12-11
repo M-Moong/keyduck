@@ -280,6 +280,12 @@ export class Show {
     return this.afterHeal();
   }
 
+  /** The doctor takes everything off. */
+  treat() {
+    this.marked = [];
+    this.afterHeal();
+  }
+
   private afterHeal() {
     wounds.save(storage(), this.ch.id, this.marked);
     this.marks.set(this.marked);
