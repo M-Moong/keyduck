@@ -176,11 +176,13 @@ fn today_summary(state: &AppState) -> Result<Today, String> {
     let mut hour_pairs = db::day_hour_keys(&conn, &date).map_err(|e| e.to_string())?;
     hour_pairs.extend(pending_keys.map(|(k, n)| (hour, k, n)));
     let unranked = db::day_unranked(&conn, &date).map_err(|e| e.to_string())?;
-    let hour_keys = hour_keys(&rows, &hour_pairs, &unranked);
+    let language = db::get_setting(&conn, "language").map_err(|e| e.to_string())?;
+    let english = language.unwrap_or_else(default_language) == "en";
+    let hour_keys = hour_keys(&rows, &hour_pairs, &unranked, english);
     Ok(Today {
         summary: summarize(&rows),
         since,
-        top_keys: top_keys(pairs),
+        top_keys: top_keys(pairs, english),
         hour_keys,
     })
 }

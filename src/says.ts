@@ -149,17 +149,17 @@ export const LINES = {
   ],
   backspace: [
     ["지워도 괜찮아요. 다시 쓰면 돼요.", "Erase away. You can redo it."],
-    ["백스페이스가 인기 많네요.", "Backspace is popular today."],
+    ["Backspace가 인기 많네요.", "Backspace is popular today."],
     ["고칠수록 좋아지는 거예요.", "Every fix makes it better."],
   ],
   space: [
-    ["스페이스바가 열일 중이에요.", "The space bar is working hard."],
+    ["Space 바가 열일 중이에요.", "The space bar is working hard."],
     ["띄어쓰기 실력이 대단해요!", "What beautiful spacing!"],
     ["엄지손가락, 오늘도 수고해요.", "Nice work, thumbs."],
   ],
   enter: [
-    ["엔터! 탁! 시원하네요.", "Enter! So satisfying."],
-    ["엔터 치는 손맛, 알죠?", "Nothing beats hitting Enter."],
+    ["Enter! 탁! 시원하네요.", "Enter! So satisfying."],
+    ["Enter 치는 손맛, 알죠?", "Nothing beats hitting Enter."],
     ["결정이 빠른 편이군요?", "Quick decisions, huh?"],
   ],
   duck: [

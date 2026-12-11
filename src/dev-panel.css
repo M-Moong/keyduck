@@ -15,6 +15,7 @@ body:has(> #devpanel) > .app {
   z-index: 7;
   height: 280px;
   overflow-y: auto;
+  overscroll-behavior: contain; /* scrolling past its end must not move the app above */
   padding: 0 10px 10px;
   background: var(--chip-bg);
   font-size: 11px;
@@ -34,7 +35,7 @@ body:has(> #devpanel) > .app {
   font-size: 11px;
 }
 #devpanel h3 {
-  padding: 6px 0 3px;
+  padding: 18px 0 5px;
   color: var(--sub);
 }
 #devpanel section > div {

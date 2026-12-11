@@ -17,6 +17,8 @@ pub enum Button {
 /// A letter pressed with a known input language is saved as "KeyD.en" or "KeyD.ko"; plain "KeyD" is one
 /// whose language is unknown, including everything saved before languages were told apart.
 pub const KEY_CODES: &[&str] = &[
+    "AltLeft",
+    "AltRight",
     "ArrowDown",
     "ArrowLeft",
     "ArrowRight",
@@ -26,7 +28,10 @@ pub const KEY_CODES: &[&str] = &[
     "Backspace",
     "BracketLeft",
     "BracketRight",
+    "CapsLock",
     "Comma",
+    "ControlLeft",
+    "ControlRight",
     "Delete",
     "Digit0",
     "Digit1",
@@ -42,6 +47,7 @@ pub const KEY_CODES: &[&str] = &[
     "Enter",
     "Equal",
     "Escape",
+    "Fn",
     "Home",
     "KeyA",
     "KeyA.en",
@@ -121,12 +127,16 @@ pub const KEY_CODES: &[&str] = &[
     "KeyZ",
     "KeyZ.en",
     "KeyZ.ko",
+    "MetaLeft",
+    "MetaRight",
     "Minus",
     "PageDown",
     "PageUp",
     "Period",
     "Quote",
     "Semicolon",
+    "ShiftLeft",
+    "ShiftRight",
     "Slash",
     "Space",
     "Tab",
@@ -345,12 +355,24 @@ pub struct KeyCount {
     pub count: u64,
 }
 
+/// Keys with the same name on screen share one row: left and right modifiers and, in English, a letter
+/// typed in English with one whose language is unknown. They are still saved apart.
+fn shown_as(mut key: String, english: bool) -> String {
+    if matches!(key.as_str(), "AltRight" | "ControlRight" | "MetaRight" | "ShiftRight") {
+        key.truncate(key.len() - "Right".len());
+        key.push_str("Left");
+    } else if english && key.ends_with(".en") {
+        key.truncate(key.len() - ".en".len());
+    }
+    key
+}
+
 /// Top three keys by count, highest first; ties sorted by key name so the order is stable.
-/// Pairs with the same key are summed, so today's saved and pending counts can be passed together.
-pub fn top_keys(pairs: impl IntoIterator<Item = (String, u64)>) -> Vec<KeyCount> {
+/// Pairs shown under the same name are summed, so today's saved and pending counts can be passed together.
+pub fn top_keys(pairs: impl IntoIterator<Item = (String, u64)>, english: bool) -> Vec<KeyCount> {
     let mut totals = std::collections::BTreeMap::<String, u64>::new();
     for (key, count) in pairs {
-        *totals.entry(key).or_default() += count;
+        *totals.entry(shown_as(key, english)).or_default() += count;
     }
     let mut ranked: Vec<KeyCount> = totals
         .into_iter()
@@ -371,11 +393,16 @@ pub struct HourKeys {
 }
 
 /// The 24 hours of one day. `rows` and `pairs` may repeat an hour (saved plus pending).
-pub fn hour_keys(rows: &[(u32, Delta)], pairs: &[(u32, String, u64)], unranked: &[(u32, u64)]) -> Vec<HourKeys> {
+pub fn hour_keys(
+    rows: &[(u32, Delta)],
+    pairs: &[(u32, String, u64)],
+    unranked: &[(u32, u64)],
+    english: bool,
+) -> Vec<HourKeys> {
     (0..24)
         .map(|h| HourKeys {
             keys: rows.iter().filter(|r| r.0 == h).map(|r| r.1.keys).sum(),
-            top: top_keys(pairs.iter().filter(|p| p.0 == h).map(|p| (p.1.clone(), p.2))),
+            top: top_keys(pairs.iter().filter(|p| p.0 == h).map(|p| (p.1.clone(), p.2)), english),
             unranked: unranked.iter().filter(|u| u.0 == h).map(|u| u.1).sum(),
         })
         .collect()
@@ -500,20 +527,47 @@ mod tests {
 
     #[test]
     fn top_keys_ranks_ties_by_name_and_drops_zero() {
-        let top = top_keys(vec![
-            ("KeyB".to_string(), 5),
-            ("Space".to_string(), 9),
-            ("KeyA".to_string(), 5),
-            ("Enter".to_string(), 0),
-            ("KeyC".to_string(), 2),
-            ("KeyD".to_string(), 1),
-        ]);
+        let top = top_keys(
+            vec![
+                ("KeyB".to_string(), 5),
+                ("Space".to_string(), 9),
+                ("KeyA".to_string(), 5),
+                ("Enter".to_string(), 0),
+                ("KeyC".to_string(), 2),
+                ("KeyD".to_string(), 1),
+            ],
+            false,
+        );
         let names: Vec<_> = top.iter().map(|k| (k.key.as_str(), k.count)).collect();
         assert_eq!(names, vec![("Space", 9), ("KeyA", 5), ("KeyB", 5)]);
         assert_eq!(
-            top_keys(vec![("KeyA".to_string(), 1), ("KeyA".to_string(), 2)])[0].count,
+            top_keys(vec![("KeyA".to_string(), 1), ("KeyA".to_string(), 2)], false)[0].count,
             3
         );
+    }
+
+    #[test]
+    fn keys_with_one_name_on_screen_share_a_row() {
+        let pairs = [
+            ("Space", 10),
+            ("KeyB", 9),
+            ("KeyC", 8),
+            ("ShiftLeft", 6),
+            ("ShiftRight", 6),
+            ("ControlRight", 1),
+            ("KeyA", 4),
+            ("KeyA.en", 5),
+        ];
+        let top = |english| -> Vec<(String, u64)> {
+            top_keys(pairs.map(|(k, n)| (k.to_string(), n)), english)
+                .into_iter()
+                .map(|k| (k.key, k.count))
+                .collect()
+        };
+        let named = |list: [(&str, u64); 3]| list.map(|(k, n)| (k.to_string(), n)).to_vec();
+        // Neither Shift alone would make the top three.
+        assert_eq!(top(false), named([("ShiftLeft", 12), ("Space", 10), ("KeyB", 9)]));
+        assert_eq!(top(true), named([("ShiftLeft", 12), ("Space", 10), ("KeyA", 9)]));
     }
 
     #[test]
@@ -616,7 +670,7 @@ mod tests {
             (9, "KeyA".to_string(), 2),
             (10, "Space".to_string(), 5),
         ];
-        let hours = hour_keys(&[(9, d), (9, d), (23, d)], &pairs, &[(9, 3)]);
+        let hours = hour_keys(&[(9, d), (9, d), (23, d)], &pairs, &[(9, 3)], false);
         assert_eq!(hours.len(), 24);
         assert_eq!((hours[9].keys, hours[9].unranked, hours[9].top[0].count), (8, 3, 3));
         assert_eq!(hours[10].top[0].key, "Space");

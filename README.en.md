@@ -109,7 +109,7 @@ Use the buttons above or the [latest release](https://github.com/M-Moong/keyduck
 | How do I uninstall? | **Quit** from the menu, delete the app (on Windows, uninstall it from Settings), then delete the data folder. |
 | I closed the window. Where is it? | Click the keyboard icon in the menu bar or tray, or open Keyduck again. On Windows it may hide behind **^**. |
 | Can I see yesterday? | No, only today (hit totals are the exception). |
-| Which keys are counted? | Holding a key counts once. macOS does not count Shift, Control, Option, Command or Caps Lock; Windows counts them in the total only. |
+| Which keys are counted? | Holding a key counts once. Modifier keys such as Shift, Control, Option, Command, Caps Lock and Fn are counted too. On Windows, Fn never reaches the computer, so it cannot be counted. |
 
 </details>
 
