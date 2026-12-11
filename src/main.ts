@@ -325,6 +325,7 @@ function updateKit() {
   kit.classList.toggle("siren", marks >= SPOTS.length);
   kit.dataset.i18nLabel = far ? "ambulance" : "kit";
   kit.setAttribute("aria-label", t(far ? "ambulance" : "kit"));
+  kit.dataset.tip = t(far ? "ambulance" : "kit");
 }
 
 function treat() {

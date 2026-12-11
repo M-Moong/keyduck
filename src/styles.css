@@ -427,6 +427,27 @@ button:focus-visible,
 .kit[hidden] {
   display: none;
 }
+.kit::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.kit:hover::after,
+.kit:focus-visible::after {
+  opacity: 1;
+}
 .kit svg {
   display: block;
   width: 100%;
