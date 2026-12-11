@@ -44,10 +44,10 @@ const SMALL = 0.66; // patient and doctor side by side
 const { sin, cos, abs, PI, max } = Math;
 const bump = (u: number) => sin(PI * clamp(u));
 
-const mat = (color: string, roughness = 0.4, more: object = {}) =>
+export const mat = (color: string, roughness = 0.4, more: object = {}) =>
   new MeshPhysicalMaterial({ color, roughness, clearcoat: 0.5, clearcoatRoughness: 0.25, ...more });
-const ball = new SphereGeometry(1, 48, 32);
-function add(
+export const ball = new SphereGeometry(1, 48, 32);
+export function add(
   g: Group,
   geo: BufferGeometry,
   m: Material,
@@ -86,8 +86,8 @@ const group = (...parts: Group[]) => {
 };
 const cable = (pts: number[][], r: number) =>
   new TubeGeometry(new CatmullRomCurve3(pts.map((p) => new Vector3().fromArray(p))), 64, r, 16);
-const cyl = (r: number, h: number, r2 = r) => new CylinderGeometry(r, r2, h, 48);
-const pill = (r: number, l: number) => new CapsuleGeometry(r, l, 10, 28);
+export const cyl = (r: number, h: number, r2 = r) => new CylinderGeometry(r, r2, h, 48);
+export const pill = (r: number, l: number) => new CapsuleGeometry(r, l, 10, 28);
 
 /** The things each way of getting better uses, in the order of the care numbers. */
 function makeProps() {

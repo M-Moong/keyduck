@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { Change } from "../src/character/change.ts";
-import { Bag, level, Mood } from "../src/character/mood.ts";
+import { Bag, level, Mood, PAUSE_ODDS, PAUSES, pickPause } from "../src/character/mood.ts";
 
 const DT = 1 / 60;
 
@@ -97,4 +97,27 @@ test("a character that was ready too late for an older choice does not appear", 
   c.step(DT);
   c.leave(); // cat, still being built
   assert.deepEqual(finish(c, 2).shown, []);
+});
+
+test("a pause is picked by the character's odds and never twice in a row", () => {
+  for (const [who, odds] of Object.entries(PAUSE_ODDS)) {
+    assert.equal(odds.length, PAUSES.length);
+    let seed = 7;
+    const random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const seen = Object.fromEntries(PAUSES.map((p) => [p, 0]));
+    let last = null;
+    for (let i = 0; i < 20000; i++) {
+      const next = pickPause(who, last, random);
+      assert.notEqual(next, last);
+      seen[(last = next)]++;
+    }
+    // Every one comes up, and the character's favourite far more often than its rarest.
+    assert.ok(Object.values(seen).every((n) => n > 0));
+    const by = (w) => seen[PAUSES[odds.indexOf(w)]];
+    assert.ok(by(Math.max(...odds)) > by(Math.min(...odds)) * 2, who);
+  }
+  assert.equal(
+    pickPause("cat", "tan", () => 0.999999),
+    "huff",
+  );
 });

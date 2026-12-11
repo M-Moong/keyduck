@@ -10,7 +10,7 @@ const rectOf = (sel) =>
     const r = document.querySelector(s).getBoundingClientRect();
     return { l: r.left, t: r.top, r: r.right, b: r.bottom, w: r.width, h: r.height };
   }, sel);
-const GROUPS = 12;
+const GROUPS = 13;
 const invoke = (cmd) => browser.executeAsync((c, done) => window.__TAURI__.core.invoke(c).then(done), cmd);
 const click = (act) => browser.execute((a) => document.querySelector(`#devpanel [data-act="${a}"]`).click(), act);
 

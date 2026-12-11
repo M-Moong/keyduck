@@ -7,7 +7,8 @@ import { CHARS, type CharId } from "./chars";
 import { Fx } from "./fx";
 import { Keyboard } from "./keyboard";
 import { FAVOURITES, FIDGETS, MOTIONS, wear, type Cue, type Fidget, type Group, type MotionId } from "./motions";
-import { Bag, Mood } from "./mood";
+import { Bag, Mood, pickPause, type Pause } from "./mood";
+import { PauseProps } from "./pause";
 import { Marks } from "./marks";
 import { Rest, type Blown } from "./rest";
 import * as wounds from "./wounds";
@@ -73,6 +74,8 @@ export class Show {
   private resting: Blown | null = null;
   private held = false;
   private running = true;
+  private pause: Pause = "rest";
+  private pauseProps: PauseProps;
   private pose: Pose = { ...REST };
   private off = { ...REST };
   private rebase = false;
@@ -131,6 +134,7 @@ export class Show {
     this.rest = new Rest(this.st.scene, this.fx);
     this.marks = new Marks(this.st.scene);
     this.pet = new PetHand(this.st.scene);
+    this.pauseProps = new PauseProps(this.st.scene);
     const c: Cue = {
       ch: null as unknown as Character, // set by the first character()
       kb: this.kb,
@@ -179,7 +183,7 @@ export class Show {
     this.ch.setWord(id);
     this.change.leave();
     this.brawl.reset();
-    if (this.id !== "rest" && this.id !== "idle") this.home();
+    if (this.id !== this.pause && this.id !== "idle") this.home();
   }
 
   /** Nobody is on the stage but the keycap, or soon will be. */
@@ -308,7 +312,7 @@ export class Show {
 
   /** Back to what it does when left alone. */
   home() {
-    this.play(this.running ? "idle" : "rest");
+    this.play(this.running ? "idle" : this.pause);
   }
 
   /** Seconds since the motion started. */
@@ -361,7 +365,10 @@ export class Show {
     this.running = on;
     this.due = [];
     this.mood.reset();
-    if (on === (this.id === "rest")) this.play(on ? "idle" : "rest");
+    if (on !== (MOTIONS[this.id].group === "paused")) return;
+    // Another one every time counting stops; with reduced motion only the quiet sit.
+    if (!on) this.pause = this.calm ? "rest" : pickPause(this.ch.id as CharId, this.pause);
+    this.home();
   }
 
   /** `variant` is for motions that have several ways to go; they read it from `c.m.v`. */
@@ -563,6 +570,7 @@ export class Show {
       this.marks.release();
     }
     this.marks.after(this.ch, dt, !this.away && this.ch.root.visible);
+    this.pauseProps.after(this.away ? null : this.id, this.ch, c.t);
     this.airborne = this.fx.step(dt);
     this.shadows(p);
     this.tall += ((MOTIONS[this.id].tall ?? 0) - this.tall) * ease(dt, 7);
@@ -713,7 +721,12 @@ export class Show {
     // Stroking is a pose of its own: marks that its paws moved elsewhere go back home when it ends.
     const pose = this.brawl.rubbing ? `${this.id} rub` : this.id;
     if (!this.away)
-      this.marks.look(r, scene, cam, this.ch, pose, this.now, [this.fx.group, this.kb.loose, this.pet.root]);
+      this.marks.look(r, scene, cam, this.ch, pose, this.now, [
+        this.fx.group,
+        this.kb.loose,
+        this.pet.root,
+        this.pauseProps.root,
+      ]);
     r.render(scene, cam);
     if (!this.pet.shown) return;
     // The hand once more, over everything: where the body curves back or bulges out, it would sink out of sight.

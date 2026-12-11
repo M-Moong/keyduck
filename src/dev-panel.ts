@@ -45,7 +45,16 @@ const NAMES: Record<MotionId, string> = {
   blown: "", // the care scenes drive this one
   idle: "대기",
   sleep: "잠",
-  rest: "일시정지 휴식",
+  rest: "귀엽게 앉기",
+  game: "던지고 게임",
+  nap: "드러누워 잠",
+  phone: "휴대폰 보기",
+  bleh: "메롱",
+  bigyawn: "대왕 하품",
+  wiggle: "엉덩이 씰룩",
+  popcorn: "팝콘 구경",
+  huff: "흥! 삐짐",
+  tan: "선글라스 일광욕",
   hold: "안고 치기",
   sit: "앉아 치기",
   toe: "발끝",
@@ -398,10 +407,11 @@ export function mountDevPanel(h: DevHooks) {
       ],
     ],
     ["쓰러짐 동작", motions("collapse")],
+    ["일시정지", motions("paused")],
     [
       "대기 · 쉬기",
       [
-        ...motions("idle", "paused", "greet"),
+        ...motions("idle", "greet"),
         ...(Object.keys(FIDGETS) as (keyof typeof FIDGETS)[]).map((k): Act => [
           `fidget:${k}`,
           FIDGET_NAMES[k],

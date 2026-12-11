@@ -261,7 +261,8 @@ const defs = {
     },
   },
 
-  // ───────── counting is paused: sits with the keyboard on its lap and enjoys the break
+  // ───────── counting is paused: one of these, picked by pickPause (mood.ts). pause.ts adds what they hold.
+  // Sits with the keyboard on its lap and enjoys the break.
   rest: {
     group: "paused",
     fn(p, c) {
@@ -279,6 +280,249 @@ const defs = {
       hand(p, "R", 0.74, 0.62, 1.12);
       p.earL = p.earR = -0.12;
       p.wag = sin(c.t * 1.2) * 0.3;
+    },
+  },
+
+  // Flings the keyboard aside and plays a game instead; throws its paws up when it wins.
+  game: {
+    group: "paused",
+    fn(p, c) {
+      const toss = smooth(0.15, 0.7, c.t);
+      p.kx = -1.3 * toss;
+      p.kz = lerp(1.42, -0.15, toss);
+      p.ky = bump(toss) * 1.3 + 0.12 * toss;
+      p.kr = 0.5 * toss + bump(toss) * 2;
+      p.kw = -0.5 * toss;
+      sit(p, smooth(0.4, 0.8, c.t));
+      const u = c.t % 5;
+      const win = smooth(3.6, 3.85, u) * smooth(4.9, 4.6, u);
+      const lean = sin(c.t * 3.3) * (1 - win);
+      const tap = abs(sin(c.t * 17)) * 0.04 * (1 - win);
+      p.bx = lean * 0.2;
+      p.roll = lean * 0.07;
+      p.bz = 0.1 * (1 - win);
+      p.sq = -0.03 + win * 0.12;
+      hand(p, "L", lerp(-0.4, -1.1, win) + lean * 0.12, lerp(0.42 + tap, 1.65, win), lerp(1.45, 0.4, win), win);
+      hand(p, "R", lerp(0.4, 1.1, win) + lean * 0.12, lerp(0.46 - tap, 1.65, win), lerp(1.45, 0.4, win), win);
+      p.ly = lerp(-0.55, 0, win);
+      p.lx = lean * 0.4;
+      p.happy = win > 0.5 ? 1 : 0;
+      p.brow = 1 - win;
+      p.browA = 0.8;
+      p.tongue = 0.7 * (1 - win);
+      p.mouth = win * 0.9;
+      p.wag = sin(c.t * 14);
+      if (c.pass(0.7, c.t)) {
+        crash(c, -1.4, 0.2, 0.5);
+        throwCaps(c, 4, 0.7);
+      }
+    },
+  },
+  // Drops flat on the spot and snores, scratching its belly.
+  nap: {
+    group: "paused",
+    fn(p, c) {
+      const lie = fall(c.t, 0.05, 0.4);
+      const b = sin(c.t * 1.5);
+      topple(p, 1.45 * lie, "roll", -1);
+      p.x = 0.55 * lie;
+      p.kz = 1.85;
+      p.open = c.t > 0.5 ? 0 : 1;
+      p.lid = 0.7;
+      p.mouth = 0.3 + b * 0.2;
+      p.sq = b * 0.06;
+      p.earL = p.earR = -0.5;
+      p.tailUp = -0.4;
+      p.fRx += 0.25 * lie;
+      p.fRy += 0.3 * lie + max(0, sin(c.t * 0.8)) ** 8 * 0.2;
+      const scratch = c.t % 4 < 1.2 ? sin(c.t * 22) * 0.1 : 0;
+      hand(p, "L", -1.1, 0.8, 0.8, 1);
+      hand(p, "R", 0.5, 0.5 + scratch, 1.2, 1);
+      if (c.pass(0.4, c.t)) crash(c, -0.4, 0.2, 0.6);
+      if (c.t > 1 && c.every(1.1)) c.fx.snore(c.ch.bodyPoint(0.2, 1.6, 0.5));
+    },
+  },
+  // Scrolls its phone, sniggers, and now and then looks up at you.
+  phone: {
+    group: "paused",
+    fn(p, c) {
+      const k = smooth(0, 0.5, c.t);
+      sit(p, k);
+      p.kx = 1.3 * k;
+      p.kz = lerp(1.42, -0.15, k);
+      p.kw = 0.6 * k;
+      const u = c.t % 6;
+      const snigger = smooth(2.4, 2.6, u) * smooth(3.8, 3.6, u);
+      const look = smooth(4.4, 4.6, u) * smooth(5.8, 5.6, u);
+      p.bz = -0.14 * k;
+      p.bx = -0.08 * k;
+      p.sq = -0.03 + snigger * abs(sin(c.t * 18)) * 0.07;
+      hand(p, "R", 0.55, 0.6, 1.5);
+      hand(p, "L", -0.95, 1.15, -0.1, 1);
+      p.lx = lerp(0.5, 0, look);
+      p.ly = lerp(-0.35, 0.1, look);
+      p.lid = lerp(0.38, 0.5, look);
+      p.happy = snigger > 0.5 ? 1 : 0;
+      p.mouth = snigger * 0.5;
+      p.tongue = look;
+      p.fRy += 0.35 * k;
+      p.fRz += 0.1 * k;
+      p.fRp = sin(c.t * 4) * 0.35;
+      p.wag = sin(c.t * 1.5) * 0.4;
+    },
+  },
+  // Nyah-nyah: waves its paws beside its head, then leans in and sticks its tongue out.
+  bleh: {
+    group: "paused",
+    fn(p, c) {
+      const u = c.t % 4.4;
+      const near = smooth(2.2, 2.5, u) * smooth(4.4, 4.1, u);
+      const w = sin(c.t * 13);
+      p.kz = 1.95;
+      p.tongue = 1;
+      p.mouth = 0.55;
+      p.bx = sin(c.t * 5) * 0.2 * (1 - near);
+      p.roll = sin(c.t * 5) * 0.07 * (1 - near);
+      p.bz = near * 0.45;
+      p.z = near * 0.15;
+      p.sq = abs(sin(c.t * 5)) * 0.05 - 0.02;
+      stand(p, abs(sin(c.t * 5)) * 0.1 * (1 - near));
+      hand(p, "L", lerp(-1.2, -0.9, near), lerp(1.35 + w * 0.18, 0.35, near), lerp(0.55, 0.3, near), 1);
+      hand(p, "R", lerp(1.2, 0.48, near), lerp(1.35 - w * 0.18, 1.0, near), lerp(0.55, 1.2, near), 1);
+      p.squint = near < 0.5 ? 1 : 0;
+      p.open = 1.15;
+      p.brow = near > 0.5 ? 1 : 0;
+      p.browA = 0.6;
+      p.wag = w;
+      p.earL = w * 0.5;
+      p.earR = -w * 0.5;
+    },
+  },
+  // One enormous yawn after another, patting its mouth, as if you were the boring one.
+  bigyawn: {
+    group: "paused",
+    tall: 0.4,
+    fn(p, c) {
+      const u = c.t % 4.5;
+      const big = smooth(0.3, 1.2, u) * smooth(2.8, 2.3, u);
+      const pat = smooth(2.5, 2.8, u) * smooth(4.2, 3.9, u);
+      sit(p, smooth(0, 0.5, c.t));
+      p.kz = 1.9;
+      p.bz = -0.28 * big;
+      p.sq = -0.05 + big * 0.18;
+      p.mouth = lerp(0.1 + pat * abs(sin(c.t * 9)) * 0.4, 1, big);
+      p.open = big > 0.5 ? 0 : 1;
+      p.lid = 0.55;
+      p.tongue = big > 0.6 ? 0.5 : 0;
+      p.earL = p.earR = -0.4 * big;
+      hand(p, "L", lerp(-0.9, -1.1, big), lerp(0.2, 1.75, big), lerp(0.7, 0.1, big), 1);
+      const tap = abs(sin(c.t * 9)) * 0.2 * pat;
+      hand(
+        p,
+        "R",
+        lerp(lerp(0.9, 0.3, pat), 1.1, big),
+        lerp(lerp(0.2, 0.65, pat), 1.75, big),
+        lerp(lerp(0.7, 1.3, pat) + tap, 0.1, big),
+        1,
+      );
+      if (c.pass(1.6, u)) for (const s of [-1, 1]) c.fx.tear(c.ch.bodyPoint(s * 0.45, 1, 1.1), s);
+    },
+  },
+  // Turns its back and wiggles its bottom at you, peeking over its shoulder.
+  wiggle: {
+    group: "paused",
+    fn(p, c) {
+      const u = c.t % 4;
+      const peek = smooth(2.6, 2.85, u) * smooth(3.9, 3.65, u);
+      const w = sin(c.t * 8) * (1 - peek * 0.6);
+      p.yaw = smooth(0, 0.5, c.t) * (PI - 0.95 * peek);
+      p.kz = 1.95;
+      p.pitch = -0.2;
+      p.bx = w * 0.22;
+      p.roll = w * 0.12;
+      p.x = w * 0.1;
+      p.sq = abs(w) * 0.07 - 0.05;
+      hand(p, "L", -1.1, 0.5, 0.2, 1);
+      hand(p, "R", 1.1, 0.5, 0.2, 1);
+      p.tailUp = 0.8;
+      p.wag = w * 1.5;
+      p.tongue = peek;
+      p.mouth = 0.5 * peek;
+      p.lid = 0.3;
+      p.lx = -0.8 * peek;
+    },
+  },
+  // Gets out the popcorn and watches you like a film.
+  popcorn: {
+    group: "paused",
+    fn(p, c) {
+      const k = smooth(0, 0.5, c.t);
+      sit(p, k);
+      p.kx = -1.3 * k;
+      p.kz = lerp(1.42, -0.15, k);
+      p.kw = -0.6 * k;
+      const u = c.t % 1.8;
+      const up = smooth(0.1, 0.5, u) * smooth(1, 0.75, u);
+      const chew = u > 0.8 ? abs(sin(c.t * 14)) : 0;
+      hand(p, "L", -0.5, 0.35, 1.4, 1);
+      hand(p, "R", lerp(0.1, 0.2, up), lerp(0.5, 0.85, up), lerp(1.6, 1.35, up), 1);
+      p.mouth = up > 0.6 ? 0.8 : chew * 0.3;
+      p.sq = -0.03 + chew * 0.025;
+      p.open = 1.15;
+      p.lx = sin(c.t * 0.6) * 0.15;
+      p.bx = sin(c.t * 0.9) * 0.05;
+      p.wag = sin(c.t * 6) * 0.6;
+    },
+  },
+  // Sulks with its back half turned; looks round, sees you, and turns away again with a huff.
+  huff: {
+    group: "paused",
+    fn(p, c) {
+      const u = c.t % 5;
+      const glance = smooth(2.6, 2.9, u) * smooth(3.9, 3.7, u);
+      sit(p, smooth(0, 0.5, c.t));
+      p.yaw = smooth(0, 0.6, c.t) * lerp(-2.15, -0.9, glance);
+      p.kz = 1.9;
+      p.bz = -0.18 * (1 - glance);
+      p.puff = 0.18 * (1 - glance);
+      p.sq = sin(c.t * 2) * 0.02;
+      hand(p, "L", 0.28, 0.5, 1.3, 1);
+      hand(p, "R", -0.28, 0.42, 1.36, 1);
+      p.brow = 1;
+      p.browA = 1;
+      p.lid = 0.45;
+      p.open = glance > 0.5 ? 1 : 0;
+      p.lx = 0.8 * glance;
+      p.earL = p.earR = -0.6;
+      p.tailUp = 0.4;
+      p.wag = sin(c.t * 7) * (1 - glance) * 0.5;
+      if (c.pass(4, u)) {
+        c.fx.steam(headPoint(c, 0.4), 1.2);
+        c.ch.kick("bx", -2.5);
+      }
+    },
+  },
+  // Sunbathes in shades with its feet up on the keyboard.
+  tan: {
+    group: "paused",
+    fn(p, c) {
+      const k = smooth(0, 0.6, c.t);
+      const w = sin(c.t * 2.6);
+      sit(p, k);
+      p.pitch = -0.3 * k;
+      p.z = -0.2 * k;
+      p.kz = lerp(1.42, 1.5, k);
+      p.fLx = lerp(p.fLx, -0.4, k);
+      p.fRx = lerp(p.fRx, 0.4, k);
+      p.fLy = lerp(p.fLy, T + 0.08, k);
+      p.fRy = lerp(p.fRy, T + 0.16 + max(0, w) * 0.2, k);
+      p.fLz = p.fRz = lerp(0.05, 1.2, k);
+      hand(p, "L", -1.05, 1.15, -0.15, 1);
+      hand(p, "R", 1.05, 1.15, -0.15, 1);
+      p.sq = sin(c.t * 1.3) * 0.03 - 0.04;
+      p.bx = sin(c.t * 1.3) * 0.07;
+      p.mouth = 0.2 + max(0, w) * 0.15;
+      p.wag = w * 0.4;
     },
   },
 

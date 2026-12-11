@@ -1,6 +1,26 @@
 // How fast the user types and what a pause looks like. No drawing in here.
 // How worked up the character is comes from the backend (rage.rs), which tray_pose.rs follows as well.
+import type { CharId } from "./chars";
+
 export type Tier = "slow" | "normal" | "fast";
+
+/** What it can do while counting is paused (motions.ts), and how often each character does it. */
+export const PAUSES = ["rest", "game", "nap", "phone", "bleh", "bigyawn", "wiggle", "popcorn", "huff", "tan"] as const;
+export type Pause = (typeof PAUSES)[number];
+// In the order of PAUSES. The duck is cheeky, the puppy plays and eats, the cat dozes and looks away.
+export const PAUSE_ODDS: Record<CharId, number[]> = {
+  duck: [2, 1, 1, 1, 3, 1, 3, 1, 2, 1],
+  dog: [2, 3, 1, 1, 2, 1, 2, 3, 0.5, 0.5],
+  cat: [1, 1, 3, 2, 0.5, 2, 0.5, 0.5, 3, 2.5],
+};
+
+/** One by the character's odds, never the one it did last time. */
+export function pickPause(who: CharId, last: Pause | null, random = Math.random): Pause {
+  const odds = PAUSE_ODDS[who].map((w, i) => (PAUSES[i] === last ? 0 : w));
+  let left = random() * odds.reduce((a, b) => a + b);
+  const i = odds.findIndex((w) => (left -= w) < 0);
+  return PAUSES[i < 0 ? 0 : i];
+}
 
 /** Percent of a full gauge: sweating, huffing, about to burst. */
 export const WARM = 30;
