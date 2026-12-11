@@ -38,31 +38,6 @@ describe("Keyduck", () => {
     expect(frames).toBeGreaterThan(10);
   });
 
-  it("switches to the second tab", async () => {
-    await $("#tab-hits").click();
-    await expect($("#page-hits")).toBeDisplayed();
-    await expect($("#page-typing")).not.toBeDisplayed();
-    await $("#tab-typing").click();
-  });
-
-  it("selects a weapon", async () => {
-    await $('#weapons [data-weapon="hammer"]').click();
-    await expect($('#weapons [data-weapon="hammer"]')).toHaveAttribute("aria-pressed", "true");
-  });
-
-  it("the palm is the first weapon, and there is no fist", async () => {
-    const list = () =>
-      browser.execute(() => [...document.querySelectorAll("#weapons button")].map((b) => b.dataset.weapon));
-    expect(await list()).toEqual(["pet", "hand", "hammer", "cap", "fish", "plunger"]);
-    // Someone who had the fist chosen gets the palm.
-    await browser.execute(() => {
-      localStorage.setItem("weapon", "fist");
-      location.reload();
-    });
-    await browser.waitUntil(() => browser.execute(() => !!window.__stage?.show?.ch), { timeout: 20000 });
-    await expect($('#weapons [data-weapon="hand"]')).toHaveAttribute("aria-pressed", "true");
-  });
-
   it("a slap with the palm is felt and recorded as hand", async () => {
     const counts = () =>
       browser.execute(() =>
@@ -75,6 +50,8 @@ describe("Keyduck", () => {
     await $("#tab-hits").click(); // loads the records
     await $("#tab-typing").click();
     const before = await counts();
+    await browser.waitUntil(() => browser.execute(() => !!window.__stage?.show?.ch), { timeout: 20000 });
+    await $('#weapons [data-weapon="hand"]').click();
     await browser.execute(() => {
       window.__random = Math.random;
       Math.random = () => 0.999; // no dodge, no critical

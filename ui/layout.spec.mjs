@@ -1,0 +1,141 @@
+// Both dashboard layouts, checked by numbers: where the cards are, that nothing scrolls, and that the choice is kept.
+import { expect, test } from "@playwright/test";
+import { open, rectOf, resize, settled } from "./helpers.mjs";
+
+const size = (page) =>
+  page.evaluate(() => ({ w: innerWidth, h: innerHeight, layout: document.documentElement.dataset.layout }));
+const scrolls = (page) =>
+  page.evaluate(() => {
+    const e = document.documentElement;
+    const sheet = document.querySelector(".sheet");
+    return (
+      e.scrollHeight > innerHeight ||
+      e.scrollWidth > innerWidth ||
+      document.body.scrollHeight > innerHeight ||
+      sheet.scrollHeight > sheet.clientHeight ||
+      sheet.scrollWidth > sheet.clientWidth
+    );
+  });
+const overlap = (a, b) => a.l < b.r && b.l < a.r && a.t < b.b && b.t < a.b;
+const inside = (a, p) => a.l >= -1 && a.t >= -1 && a.r <= p.w + 1 && a.b <= p.h + 1;
+const visible = (page, sel) =>
+  page.evaluate(
+    (s) =>
+      getComputedStyle(document.querySelector(s)).visibility === "visible" &&
+      Number(getComputedStyle(document.querySelector(s)).opacity) > 0.9,
+    sel,
+  );
+const pick = async (page, layout) => {
+  await page.evaluate(() => document.querySelector("#devpanel")?.remove()); // measure the app as it ships
+  await page.click("#open-settings");
+  await page.click(`[data-set-layout="${layout}"]`);
+  await expect(page.locator(`[data-set-layout="${layout}"]`)).toHaveAttribute("aria-pressed", "true");
+  await page.click("#back");
+  await settled(page); // the cards slide in
+};
+// In the hud layout the top bar lies over the tabs, so a pointer cannot reach them (in the app as well): the click is
+// sent to the button itself, as the WebDriver of `pnpm e2e` did.
+const press = (page, sel) => page.locator(sel).dispatchEvent("click");
+const CARDS = [
+  "#page-typing > .hero",
+  ".top",
+  ".stats .stat:nth-child(1)",
+  ".stats .stat:nth-child(2)",
+  ".stats .stat:nth-child(3)",
+];
+
+for (const [w, h] of [
+  [880, 740],
+  [800, 700],
+]) {
+  test(`default layout at ${w}x${h}: stage left, sheet right, no scroll`, async ({ page }) => {
+    await resize(page, w, h);
+    await open(page);
+    await pick(page, "default");
+    const p = await size(page);
+    expect(p.layout).toBe("default");
+    expect(p.w).toBeGreaterThanOrEqual(w - 20);
+    const stage = await rectOf(page, "#stage");
+    const sheet = await rectOf(page, ".sheet");
+    expect(stage.r).toBeLessThanOrEqual(sheet.l + 1);
+    expect(stage.w).toBeLessThan(p.w * 0.45);
+    expect(sheet.w).toBeGreaterThan(p.w * 0.55);
+    for (const s of CARDS) expect(inside(await rectOf(page, s), p)).toBe(true);
+    expect(await scrolls(page)).toBe(false);
+  });
+
+  test(`hud layout at ${w}x${h}: cards in the corners, stage fills the window, no scroll`, async ({ page }) => {
+    await resize(page, w, h);
+    await open(page);
+    await pick(page, "hud");
+    const p = await size(page);
+    expect(p.layout).toBe("hud");
+    const canvas = await rectOf(page, "#stage canvas");
+    expect(canvas.w).toBeGreaterThanOrEqual(p.w - 1);
+    expect(canvas.h).toBeGreaterThanOrEqual(p.h - 1);
+    const [hero, top, clicks, wheel, dist] = await Promise.all(CARDS.map((s) => rectOf(page, s)));
+    for (const c of [hero, top, clicks, wheel, dist]) expect(inside(c, p)).toBe(true);
+    expect(hero.l).toBeLessThan(40); // top left
+    expect(hero.t).toBeLessThan(100);
+    expect(top.r).toBeGreaterThan(p.w - 40); // top right
+    expect(top.t).toBeLessThan(100);
+    for (const c of [clicks, wheel, dist]) expect(c.b).toBeGreaterThan(p.h - 30); // bottom row
+    expect(clicks.r).toBeLessThanOrEqual(wheel.l + 1);
+    expect(wheel.r).toBeLessThanOrEqual(dist.l + 1);
+    const stage = await rectOf(page, "#stage");
+    expect(hero.r).toBeLessThan(p.w * 0.36); // the middle stays free for the character
+    expect(top.l).toBeGreaterThan(p.w * 0.64);
+    for (const c of [clicks, wheel, dist]) expect(c.t).toBeGreaterThanOrEqual(stage.b - 1);
+    expect(hero.b).toBeLessThan(clicks.t);
+    expect(top.b).toBeLessThan(clicks.t);
+    expect(await scrolls(page)).toBe(false);
+    // The weapons and the first-aid kit still sit in the lower corners.
+    const weapons = await rectOf(page, "#weapons");
+    expect(weapons.l).toBeLessThan(40);
+    expect(overlap(weapons, hero)).toBe(false);
+    expect(overlap(weapons, clicks)).toBe(false);
+  });
+}
+
+test("hud: hours chart is hidden, opens from its button, closes again", async ({ page }) => {
+  await open(page);
+  await pick(page, "hud");
+  expect(await visible(page, "#hourly")).toBe(false);
+  await press(page, "#tab-hours");
+  await expect.poll(() => visible(page, "#hourly")).toBe(true);
+  await settled(page);
+  const p = await size(page);
+  const r = await rectOf(page, "#hourly");
+  expect(inside(r, p)).toBe(true);
+  expect(r.h).toBeGreaterThan(100);
+  await press(page, "#tab-hours");
+  await expect.poll(() => visible(page, "#hourly")).toBe(false);
+});
+
+test("hud: the hits tab shows its records inside the window", async ({ page }) => {
+  await open(page);
+  await pick(page, "hud");
+  await press(page, "#tab-hits");
+  await settled(page);
+  const p = await size(page);
+  const r = await rectOf(page, "#page-hits");
+  expect(inside(r, p)).toBe(true);
+  expect(r.l).toBeGreaterThan(p.w / 2);
+  for (const s of [
+    '[data-today="hit"]',
+    '[data-today="crit"]',
+    '[data-today="ko"]',
+    '[data-today="pet"]',
+    "#weapon-rank li:last-child",
+  ])
+    expect(inside(await rectOf(page, s), p)).toBe(true);
+  const inPanel = await page.evaluate(() => {
+    const panel = document.querySelector("#page-hits").getBoundingClientRect();
+    return [...document.querySelectorAll("#page-hits .tally, #page-hits .blows > div, #weapon-rank li")].every(
+      (e) => e.getBoundingClientRect().bottom <= panel.bottom + 1,
+    );
+  });
+  expect(inPanel).toBe(true);
+  expect(await scrolls(page)).toBe(false);
+  await press(page, "#tab-typing");
+});

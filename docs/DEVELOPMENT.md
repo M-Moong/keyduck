@@ -9,8 +9,11 @@ pnpm install
 pnpm tauri dev                    # run
 pnpm check                        # format, lint, types, clippy, frontend and Rust tests
 pnpm test                         # frontend tests only (Vitest)
+pnpm ui                           # screen checks in headless WebKit (see below)
 pnpm e2e                          # drives the real app (see below)
 ```
+
+**Screen tests** (`ui/`, Playwright, headless WebKit). `pnpm ui` serves the page with Vite on port 1485, with `src/dev-mock.ts` answering the Tauri calls, so no app is built and no window opens. Layout, characters, marks and the motion panel are checked here. Once per machine: `pnpm exec playwright install webkit`. `E2E_SHOT=1` leaves pictures in `ui/shots`, `E2E_TABLE=1` prints the measured numbers. CI does not run them.
 
 **End-to-end tests** (`e2e/`, WebdriverIO + `@wdio/tauri-service`, macOS). `pnpm e2e` builds a test app (`src-tauri/scripts/build-e2e-macos.sh`: `e2e` Cargo feature = embedded WebDriver server, `src-tauri/tauri.e2e.conf.json`) and runs `e2e/specs/*.e2e.mjs` against it. It prints only failures and a pass/fail summary; `E2E_SHOT=1 pnpm e2e` also leaves a 400 px PNG per test in `e2e/shots`. The test app never touches your running Keyduck: it has its own identifier, `com.desktrace.app.e2e`, so its own data folder (emptied at every run), and its window is fully transparent, click-through and never takes focus. The `e2e` feature and the config are not part of release builds, and CI does not run them.
 

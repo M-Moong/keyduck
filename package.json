@@ -10,7 +10,8 @@
     "tauri": "tauri",
     "e2e": "lockf -k /tmp/keyduck-e2e-script.lock sh -c 'sh src-tauri/scripts/build-e2e-macos.sh >/dev/null && wdio run e2e/wdio.conf.mjs \"$@\"' sh",
     "check": "prettier --check . && eslint . && tsc && cargo fmt --manifest-path src-tauri/Cargo.toml --check && cargo clippy --manifest-path src-tauri/Cargo.toml --locked -- -D warnings && vitest run --dir tests && cargo test --manifest-path src-tauri/Cargo.toml --locked",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "ui": "playwright test"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -19,6 +20,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@tauri-apps/cli": "^2",
     "@types/three": "^0.187.0",
     "@wdio/cli": "^9.33.1",

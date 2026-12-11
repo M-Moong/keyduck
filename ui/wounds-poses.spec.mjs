@@ -1,8 +1,9 @@
 // Every lying and resting pose of the "모션 보기" panel, with all marks on: each one can be seen (drawn on its own,
 // then behind everything else on the stage). E2E_TABLE=1 prints every number, E2E_SHOT=1 keeps a picture of each.
-import { writeFileSync } from "node:fs";
+import { expect, test } from "@playwright/test";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { shots } from "../wdio.conf.mjs";
+import { open, shots } from "./helpers.mjs";
 
 const CHARS = ["duck", "dog", "cat"];
 const SEEN = 25; // percent of a mark that has to show for it to count as seen
@@ -36,7 +37,7 @@ const POSES = [
 ];
 
 // Runs in the page.
-async function look(who, poses, spots, enough, picture, done) {
+async function look([who, poses, spots, enough, picture]) {
   const stage = window.__stage;
   const show = stage.show;
   stage.sleep();
@@ -200,9 +201,9 @@ async function look(who, poses, spots, enough, picture, done) {
         }
       }
     document.querySelector('#devpanel [data-act="reset"]').click();
-    done({ out });
+    return { out };
   } catch (e) {
-    done({ out, error: String(e && e.stack) + " " + String(e) });
+    return { out, error: String(e && e.stack) + " " + String(e) };
   } finally {
     Math.random = random;
     show.resize(show.frame, sharp); // the specs after this one measure the same app
@@ -210,7 +211,7 @@ async function look(who, poses, spots, enough, picture, done) {
 }
 
 // Runs in the page: lying down moves marks, standing again every one of them is back at its own place.
-async function home(who, spots, lie, done) {
+async function home([who, spots, lie]) {
   const stage = window.__stage;
   const show = stage.show;
   stage.sleep();
@@ -252,59 +253,50 @@ async function home(who, spots, lie, done) {
   out.after = away();
   out.jumps = jumps;
   show.fidNext = 3;
-  done(out);
+  return out;
 }
 
-describe("Wounds in every pose", function () {
-  // On the suite: WDIO reads a test's time limit before its body runs, so this.timeout() inside one does nothing.
-  this.timeout(120000);
-  let spots;
-  before(async () => {
-    await browser.switchToWindow("main");
-    await browser.setWindowSize(880, 740);
-    await browser.waitUntil(
-      () => browser.execute(() => !!window.__stage?.show?.ch && !!document.querySelector("#devpanel")),
-      { timeout: 20000, timeoutMsg: "no stage" },
-    );
-    await browser.setTimeout({ script: 120000 });
-    spots = await browser.execute(() => window.__spots);
+let spots;
+test.beforeEach(async ({ page }) => {
+  await open(page);
+  spots = await page.evaluate(() => window.__spots);
+});
+
+for (const who of CHARS)
+  test(`${who}: marks are at their own places standing, and back there after lying down`, async ({ page }) => {
+    for (const lie of ["ko", "motion:sleep", "motion:rest"]) {
+      const out = await page.evaluate(home, [who, spots, lie]);
+      expect([lie, out.standing, out.after]).toEqual([lie, [], []]);
+      expect(out.lying.length).toBeGreaterThan(0);
+      // Shrunk away, then popped up at the new place: never a jump from one to the other.
+      expect(out.jumps.length).toBeGreaterThan(0);
+      expect(Math.max(...out.jumps)).toBeLessThan(0.2);
+    }
   });
 
-  for (const who of CHARS)
-    it(`${who}: marks are at their own places standing, and back there after lying down`, async function () {
-      for (const lie of ["ko", "motion:sleep", "motion:rest"]) {
-        const out = await browser.executeAsync(home, who, spots, lie);
-        expect([lie, out.standing, out.after]).toEqual([lie, [], []]);
-        expect(out.lying.length).toBeGreaterThan(0);
-        // Shrunk away, then popped up at the new place: never a jump from one to the other.
-        expect(out.jumps.length).toBeGreaterThan(0);
-        expect(Math.max(...out.jumps)).toBeLessThan(0.2);
-      }
+for (const who of CHARS)
+  for (let from = 0; from < POSES.length; from += 12) {
+    const some = POSES.slice(from, from + 12);
+    test(`${who}: every mark can be seen, ${some[0][0]} to ${some.at(-1)[0]}`, async ({ page }) => {
+      const { out, error } = await page.evaluate(look, [who, some, spots, SEEN, !!process.env.E2E_SHOT]);
+      expect(error).toBeUndefined();
+      if (process.env.E2E_SHOT) mkdirSync(shots, { recursive: true });
+      for (const m of out.filter((m) => m.picture))
+        writeFileSync(join(shots, `${m.picture}.jpg`), Buffer.from(m.data.split(",")[1], "base64"));
+      const rows = out.filter((m) => !m.picture);
+      if (process.env.E2E_TABLE)
+        for (const m of rows)
+          console.log("POSE", who, m.act, m.t, m.id, m.set, m.spot, m.px, m.seen, m.face, +m.moved, +m.off, m.over);
+      // A moved mark is not on the face by a single pixel. One at its own place is held to the looser bound.
+      const bad = rows.filter(
+        (m) => (!m.off && m.seen < SEEN) || m.over > 0 || (!m.moved && m.face > FACE && !m.act.startsWith("getup")),
+      );
+      expect(
+        bad.map(
+          (m) => `${m.act}@${m.t} ${m.set} ${m.spot}: seen ${m.seen} face ${m.face} moved ${m.moved} over ${m.over}`,
+        ),
+      ).toEqual([]);
+      // Not being drawn is the last resort.
+      expect(rows.filter((m) => m.off).length).toBeLessThanOrEqual(rows.length * OFF);
     });
-
-  for (const who of CHARS)
-    for (let from = 0; from < POSES.length; from += 12) {
-      const some = POSES.slice(from, from + 12);
-      it(`${who}: every mark can be seen, ${some[0][0]} to ${some.at(-1)[0]}`, async function () {
-        const { out, error } = await browser.executeAsync(look, who, some, spots, SEEN, !!process.env.E2E_SHOT);
-        expect(error).toBeUndefined();
-        for (const m of out.filter((m) => m.picture))
-          writeFileSync(join(shots, `${m.picture}.jpg`), Buffer.from(m.data.split(",")[1], "base64"));
-        const rows = out.filter((m) => !m.picture);
-        if (process.env.E2E_TABLE)
-          for (const m of rows)
-            console.log("POSE", who, m.act, m.t, m.id, m.set, m.spot, m.px, m.seen, m.face, +m.moved, +m.off, m.over);
-        // A moved mark is not on the face by a single pixel. One at its own place is held to the looser bound.
-        const bad = rows.filter(
-          (m) => (!m.off && m.seen < SEEN) || m.over > 0 || (!m.moved && m.face > FACE && !m.act.startsWith("getup")),
-        );
-        expect(
-          bad.map(
-            (m) => `${m.act}@${m.t} ${m.set} ${m.spot}: seen ${m.seen} face ${m.face} moved ${m.moved} over ${m.over}`,
-          ),
-        ).toEqual([]);
-        // Not being drawn is the last resort.
-        expect(rows.filter((m) => m.off).length).toBeLessThanOrEqual(rows.length * OFF);
-      });
-    }
-});
+  }

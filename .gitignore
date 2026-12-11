@@ -26,3 +26,4 @@ dist-ssr
 # 로컬 설치 파일 (Windows·macOS)
 installers/
 e2e/shots
+ui/shots
