@@ -1,7 +1,9 @@
 // The dashboard's character: shows the still picture at once, then the 3D stage when its meshes are ready.
 // Draws only while the window can be seen. Without WebGL, or after losing it, the still picture stays.
 import type { Report } from "./brawl";
-import { VISIT_FROM } from "./wounds";
+import { CARE_FROM, VISIT_FROM } from "./wounds";
+
+const CARES = 10; // as in rage.rs
 import { FACE, type BodyId, type CharId } from "./chars";
 import type { Weapon } from "./hit";
 import { cover, type Look } from "./look";
@@ -45,6 +47,7 @@ export class Stage {
   private shake = [0, 0, 0]; // px, px, degrees of the stage: kicked by each key report, decays in tick
   private chosen: Weapon | "pet" = "hand";
   private previewing: Blown | null = null;
+  private lastCare = Math.floor(Math.random() * CARES);
   private marked = -1; // how many marks the character on the stage has, as last told
 
   constructor(private host: HTMLElement) {
@@ -93,13 +96,13 @@ export class Stage {
 
   /** From the backend: percent of the gauge, and the rest after a full one. */
   rage(heat: number, blown: Blown | null) {
-    // The visit by ambulance is over. A real blow-up first calls it off.
-    const clinic = this.previewing?.hospital ? this.previewing : null;
-    const treated = !!clinic?.until && !blown && clinic.until <= performance.now(); // 0: called off
+    // A treatment is over. A real blow-up first calls it off.
+    const cure = this.previewing?.cure ? this.previewing : null;
+    const treated = !!cure?.until && !blown && cure.until <= performance.now(); // 0: called off
     // A preview goes on to its end, unless a real blow-up comes first.
     if (this.previewing && !blown && this.previewing.until > performance.now()) blown = this.previewing;
     else if (blown !== this.previewing) this.previewing = null;
-    if (blown) this.stopHeal();
+    if (blown && !blown.hospital) this.lastCare = blown.care;
     // Over without its treatment having been drawn, as with a hidden window.
     if (treated) this.show?.cure();
     this.heat = heat;
@@ -107,13 +110,13 @@ export class Stage {
     this.show?.rage(heat, blown);
     this.host.dataset.heat = String(heat);
     if (blown?.hospital) void this.callDoctor();
-    if (clinic && !this.previewing) this.onVisitEnd?.();
+    if (cure && !this.previewing) this.onTreatEnd?.();
     this.start();
   }
 
   /** Plays a rest on the stage without the backend: not counted, no mark left. False when it is no time for it. */
   preview(rest: Omit<Blown, "until">, until = performance.now() + 20_000) {
-    if (!this.show || this.blown || this.show.healing || this.show.away || this.show.brawl.hits.down) return false;
+    if (!this.show || this.blown || this.show.away || this.show.brawl.hits.down) return false;
     this.previewing = { ...rest, until };
     this.rage(this.heat, this.previewing);
     return true;
@@ -121,49 +124,29 @@ export class Stage {
 
   /** The ambulance: the doctor's visit, in which all marks come off. False when it is no time for it. */
   ambulance() {
+    return this.treat(0, true, VISIT_FROM);
+  }
+
+  /** The first-aid kit: one of the ways of looking after itself, not the last one again, and all marks come off. */
+  selfCare() {
+    const care = (this.lastCare + 1 + Math.floor(Math.random() * (CARES - 1))) % CARES;
+    return this.treat(care, false, CARE_FROM);
+  }
+
+  private treat(care: number, hospital: boolean, from: number) {
     if (!this.show?.marked.length) return false;
-    const visit = { boom: false, care: 0, hospital: true, preview: true };
-    if (!this.preview(visit, performance.now() + (20 - VISIT_FROM) * 1000)) return false;
+    const rest = { boom: false, care, hospital, preview: true, cure: true };
+    if (!this.preview(rest, performance.now() + (20 - from) * 1000)) return false;
     this.show.patient = this.show.ch.id;
     return true;
   }
 
-  get visiting() {
-    return !!this.previewing?.hospital;
-  }
-
-  /** The first-aid round: marks come off one by one at a click. False when there is nothing to treat. */
-  heal() {
-    if (!this.show?.startHeal()) return false;
-    this.onHeal?.(true);
-    this.wake();
-    return true;
-  }
-
-  stopHeal() {
-    if (!this.show?.healing) return;
-    this.show.stopHeal();
-    this.onHeal?.(false);
-  }
-
-  /** Everything off at once. */
-  healAll() {
-    const left = this.show?.healAll();
-    if (left !== null && left !== undefined)
-      this.healed(left, this.host.clientWidth / 2, this.host.clientHeight * 0.45);
-  }
-
-  private healed(left: number, x: number, y: number) {
-    this.pop(this.healWord("zzak"), "zzak", x, y);
-    this.report({ type: "heal", left });
-    if (left) return;
-    this.cheer();
-    this.report({ type: "healed" });
-    this.onHeal?.(false);
+  get treating() {
+    return !!this.previewing?.cure;
   }
 
   private cheer() {
-    this.pop(this.healWord("done"), "healed", this.host.clientWidth / 2, this.host.clientHeight * 0.14);
+    this.pop(this.healWord(), "healed", this.host.clientWidth / 2, this.host.clientHeight * 0.14);
   }
 
   // Built the first time it is needed; the rest is long enough for that.
@@ -347,7 +330,6 @@ export class Stage {
   private drop() {
     this.sleep();
     this.host.classList.remove("live");
-    this.stopHeal();
     this.marked = -1;
     this.show?.st.r.dispose();
     this.canvas?.remove();
@@ -370,12 +352,10 @@ export class Stage {
   onReport?: (r: Report) => void;
   /** The big word when the gauge fills. */
   popWord: (boom: boolean) => string = () => "";
-  /** The words of first aid: the tearing off, and the end. */
-  healWord: (which: "zzak" | "done") => string = () => "";
-  /** The visit by ambulance is over or was called off. */
-  onVisitEnd?: () => void;
-  /** First aid begins (true) or is over (false). */
-  onHeal?: (on: boolean) => void;
+  /** The word over the stage when a treatment is done. */
+  healWord: () => string = () => "";
+  /** A treatment is over or was called off. */
+  onTreatEnd?: () => void;
   /** The number of marks on the character on the stage, when it changes. */
   onMarks?: (n: number) => void;
   /** The stage could not be hit: only the still picture is there. */
@@ -408,7 +388,6 @@ export class Stage {
     });
     canvas.addEventListener("pointerdown", (e) => {
       if (e.button !== 0) return;
-      if (this.show?.healing) return;
       from = e.clientX;
       moved = false;
       canvas.setPointerCapture(e.pointerId);
@@ -418,7 +397,6 @@ export class Stage {
       }
     });
     canvas.addEventListener("pointermove", (e) => {
-      if (this.show?.healing) return;
       if (this.chosen === "pet") return;
       if (from === null || !this.show) return;
       moved ||= Math.abs(e.clientX - from) > 5;
@@ -427,20 +405,6 @@ export class Stage {
     });
     const end = (e: PointerEvent) => {
       if (this.show) this.show.pet.down = false;
-      if (this.show?.healing) {
-        // First aid: a click takes a mark off, and nothing else happens.
-        if (e.type === "pointerup" && e.button === 0) {
-          const { px, py } = where(e);
-          const left = this.show.pluck(px, py);
-          if (left !== null)
-            this.healed(
-              left,
-              px + canvas.getBoundingClientRect().x - this.host.getBoundingClientRect().x,
-              py + canvas.getBoundingClientRect().y - this.host.getBoundingClientRect().y,
-            );
-        }
-        return;
-      }
       if (from !== null && !moved && this.chosen !== "pet" && e.type === "pointerup") {
         const { px, py } = where(e);
         const at = this.show?.locate(px, py);
@@ -457,7 +421,7 @@ export class Stage {
 
   // The words over the stage and the shake of a critical; the rest is up to the page.
   private report(r: Report) {
-    if (r.type === "visited") this.cheer();
+    if (r.type === "visited" || r.type === "healed") this.cheer();
     if (r.type === "pop") {
       const h = this.host.getBoundingClientRect();
       this.pop(this.popWord(r.boom), r.boom ? "boom" : "spent", h.width / 2, h.height * 0.14);

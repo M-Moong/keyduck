@@ -75,9 +75,7 @@ const reached = ([act, before]) => {
         ? show.marked.length === 0
         : show.marked.length === (a === "all" ? 12 : a === "1" ? before + 1 : Number(a));
     case "heal":
-      return show.healing;
-    case "healall":
-      return show.marked.length === 0 && !show.healing;
+      return !!previewing?.cure && !previewing.hospital && show.id === "blown";
     case "ambulance":
       return !!previewing?.hospital && show.id === "blown";
     case "char":
@@ -185,8 +183,8 @@ test("the real kit button over stuck-on marks records and saves nothing", async 
   const before = await stored();
   await click(page, "marks:5");
   await page.click("#kit");
-  await page.click("#heal-all");
-  await page.waitForFunction(() => !window.__stage.show.marked.length && !window.__stage.show.healing);
+  await page.evaluate(() => (window.__stage.previewing.until = performance.now() + 500)); // on to its end
+  await page.waitForFunction(() => !window.__stage.show.marked.length && !window.__stage.show.blown);
   expect(await invoke(page, "get_hits")).toEqual(hits);
   expect(JSON.parse((await stored()) ?? "[]")).toEqual(JSON.parse(before ?? "[]"));
 });

@@ -424,8 +424,7 @@ button:focus-visible,
   box-shadow: var(--shadow);
   transform-origin: 50% 100%;
 }
-.kit[hidden],
-.healbar[hidden] {
+.kit[hidden] {
   display: none;
 }
 .kit svg {
@@ -500,49 +499,6 @@ button:focus-visible,
     transform: none;
   }
 }
-.healbar {
-  position: absolute;
-  z-index: 6;
-  left: 50%;
-  bottom: -6px;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 4px 6px 4px 14px;
-  border-radius: 999px;
-  background: var(--chip-bg);
-  box-shadow: var(--shadow);
-  font-size: 12px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-:root[data-healing] .kit {
-  display: none;
-}
-:root[data-healing] .weapons {
-  opacity: 0.35;
-  pointer-events: none;
-}
-/* Everything but the character goes dim, and a light falls on it. */
-:root[data-healing] body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 5;
-  pointer-events: none;
-  background: radial-gradient(
-    ellipse 36% 42% at var(--spot-x, 50%) var(--spot-y, 40%),
-    transparent 60%,
-    rgba(10, 8, 28, 0.5) 100%
-  );
-  animation: dim-in 0.4s ease-out;
-}
-@keyframes dim-in {
-  from {
-    opacity: 0;
-  }
-}
 
 /* Words that pop up over the stage: fat letters with a thick rim, like in a party game. */
 .pop {
@@ -596,13 +552,6 @@ button:focus-visible,
   rotate: -6deg;
   animation-name: pop-crit;
   animation-duration: 1.1s;
-}
-.pop.zzak {
-  font-size: 40px;
-  color: #fff;
-  -webkit-text-stroke: 9px #e8394d;
-  rotate: -9deg;
-  animation-duration: 0.7s;
 }
 .pop.healed {
   font-size: 34px;
@@ -1485,9 +1434,6 @@ number-flow {
 :root[data-layout="hud"][data-view="dashboard"] .kit {
   right: 14px;
   bottom: 14px;
-}
-:root[data-layout="hud"][data-view="dashboard"] .healbar {
-  bottom: 112px;
 }
 :root[data-layout="hud"][data-view="dashboard"] .sheet {
   position: absolute;

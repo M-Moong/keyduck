@@ -378,25 +378,6 @@ export class Marks {
     this.held = null;
   }
 
-  /** The marks in sight and where each is in the world, for picking one. */
-  centers() {
-    this.root.updateWorldMatrix(true, true);
-    return [...this.items.values()]
-      .filter((it) => it.g.visible)
-      .map((it) => ({ spot: it.spot, at: new Vector3().setFromMatrixPosition(it.g.matrixWorld) }));
-  }
-
-  /** The screen position (CSS pixels of the canvas) of the mark under this point, within `reach` pixels. */
-  pick(cam: Camera, width: number, height: number, px: number, py: number, reach: number) {
-    let best: { spot: Spot; d: number } | null = null;
-    for (const { spot, at } of this.centers()) {
-      const n = at.project(cam);
-      const d = Math.hypot(((n.x + 1) / 2) * width - px, ((1 - n.y) / 2) * height - py);
-      if (d <= reach && (!best || d < best.d)) best = { spot, d };
-    }
-    return best?.spot ?? null;
-  }
-
   /**
    * Draws the stage small, in a corner of the canvas that the next frame paints over, to see which marks show: one
    * that stays out of sight moves to the nearest free place that shows. With a new `pose` all start at home again.

@@ -59,9 +59,19 @@
             </div>
           </div>
           <button id="kit" class="kit" type="button" data-i18n-label="kit" hidden>
-            <svg class="aid" viewBox="0 0 32 32" aria-hidden="true"><use href="#w-kit" /></svg>
+            <svg class="aid" viewBox="0 0 32 32" aria-hidden="true">
+              <path
+                d="M11.500 8V7a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v1"
+                fill="none"
+                stroke="#b9323f"
+                stroke-width="2.200"
+                stroke-linecap="round"
+              />
+              <rect x="4" y="8" width="24" height="18" rx="4.500" fill="#fff" stroke="#d9495a" stroke-width="2" />
+              <path d="M16 11.800v10.400M10.800 17h10.400" stroke="#e8394d" stroke-width="4" stroke-linecap="round" />
+            </svg>
             <!-- Inline, not a symbol: styles.css turns the siren's parts. -->
-            <svg class="van" viewBox="0 0 32 32" aria-hidden="true">
+            <svg class="van" viewBox="0 0.900 32 32" aria-hidden="true">
               <defs>
                 <linearGradient id="van-body" x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0" stop-color="#fff" />
@@ -119,10 +129,6 @@
               <ellipse class="shine" cx="13" cy="5.800" rx="1" ry="1.500" fill="#fff" />
             </svg>
           </button>
-          <div id="healbar" class="healbar" hidden>
-            <span data-i18n="healHint"></span>
-            <button id="heal-all" class="chip" type="button" data-i18n="healAll"></button>
-          </div>
         </div>
         <div class="controls">
           <label class="watch">
@@ -390,17 +396,6 @@
         />
         <path d="M9 11q1-3 4-3" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round" />
         <path d="M5 27q5.500 5 11 0t11 0" fill="none" stroke="#cf5b7e" stroke-width="2.400" stroke-linecap="round" />
-      </symbol>
-      <symbol id="w-kit" viewBox="0 0 32 32">
-        <path
-          d="M11 9V7a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v2"
-          fill="none"
-          stroke="#b9323f"
-          stroke-width="2.200"
-          stroke-linecap="round"
-        />
-        <rect x="3" y="9" width="26" height="19" rx="4.500" fill="#fff" stroke="#d9495a" stroke-width="2" />
-        <path d="M16 13v11M10.500 18.500h11" stroke="#e8394d" stroke-width="4.200" stroke-linecap="round" />
       </symbol>
       <symbol id="w-hammer" viewBox="0 0 32 32">
         <path d="M14 15l13 14" stroke="#ffcb6b" stroke-width="5.500" stroke-linecap="round" />

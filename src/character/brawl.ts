@@ -20,8 +20,7 @@ export type Report =
   | { type: "sulk" }
   | { type: "patient" } // a blow at someone who is resting: nothing happens
   | { type: "pop"; boom: boolean }
-  | { type: "heal"; left: number } // one mark taken off by first aid; `left` are still on
-  | { type: "healed" } // the last one came off
+  | { type: "healed" } // looked after itself, and all marks came off
   | { type: "visited" }; // the doctor took them all off
 
 const SULK: Record<CharId, MotionId> = { dog: "cry", duck: "strike", cat: "guard" };

@@ -164,11 +164,6 @@ async function measure([who, pose, spots, kinds, shot]) {
         const at = ch.root.position.clone().setFromMatrixPosition(marks.items.get(spot).g.matrix);
         row.gap = Math.round(100 * Math.min(...skin.map((p) => p.distanceTo(at))));
       }
-      if (row.picked) {
-        only(() => true);
-        marks.root.updateWorldMatrix(true, true);
-        row.pick = marks.pick(cam, css.width, css.height, row.picked[0], row.picked[1], 34);
-      }
     }
   // Wrapped from top to toe, and the bands across the body.
   marks.set(spots.map((spot) => ({ spot, kind: "plaster" })));
@@ -199,51 +194,6 @@ async function measure([who, pose, spots, kinds, shot]) {
   }
   Math.random = random;
   return out;
-}
-
-// Runs in the page: all twelve marks on, first aid on, and one click on each mark where it can be seen.
-async function pluck([who, spots]) {
-  document.querySelector("#e2e-shot")?.remove();
-  const stage = window.__stage;
-  const show = stage.show;
-  stage.sleep();
-  if (show.ch.id !== who) show.character(await stage.built(show, who));
-  show.setRunning(true);
-  show.setCalm(true);
-  show.rage(0, null);
-  show.play("idle");
-  const run = () => {
-    for (let i = 0; i < 90; i++) show.step(1 / 60);
-  };
-  show.marked = spots.map((spot) => ({ spot, kind: "plaster" }));
-  show.marks.set(show.marked);
-  run();
-  const canvas = show.st.r.domElement;
-  const box = canvas.getBoundingClientRect();
-  stage.heal();
-  const out = [];
-  while (show.marked.length) {
-    stage.sleep();
-    show.draw();
-    // The mark in front is clicked first: the one whose middle is nearest to the camera.
-    const next = show.marks
-      .centers()
-      .sort((a, b) => a.at.distanceTo(show.st.cam.position) - b.at.distanceTo(show.st.cam.position))[0];
-    const n = next.at.clone().project(show.st.cam);
-    const at = {
-      clientX: box.x + ((n.x + 1) / 2) * box.width,
-      clientY: box.y + ((1 - n.y) / 2) * box.height,
-      button: 0,
-      pointerId: 1,
-      bubbles: true,
-    };
-    const before = show.marked.length;
-    canvas.dispatchEvent(new PointerEvent("pointerup", at));
-    const gone = !show.marked.some((w) => w.spot === next.spot);
-    out.push({ spot: next.spot, took: before - show.marked.length, gone });
-    if (before === show.marked.length) break;
-  }
-  return { out, healing: show.healing };
 }
 
 // Runs in the page: bandages on both hands, then the petting hand pressed at `at` (as in Show.locate), and let go.
@@ -336,26 +286,13 @@ for (const who of CHARS)
       const rows = await page.evaluate(measure, [who, pose, spots, kinds, !!process.env.E2E_SHOT]);
       if (process.env.E2E_TABLE)
         for (const m of rows)
-          console.log(
-            "ROW",
-            who,
-            name,
-            m.spot,
-            m.kind,
-            m.px,
-            m.seen,
-            m.body,
-            m.face,
-            m.float,
-            m.pick ?? "-",
-            m.gap ?? "",
-          );
+          console.log("ROW", who, name, m.spot, m.kind, m.px, m.seen, m.body, m.face, m.float, m.gap ?? "");
       const stands = name === "stand";
       const bad = [];
       const want = (ok, m, what) =>
         ok ||
         bad.push(
-          `${m.spot} ${m.kind}: ${what} (seen ${m.seen} body ${m.body} face ${m.face} float ${m.float} gap ${m.gap} pick ${m.pick})`,
+          `${m.spot} ${m.kind}: ${what} (seen ${m.seen} body ${m.body} face ${m.face} float ${m.float} gap ${m.gap})`,
         );
       for (const m of rows) {
         const strap = m.spot.startsWith("strap");
@@ -373,7 +310,6 @@ for (const who of CHARS)
         // by luck of the real keyboard); back to 70 once that mark is moved inwards.
         const iced = who === "cat" && m.spot === "sideL" && m.kind === "ice";
         if (stands && !strap) want(m.body >= (onLimb(m.spot) ? 55 : iced ? 68 : 70), m, "past the outline of the body");
-        if (m.pick !== undefined && m.seen >= 25) want(m.pick === m.spot, m, "a click on it takes another");
       }
       expect(bad).toEqual([]);
     });
@@ -396,12 +332,4 @@ for (const who of CHARS)
       // Knocked out, the arms are under the body: the marks may then be elsewhere or out of sight.
       if (motion === "idle") expect([name, m.drawn]).toEqual([name, 2]);
     }
-  });
-
-for (const who of CHARS)
-  test(`${who}: first aid takes each of the twelve off at a click on it`, async ({ page }) => {
-    const { out, healing } = await page.evaluate(pluck, [who, spots]);
-    expect(out.filter((c) => !c.gone || c.took !== 1)).toEqual([]);
-    expect(out.length).toBe(12);
-    expect(healing).toBe(false);
   });

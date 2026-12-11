@@ -66,10 +66,8 @@ export class Show {
   petTool = false;
   /** The marks this character carries: kept for each apart, over days and restarts. */
   marked: wounds.Wound[] = [];
-  /** First aid is on: nothing is hit and the stage stays put until it is over. */
-  healing = false;
   private fresh: wounds.Spot | null = null;
-  /** Who went by ambulance and has not been treated yet. */
+  /** Who is being treated and still has the marks on. */
   patient: string | null = null;
   /** Percent of the rage gauge. */
   heat = 0;
@@ -173,7 +171,6 @@ export class Show {
     this.st.scene.add(ch.root);
     this.lastStir = this.now;
     this.brawl.reset();
-    this.healing = false;
     this.fresh = null;
     this.marked = wounds.load(storage(), ch.id);
     this.marks.set(this.marked);
@@ -220,14 +217,14 @@ export class Show {
     // A real blow-up in the middle of a preview starts over.
     if (resting && (!was || (was.preview && !resting.preview))) {
       if (was) this.rest.hide();
-      this.healing = false;
       this.patient = null;
       // Not when the window was opened in the middle of one: that mark is already there.
       if (!resting.preview && this.rest.elapsed(resting) < 2) this.mark(resting.care);
       this.brawl.reset();
       this.due = [];
       this.held = false;
-      if (this.running && !this.away) {
+      // A treatment asked for plays while counting is stopped too.
+      if ((this.running || resting.cure) && !this.away) {
         // The key that did it goes down, and everything stops on it.
         this.kb.press();
         this.play("blown");
@@ -256,54 +253,17 @@ export class Show {
     this.marks.set(next, this.fresh);
   }
 
-  /** Starts first aid; false when there is nothing to treat or it is no time for it. */
-  startHeal() {
-    if (this.healing || this.resting || this.away || !this.marked.length || this.brawl.hits.down) return false;
-    this.brawl.reset();
-    this.healing = true;
-    return true;
-  }
-
-  stopHeal() {
-    this.healing = false;
-  }
-
-  /** Takes off the mark at this point of the canvas (CSS pixels), if there is one. Returns how many are left, or null. */
-  pluck(px: number, py: number) {
-    if (!this.healing) return null;
-    const spot = this.marks.pick(this.st.cam, this.frame.width, this.frame.height, px, py, 34);
-    if (!spot) return null;
-    this.marked = this.marked.filter((w) => w.spot !== spot);
-    return this.afterHeal();
-  }
-
-  /** Everything at once. */
-  healAll() {
-    if (!this.healing) return null;
-    this.marked = [];
-    return this.afterHeal();
-  }
-
-  /** The doctor takes everything off, once, if the one on the stage is the one who went. */
+  /** The treatment takes everything off, once, if the one on the stage is the one it was for. */
   cure() {
     if (this.patient !== this.ch.id) return;
     this.patient = null;
     this.marked = [];
-    this.afterHeal();
-    this.brawl.onReport?.({ type: "visited" });
-  }
-
-  private afterHeal() {
     wounds.save(storage(), this.ch.id, this.marked);
     this.marks.set(this.marked);
     this.ch.kick("s", 3.5);
-    this.ch.kick("bx", (Math.random() - 0.5) * 1.2);
-    if (!this.marked.length) {
-      this.healing = false;
-      this.fx.party(36);
-      this.fx.love(this.ch.headTop());
-    }
-    return this.marked.length;
+    this.fx.party(36);
+    this.fx.love(this.ch.headTop());
+    this.brawl.onReport?.({ type: this.resting?.hospital ? "visited" : "healed" });
   }
 
   /** Recovering from a full gauge: no typing, no hitting. */
@@ -364,7 +324,7 @@ export class Show {
   private touch(dt: number) {
     const h = this.pet;
     const { cam } = this.st;
-    h.on = this.petTool && !this.resting && !this.healing && !this.away;
+    h.on = this.petTool && !this.resting && !this.away;
     const at = h.on && h.inside ? this.locate(h.px, h.py) : null;
     const by = at ? 0.75 + 0.75 * at.y : 0;
     const to = at ? this.ch.surface(at.x, by, TOUCH_M) : null;
@@ -502,7 +462,7 @@ export class Show {
     const next = this.mood.step(this.now, this.heat);
     this.dwell += dt;
     // Whatever else happened (another character, a pause), the rest goes on.
-    if (this.resting && this.running && this.id !== "blown" && !this.away) this.play("blown");
+    if (this.resting && (this.running || this.resting.cure) && this.id !== "blown" && !this.away) this.play("blown");
     if (m.dur && this.c.t > m.dur) {
       this.home();
     } else if (WORKING.includes(m.group) && next) {

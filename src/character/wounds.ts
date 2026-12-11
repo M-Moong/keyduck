@@ -27,6 +27,8 @@ export const KIT_AT = 5;
 export const AMBULANCE_AT = 10;
 /** Seconds into a rest at which the doctor's visit starts: the ambulance goes straight there. */
 export const VISIT_FROM = 4.2;
+/** And at which the looking after itself starts when no blow-up came before: the first-aid kit goes straight there. */
+export const CARE_FROM = 5.2;
 
 /** What a care sticks on: its own item when it has one, otherwise a plaster (the care ids are those of rest.ts). */
 const OWN: Record<number, Kind> = { 1: "ice", 2: "bandage", 6: "patch" };

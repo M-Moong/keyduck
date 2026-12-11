@@ -307,7 +307,7 @@ function onRage(r: Rage) {
     const was = blown;
     blown = null;
     stage.rage(r.heat, null);
-    if (!stage.visiting) visit.forEach(clearTimeout); // the talk of a visit by ambulance goes on
+    if (!stage.treating) visit.forEach(clearTimeout); // the talk of a visit by ambulance goes on
     if (was) sayRage("back");
     else if (next > heatLevel && running) sayRage((["warm", "hot", "boiling"] as const)[next - 1]);
   }
@@ -315,12 +315,11 @@ function onRage(r: Rage) {
   updateKit();
 }
 
-// First aid: the kit shows up with enough marks, and the round is a dimmed stage with a click for each.
+// First aid: the kit shows up with enough marks. A click on it, and the character looks after itself.
 let marks = 0;
-let healing = false;
 function updateKit() {
   const kit = $("kit");
-  kit.hidden = marks < KIT_AT || !!blown || healing || stage.visiting;
+  kit.hidden = marks < KIT_AT || !!blown || stage.treating;
   const far = marks >= AMBULANCE_AT; // too many to treat at home
   kit.classList.toggle("loud", far);
   kit.classList.toggle("siren", marks >= SPOTS.length);
@@ -328,16 +327,12 @@ function updateKit() {
   kit.setAttribute("aria-label", t(far ? "ambulance" : "kit"));
 }
 
-function sendAmbulance() {
-  if (!stage.ambulance()) return;
+function treat() {
+  const far = marks >= AMBULANCE_AT;
+  if (!(far ? stage.ambulance() : stage.selfCare())) return;
   visit.forEach(clearTimeout);
-  startVisit(VISIT_FROM);
+  if (far) startVisit(VISIT_FROM);
   updateKit();
-}
-
-function sayHeal(done: boolean) {
-  const who = settings.character;
-  rageLine(done ? "healdone" : `heal${who}`, done ? HEAL_LINES.done : HEAL_LINES[who]);
 }
 
 function playCare(care: number, boom: boolean) {
@@ -350,14 +345,9 @@ function playCare(care: number, boom: boolean) {
 function onReport(r: Report) {
   if (r.type === "pop") return;
   if (r.type === "stroked") return void record(["pet"], 0); // one petting: from the hand coming down to its lifting
-  if (r.type === "heal") return sayHeal(false);
-  if (r.type === "healed") {
-    sayHeal(true);
-    return void record(["healed"], 0);
-  }
-  if (r.type === "visited") {
-    sayHeal(true);
-    return void record(["hospital"], 0);
+  if (r.type === "healed" || r.type === "visited") {
+    rageLine("healdone", HEAL_LINES.done);
+    return void record([r.type === "healed" ? "healed" : "hospital"], 0);
   }
   if (r.type === "patient") return sayResting("patient");
   if (r.type === "up") return sayHit("up", r.variant);
@@ -1064,28 +1054,16 @@ async function init() {
   stage.onReport = onReport;
   stage.onPoke = () => (blown ? sayResting("patient") : running ? sayHit("hit") : say("stopped", true));
   stage.popWord = (boom) => t(boom ? "popBoom" : "popSpent");
-  stage.healWord = (which) => t(which === "zzak" ? "popZzak" : "popHealed");
+  stage.healWord = () => t("popHealed");
   stage.onMarks = (n) => {
     marks = n;
     updateKit();
   };
-  stage.onVisitEnd = () => {
+  stage.onTreatEnd = () => {
     visit.forEach(clearTimeout);
     updateKit();
   };
-  stage.onHeal = (on) => {
-    healing = on;
-    const at = $("stage").getBoundingClientRect();
-    root.style.setProperty("--spot-x", `${((at.x + at.width / 2) / innerWidth) * 100}%`);
-    root.style.setProperty("--spot-y", `${((at.y + at.height * 0.45) / innerHeight) * 100}%`);
-    if (on) root.dataset.healing = "1";
-    else delete root.dataset.healing;
-    $("healbar").hidden = !on;
-    updateKit();
-  };
-  $("kit").addEventListener("click", () => (marks >= AMBULANCE_AT ? sendAmbulance() : void stage.heal()));
-  $("heal-all").addEventListener("click", () => stage.healAll());
-  addEventListener("keydown", (e) => e.key === "Escape" && stage.stopHeal());
+  $("kit").addEventListener("click", treat);
   buildTiles();
   bindHits();
   if (DEV_PANEL)

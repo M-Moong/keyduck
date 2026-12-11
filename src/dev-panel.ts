@@ -146,12 +146,9 @@ export function mountDevPanel(h: DevHooks) {
   let timers: number[] = [];
   let tool = stage.tool;
   let petting = false;
-  // During a first-aid round: puts the stored marks back as they were before it, since the round saves what is left.
+  // During a treatment: puts the stored marks back as they were before it, since it takes them all off.
   let aid: (() => void) | null = null;
-  const endAid = () => {
-    stage.stopHeal();
-    aid?.();
-  };
+  const endAid = () => aid?.();
 
   // While something plays, real typing and the real gauge stay out of it; a real rest still comes and goes.
   let playing = false;
@@ -354,35 +351,15 @@ export function mountDevPanel(h: DevHooks) {
     inside.wake();
   }
 
-  function firstAid() {
+  // The kit or the ambulance as the button sends it, over marks not saved: nothing is recorded, and they come back.
+  function treat(far: boolean) {
     if (!reset()) return;
     const show = inside.show!;
-    if (!show.marked.length) addMarks(5);
-    if (!stage.heal()) return;
-    h.quiet(Infinity);
+    const need = far ? wounds.AMBULANCE_AT : wounds.KIT_AT;
+    if (show.marked.length < need) addMarks(need - show.marked.length);
     const before = saved(show);
     const id = show.ch.id;
-    const watch = window.setInterval(() => {
-      if (show.healing) return;
-      aid?.();
-      h.quiet(500);
-      later(2000, () => show.ch.id === id && wear(show, before));
-    }, 100);
-    aid = () => {
-      aid = null;
-      clearInterval(watch);
-      wounds.save(localStorage, id, before);
-    };
-  }
-
-  // The ambulance as the button sends it, over marks not saved: nothing is recorded, and the marks come back.
-  function ambulance() {
-    if (!reset()) return;
-    const show = inside.show!;
-    if (show.marked.length < wounds.AMBULANCE_AT) addMarks(wounds.AMBULANCE_AT - show.marked.length);
-    const before = saved(show);
-    const id = show.ch.id;
-    play(18_000, () => stage.ambulance());
+    play(18_000, () => (far ? stage.ambulance() : stage.selfCare()));
     aid = () => {
       aid = null;
       wounds.save(localStorage, id, before);
@@ -401,8 +378,7 @@ export function mountDevPanel(h: DevHooks) {
       )
         return;
       e.stopPropagation();
-      if (show.marked.length >= wounds.AMBULANCE_AT) ambulance();
-      else firstAid();
+      treat(show.marked.length >= wounds.AMBULANCE_AT);
     },
     true,
   );
@@ -540,16 +516,8 @@ export function mountDevPanel(h: DevHooks) {
         ["marks:5", "상처 5개 (상자 등장)", stick(() => [], 5)],
         ["marks:10", "상처 10개 (앰뷸런스)", stick(() => [], 10)],
         ["marks:all", "온몸 12개 (사이렌)", stick((show) => show.marked, wounds.SPOTS.length)],
-        ["heal", "구급상자 치료 시작", firstAid],
-        [
-          "healall",
-          "치료 중 한 번에 떼기",
-          () => {
-            if (!inside.show?.healing) firstAid();
-            later(800, () => stage.healAll());
-          },
-        ],
-        ["ambulance", "앰뷸런스 진료", ambulance],
+        ["heal", "구급상자 자가 치료", () => treat(false)],
+        ["ambulance", "앰뷸런스 진료", () => treat(true)],
         ["marks:0", "모두 떼기", stick(() => [])],
         ["marks:saved", "저장된 상처로", stick(saved)],
       ],

@@ -28,7 +28,7 @@ import { crash, hand, headPoint, MOTIONS, sit, stand, throwCaps, topple, type Cu
 import type { Character, Pose } from "./rig";
 import { clamp, grad, lerp, march, smooth } from "./sdf";
 import { CURE_AT, Visit } from "./visit";
-import { VISIT_FROM } from "./wounds";
+import { CARE_FROM, VISIT_FROM } from "./wounds";
 
 export interface Blown {
   boom: boolean;
@@ -36,12 +36,13 @@ export interface Blown {
   hospital: boolean; // sent by ambulance: only the doctor's visit, with no blow-up before it
   until: number; // on the performance.now() clock
   preview?: boolean; // only shown: no mark, no record
+  cure?: boolean; // called by the button: all marks come off in it
 }
 
 const LONG = 20; // seconds, as REST in rage.rs
 const POP = 1; // the moment it bursts
 const BACK = 19; // gets up again
-const careFrom = (b: Pick<Blown, "boom" | "hospital">) => (b.boom || b.hospital ? VISIT_FROM : 5.2);
+const careFrom = (b: Pick<Blown, "boom" | "hospital">) => (b.boom || b.hospital ? VISIT_FROM : CARE_FROM);
 const COLLAPSES: MotionId[] = ["faceplant", "puddle", "timber", "soul", "crawl", "beetle"];
 const { sin, cos, abs, PI, max } = Math;
 const bump = (u: number) => sin(PI * clamp(u));
@@ -289,9 +290,9 @@ export class Rest {
     return careFrom(b) + 3;
   }
 
-  /** Whether the doctor has got as far as taking the marks off. */
+  /** Whether a treatment has got as far as taking the marks off. */
   cured(b: Blown) {
-    return b.hospital && this.elapsed(b) >= VISIT_FROM + CURE_AT;
+    return !!b.cure && this.elapsed(b) >= (b.hospital ? VISIT_FROM + CURE_AT : BACK);
   }
 
   elapsed(b: Blown) {

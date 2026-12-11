@@ -664,23 +664,8 @@ export interface Day {
   character: "duck" | "dog" | "cat";
 }
 
-// First aid: a mark comes off and it says ouch in its own way.
+// All marks off, by the kit or by the doctor.
 export const HEAL_LINES = {
-  duck: [
-    ["꽥! 아야!", "Quack! Ouch!"],
-    ["아야! 꽤액!", "Ouch! Quaaack!"],
-    ["아야야… 꽥.", "Ow ow… quack."],
-  ],
-  dog: [
-    ["멍! 아야!", "Woof! Ouch!"],
-    ["아야! 낑…", "Ouch! Whimper…"],
-    ["아야야! 멍멍!", "Ow ow! Woof woof!"],
-  ],
-  cat: [
-    ["냥! 아야!", "Meow! Ouch!"],
-    ["아야! 하악!", "Ouch! Hiss!"],
-    ["아야야… 야옹.", "Ow ow… meow."],
-  ],
   done: [
     ["다 나았어요! 고마워요!", "All better! Thank you!"],
     ["말끔해졌어요!", "Good as new!"],
