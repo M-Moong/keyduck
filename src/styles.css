@@ -1390,6 +1390,10 @@ number-flow {
   left: 16px;
   right: 16px;
   top: 16px;
+  pointer-events: none; /* it spans the window over the tabs: only its buttons take the pointer */
+}
+:root[data-layout="hud"][data-view="dashboard"] .bar-right {
+  pointer-events: auto;
 }
 :root[data-layout="hud"][data-view="dashboard"] .controls {
   position: absolute;

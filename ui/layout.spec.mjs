@@ -33,9 +33,6 @@ const pick = async (page, layout) => {
   await page.click("#back");
   await settled(page); // the cards slide in
 };
-// In the hud layout the top bar lies over the tabs, so a pointer cannot reach them (in the app as well): the click is
-// sent to the button itself, as the WebDriver of `pnpm e2e` did.
-const press = (page, sel) => page.locator(sel).dispatchEvent("click");
 const CARDS = [
   "#page-typing > .hero",
   ".top",
@@ -94,6 +91,16 @@ for (const [w, h] of [
     expect(weapons.l).toBeLessThan(40);
     expect(overlap(weapons, hero)).toBe(false);
     expect(overlap(weapons, clicks)).toBe(false);
+    // A pointer reaches the three tabs and the settings button under the full-width top bar.
+    const hits = await page.$$eval(".tabs button", (all) =>
+      all.map((b) => {
+        const r = b.getBoundingClientRect();
+        return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)) && b.id;
+      }),
+    );
+    expect(hits).toEqual(["tab-typing", "tab-hits", "tab-hours"]);
+    await page.click("#open-settings");
+    await expect(page.locator("html")).toHaveAttribute("data-view", "settings");
   });
 }
 
@@ -101,21 +108,22 @@ test("hud: hours chart is hidden, opens from its button, closes again", async ({
   await open(page);
   await pick(page, "hud");
   expect(await visible(page, "#hourly")).toBe(false);
-  await press(page, "#tab-hours");
+  await page.click("#tab-hours");
   await expect.poll(() => visible(page, "#hourly")).toBe(true);
   await settled(page);
   const p = await size(page);
   const r = await rectOf(page, "#hourly");
   expect(inside(r, p)).toBe(true);
   expect(r.h).toBeGreaterThan(100);
-  await press(page, "#tab-hours");
+  await page.click("#tab-hours");
+  await page.mouse.move(0, p.h / 2); // hovering the button shows the chart too
   await expect.poll(() => visible(page, "#hourly")).toBe(false);
 });
 
 test("hud: the hits tab shows its records inside the window", async ({ page }) => {
   await open(page);
   await pick(page, "hud");
-  await press(page, "#tab-hits");
+  await page.click("#tab-hits");
   await settled(page);
   const p = await size(page);
   const r = await rectOf(page, "#page-hits");
@@ -137,5 +145,6 @@ test("hud: the hits tab shows its records inside the window", async ({ page }) =
   });
   expect(inPanel).toBe(true);
   expect(await scrolls(page)).toBe(false);
-  await press(page, "#tab-typing");
+  await page.click("#tab-typing");
+  await expect(page.locator("#page-typing > .hero")).toBeVisible();
 });
