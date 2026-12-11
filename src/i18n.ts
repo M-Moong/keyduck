@@ -113,6 +113,9 @@ const en = {
   hammer: "Squeaky hammer",
   cap: "Keycap toss",
   fish: "Giant fish",
+  plunger: "Plunger",
+  petShort: "Pet",
+  hitShort: "Hit",
 };
 
 export type Key = keyof typeof en;
@@ -230,6 +233,9 @@ const ko: Record<Key, string> = {
   hammer: "뿅망치",
   cap: "키캡 던지기",
   fish: "대왕 생선",
+  plunger: "뚫어뻥",
+  petShort: "쓰담",
+  hitShort: "때리기",
 };
 
 export const DICT: Record<Lang, Record<Key, string>> = { en, ko };

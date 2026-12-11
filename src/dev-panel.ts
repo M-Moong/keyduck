@@ -131,6 +131,7 @@ const WEAPON_NAMES: Record<Weapon, string> = {
   hammer: "뿅망치",
   cap: "키캡",
   fish: "생선",
+  plunger: "뚫어뻥",
 };
 const STYLE_NAMES: Record<string, string> = {
   cheekL: "왼뺨",
@@ -154,6 +155,11 @@ const STYLE_NAMES: Record<string, string> = {
   mouth: "입에 물리기",
   slam: "머리 내리치기",
   poke: "주둥이 콕",
+  jab: "뽁 붙였다 떼기",
+  face: "얼굴에 뻑",
+  hat: "정수리에 씌우기",
+  yank: "붙여서 잡아끌기",
+  double: "연속 뽁뽁",
 };
 // Keys a second that look like each kind of work.
 const PACE: Record<Tier, number> = { slow: 500, normal: 200, fast: 100 };

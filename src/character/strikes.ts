@@ -15,6 +15,8 @@ export interface Style {
   stay?: number; // seconds the weapon stays after it landed
   beats?: number[]; // further taps, seconds after the landing; the picture only, one click is one hit
   flip?: boolean; // each beat comes from the other side
+  /** Stuck on: when it pops off, and the tug then. */
+  pull?: { after: number; kick: Style["kick"] };
   /** Impulses on the body's springs; bx and tw go the way the blow sends it. */
   kick: { bx?: number; tw?: number; belly?: number; s?: number; bz?: number; rip?: number };
   /** How the pose gives way. side, roll and yaw are times the plain shove; the rest are added. */
@@ -25,6 +27,8 @@ const SLAP = { bx: 7, tw: 5, belly: 1.2 };
 const THUMP = { s: -8, belly: 3, rip: 1.5 };
 const PELT = { bz: -6, bx: 3, rip: 2 };
 const WHACK = { bx: 10, tw: 7, rip: 3 };
+const SUCK = { s: -4, belly: -3 };
+const POP = { bx: -9, belly: 4 };
 
 export const STYLES: Record<Weapon, Style[]> = {
   hand: [
@@ -124,6 +128,47 @@ export const STYLES: Record<Weapon, Style[]> = {
       give: { side: 0.2, roll: 0.2, yaw: 0, sq: 0.32 },
     },
     { id: "poke", at: ["body", "side"], kick: { bz: -7, belly: 2 }, give: { side: 0.6, yaw: 0.5, bz: -0.28 } },
+  ],
+  plunger: [
+    { id: "jab", at: ["head", "body", "side"], hit: 0.14, pull: { after: 0.17, kick: POP }, kick: SUCK },
+    {
+      id: "face",
+      at: ["head", "body"],
+      hit: 0.16,
+      stay: 0.55,
+      pull: { after: 0.35, kick: { bz: 8, belly: 3 } },
+      kick: { bz: -7, belly: -2 },
+      give: { side: 0, roll: 0, yaw: 0, pitch: -0.2, bz: -0.2 },
+    },
+    {
+      id: "hat",
+      at: ["head"],
+      hit: 0.22,
+      stay: 0.95,
+      pull: { after: 0.7, kick: { s: 10 } },
+      kick: { s: -7, belly: 2 },
+      give: { side: 0, roll: 0, yaw: 0, sq: 0.22 },
+    },
+    {
+      id: "yank",
+      at: ["side", "body"],
+      hit: 0.14,
+      stay: 0.65,
+      pull: { after: 0.45, kick: { bx: -12, tw: -6 } },
+      kick: SUCK,
+      give: { side: -1.3, roll: 1.4, yaw: -0.5 },
+    },
+    {
+      id: "double",
+      at: ["head", "body", "side"],
+      combo: true,
+      hit: 0.12,
+      stay: 0.6,
+      beats: [0.2, 0.4],
+      flip: true,
+      kick: SUCK,
+      give: { side: 0.5 },
+    },
   ],
 };
 

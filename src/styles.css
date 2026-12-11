@@ -335,46 +335,79 @@ button:focus-visible,
 .still-face canvas {
   position: absolute;
 }
-/* The weapon picker, in the lower left corner of the stage. */
+/* The picker in the lower left corner of the stage: a big heart to pet with, and a bar of weapons to hit with. */
 .weapons {
   position: absolute;
   z-index: 3;
-  left: -10px;
+  left: -8px;
   bottom: -8px;
   display: flex;
-  flex-direction: column;
-  gap: 5px;
+  align-items: flex-end;
+  gap: 12px;
 }
 .weapons button {
-  width: 32px;
-  height: 32px;
-  padding: 3px;
-  border-radius: 50%;
-  background: var(--chip-bg);
-  box-shadow: var(--shadow);
-  opacity: 0.75;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 2px;
+  border-radius: 10px;
 }
 .weapons button svg {
   display: block;
   width: 100%;
   height: 100%;
 }
-.weapons button[aria-pressed="true"] {
-  opacity: 1;
+.weapons b {
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  white-space: nowrap;
+}
+.weapons .pet {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 25%, #fff, #ffd3df);
+  box-shadow: 0 4px 0 #eeaabd;
+  color: #b0466a;
+}
+.weapons .pet svg {
+  width: 29px;
+  height: 29px;
+}
+.weapons .pet[aria-pressed="true"] {
   box-shadow:
-    0 0 0 2.5px var(--c-keys),
-    var(--shadow);
-  transform: scale(1.1);
+    0 0 0 3px #ff85a5,
+    0 4px 0 3px #eeaabd;
+}
+.weapons .bar {
+  position: relative;
+  display: flex;
+  gap: 7px;
+  padding: 6px 5px 5px;
+  border: 2px solid #ffab8f;
+  border-radius: 18px;
+  background: var(--chip-bg);
+  box-shadow: 0 4px 0 #f6c6b5;
+}
+.weapons .bar > b {
+  position: absolute;
+  left: 10px;
+  top: -10px;
+  padding: 3px 7px;
+  border-radius: 8px;
+  background: #ffab8f;
+  color: #5e2412;
+}
+.weapons .bar button[aria-pressed="true"] {
+  background: #ffe1d6;
+  box-shadow: inset 0 0 0 2.5px #ff9473;
 }
 .weapons button:hover {
-  opacity: 1;
-}
-.weapons .rule {
-  width: 20px;
-  height: 2px;
-  margin: 1px auto;
-  border-radius: 1px;
-  background: var(--line);
+  filter: brightness(1.05);
 }
 /* The petting hand: a big soft hand in place of the cursor, shown over the character. */
 :root[data-view="onboarding"] .weapons,
@@ -386,7 +419,7 @@ button:focus-visible,
   position: absolute;
   z-index: 6;
   right: -10px;
-  bottom: -8px;
+  bottom: 50px;
   width: 40px;
   height: 40px;
   padding: 3px;
@@ -1313,10 +1346,10 @@ number-flow {
     width: 26px;
     height: 26px;
   }
-  .weapons {
-    gap: 3px;
+  .weapons .bar {
+    gap: 5px;
   }
-  .weapons button {
+  .weapons .bar button {
     width: 27px;
     height: 27px;
   }
@@ -1398,6 +1431,12 @@ number-flow {
 :root[data-layout="hud"][data-view="dashboard"] .weapons {
   left: 14px;
   bottom: 14px;
+  flex-direction: column;
+  align-items: center;
+}
+/* The numbers lie along the bottom here, so the bar stands. */
+:root[data-layout="hud"][data-view="dashboard"] .weapons .bar {
+  flex-direction: column;
 }
 :root[data-layout="hud"][data-view="dashboard"] .kit {
   right: 14px;

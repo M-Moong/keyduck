@@ -1,5 +1,5 @@
 // Where each strike is aimed and the path the weapon takes there. A weapon's striking part is at its origin.
-import type { Group, Vector3 } from "three";
+import { Vector3, type Group } from "three";
 import { clamp, smooth } from "./sdf";
 import type { Character } from "./rig";
 
@@ -20,9 +20,9 @@ export function aim(style: string, ch: Character, x: number, from: number, click
   if (style === "cheekL" || style === "cheekR") return ch.bodyPoint(from * 0.55, 0.8, 1.05);
   if (style === "flick") return ch.bodyPoint(clamp(x, -1, 1) * 0.25, 1.2, 1.15);
   if (style === "back") return ch.bodyPoint(from * 0.75, 0.85, 0.35);
-  if (style === "flurry" || style === "slap") return ch.bodyPoint(0, 0.8, 1.05);
-  if (style === "mouth") return ch.bodyPoint(0, 0.72, 1.35);
-  if (style === "pat" || style === "drop" || style === "slam") {
+  if (style === "flurry" || style === "slap" || style === "double") return ch.bodyPoint(0, 0.8, 1.05);
+  if (style === "mouth" || style === "face") return ch.bodyPoint(0, 0.72, 1.35);
+  if (style === "pat" || style === "drop" || style === "slam" || style === "hat") {
     const top = ch.headTop();
     top.x += clamp(x, -1, 1) * 0.3;
     top.z += 0.2;
@@ -165,6 +165,35 @@ export const MOVES: Record<string, (p: Path) => void> = {
   slam({ g, at, from, k, u }) {
     fell(g, at, from, 1.9 * (1 - k * k) + bump(u / 0.3) * 0.45);
   },
+  jab({ g, at, from, k, u }) {
+    const d = 0.1 + 1.6 * (1 - k) + 1.2 * smooth(0.17, 0.34, u);
+    stuck(g, at, new Vector3(from * 0.75, 0.15, 0.65), d, sucked(u, 0.17));
+  },
+  face({ g, at, from, k, u }) {
+    // Straight from the front.
+    const d = 0.1 + 1.8 * (1 - k * k) + 1.2 * smooth(0.35, 0.5, u);
+    stuck(g, at, new Vector3(from * 0.25, -0.1, 1), d, sucked(u, 0.35));
+  },
+  hat({ g, at, from, k, u }) {
+    // Set down on the crown, swaying there, then pulled straight up.
+    const sway = u > 0 ? sin(u * 11) * 0.3 * exp(-u * 2) : from * (1 - k) * 0.8;
+    const d = 1.4 * (1 - k * k) + 1.3 * smooth(0.7, 0.9, u);
+    stuck(g, at, new Vector3(sway, 1, 0.1), d, sucked(u, 0.7));
+  },
+  yank({ g, at, from, k, u }) {
+    // Stuck on from the side and dragged back towards it.
+    const drag = smooth(0.08, 0.45, u);
+    const d = 0.1 + 1.5 * (1 - k) + 0.35 * drag + 1.2 * smooth(0.45, 0.62, u);
+    stuck(g, at, new Vector3(from, 0.1, 0.5), d, sucked(u, 0.45));
+  },
+  double({ g, at, from, k, u }) {
+    // On one cheek, off, on the other, off, and back again.
+    const n = max(0, min(2, floor(u / 0.2 + 0.5)));
+    const side = n % 2 ? -from : from;
+    const away = u <= 0 ? 1.4 * (1 - k) : u < 0.4 ? abs(sin((PI * u) / 0.2)) * 0.6 : smooth(0.45, 0.6, u) * 1.2;
+    const flat = away < 0.15 ? 1 - away / 0.15 : 0;
+    stuck(g, at.clone().setX(at.x + side * 0.4), new Vector3(side * 0.75, 0.15, 0.65), 0.1 + away, flat);
+  },
   poke({ g, at, from, k, u }) {
     // Snout first, straight in and back out.
     const gone = u > 0 ? smooth(0, 0.25, u) : 1 - k * k;
@@ -172,6 +201,18 @@ export const MOVES: Record<string, (p: Path) => void> = {
     g.rotation.set(0, from > 0 ? 0 : PI, 0, "XYZ");
   },
 };
+
+const X = new Vector3(1, 0, 0);
+// The plunger, its handle along `dir`, `d` away from the mark; `flat` squashes the cup.
+function stuck(g: Group, at: Vector3, dir: Vector3, d: number, flat: number) {
+  g.position.copy(at).addScaledVector(dir.normalize(), d);
+  g.quaternion.setFromUnitVectors(X, dir);
+  g.children[0].children[0].scale.set(1 - 0.5 * flat, 1 + 0.2 * flat, 1 + 0.2 * flat);
+}
+
+// Squashed flat from the landing until it pops off at `pull`.
+const sucked = (u: number, pull: number) =>
+  u <= 0 ? 0 : 1 - smooth(0, pull, u) * 0.4 - smooth(pull, pull + 0.04, u) * 0.6;
 
 function cheek({ g, at, from, k, u }: Path) {
   slap(g, at, from, 1.35 * (1 - k * k) - 0.22 * bump(u / 0.16) + 0.8 * smooth(0.14, 0.34, u), k * k);

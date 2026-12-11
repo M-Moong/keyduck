@@ -221,7 +221,7 @@ export class Brawl {
     typing: boolean,
   ) {
     const k = (crit ? 1.4 : 1) * (this.calm ? 0.3 : 1);
-    this.jolt(style, push, k);
+    this.jolt(style.kick, push, k);
     if (weapon === "hammer") this.fx.dust(at.x, at.y - 0.1, at.z, 6, 0.9);
     if (weapon === "fish") this.fx.spray(at.x, at.y, at.z, push);
     this.fx.hit(at.x, at.y, at.z + 0.15, crit ? 12 : 4);
@@ -244,8 +244,8 @@ export class Brawl {
     }
   }
 
-  private jolt(style: Style, push: number, k: number) {
-    for (const [name, v] of Object.entries(style.kick) as [keyof Style["kick"], number][])
+  private jolt(kick: Style["kick"], push: number, k: number) {
+    for (const [name, v] of Object.entries(kick) as [keyof Style["kick"], number][])
       this.show.ch.kick(name, v * k * (name === "bx" || name === "tw" ? push : 1));
   }
 
@@ -253,7 +253,7 @@ export class Brawl {
   private tap(s: Swing) {
     s.beats.shift();
     const side = s.style.flip && ((s.style.beats?.length ?? 0) - s.beats.length) % 2 ? -s.from : s.from;
-    this.jolt(s.style, -side, this.calm ? 0.2 : 0.6);
+    this.jolt(s.style.kick, -side, this.calm ? 0.2 : 0.6);
     this.fx.hit(s.at.x + (side - s.from) * 0.45, s.at.y, s.at.z + 0.15, 3);
     // Shoved again, the other way when it came from there; one that is flying flies on.
     const r = this.react;
@@ -706,6 +706,11 @@ export class Brawl {
         land();
       }
       if (s.beats.length && u >= s.beats[0]) this.tap(s);
+      const pull = s.style.pull;
+      if (pull && u >= pull.after && u - dt < pull.after) {
+        this.jolt(pull.kick, -s.from, this.calm ? 0.3 : 1);
+        this.fx.hit(s.at.x, s.at.y, s.at.z + 0.2, 6);
+      }
       s.g.scale.setScalar(smooth(0, 0.03, s.t) * (1 - smooth(s.stay - 0.14, s.stay, u)) + 1e-3);
       if (u >= s.stay) {
         this.swings.splice(this.swings.indexOf(s), 1);

@@ -202,7 +202,9 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
 /// What the character's hit records count: each is a number of times, except "combo", which keeps the longest.
 // "hand" is the palm: records of the bare hand carry on under it. Old "fist" rows stay, but none are added.
 // "healed" is a finished round of first aid.
-pub const HIT_KINDS: [&str; 9] = ["hit", "crit", "ko", "pet", "hand", "hammer", "cap", "fish", "healed"];
+pub const HIT_KINDS: [&str; 10] = [
+    "hit", "crit", "ko", "pet", "hand", "hammer", "cap", "fish", "plunger", "healed",
+];
 
 /// One hit or pat: every name in `kinds` goes up by one.
 pub fn add_hit(conn: &Connection, date: &str, kinds: &[String], combo: u32) -> Result<()> {
