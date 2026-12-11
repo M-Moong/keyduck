@@ -260,10 +260,50 @@ pub fn hit_counts(conn: &Connection, date: Option<&str>) -> Result<BTreeMap<Stri
     rows.collect()
 }
 
+/// Deletes the counts and hit records of one day, or of all days with `None`. Settings stay.
+pub fn clear(conn: &Connection, date: Option<&str>) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    for table in ["hourly", "key_daily", "key_hourly", "day_meta", "hit_daily"] {
+        tx.execute(&format!("DELETE FROM {table} WHERE ?1 IS NULL OR date = ?1"), [date])?;
+    }
+    tx.commit()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::stats::key_index;
+
+    #[test]
+    fn clear_removes_one_day_or_everything_and_keeps_settings() {
+        let conn = open(":memory:").unwrap();
+        let mut d = Delta {
+            keys: 1,
+            ..Default::default()
+        };
+        d.by_key.0[key_index("Space").unwrap()] = 1;
+        for date in ["2026-12-07", "2026-12-08"] {
+            add(&conn, date, 9, &d).unwrap();
+            record_start(&conn, date, "x").unwrap();
+            add_hit(&conn, date, &["hit".to_string()], 1).unwrap();
+        }
+        set_setting(&conn, "language", "ko").unwrap();
+        let has = |date: &str| {
+            [
+                !day_rows(&conn, date).unwrap().is_empty(),
+                !day_keys(&conn, date).unwrap().is_empty(),
+                !day_hour_keys(&conn, date).unwrap().is_empty(),
+                tracking_since(&conn, date).unwrap().is_some(),
+                !hit_counts(&conn, Some(date)).unwrap().is_empty(),
+            ]
+        };
+        clear(&conn, Some("2026-12-08")).unwrap();
+        assert_eq!(has("2026-12-08"), [false; 5]);
+        assert_eq!(has("2026-12-07"), [true; 5]);
+        clear(&conn, None).unwrap();
+        assert_eq!(has("2026-12-07"), [false; 5]);
+        assert_eq!(get_setting(&conn, "language").unwrap().as_deref(), Some("ko"));
+    }
 
     #[test]
     fn key_totals_survive_restart_and_split_by_day() {

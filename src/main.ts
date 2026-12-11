@@ -476,14 +476,19 @@ function renderNumbers(animate = false) {
     nearCycle = cycle;
     say("near", true);
   }
+  renderSince();
+  renderTop();
+}
+
+function renderSince() {
   const since = counts.since ? new Date(counts.since) : null;
   const sinceEl = $("since");
   sinceEl.hidden = !since || isNaN(since.getTime());
-  if (since && !sinceEl.hidden)
-    sinceEl.textContent = t("since", {
-      t: since.toLocaleTimeString(state.lang === "ko" ? "ko-KR" : "en-US", { hour: "numeric", minute: "2-digit" }),
-    });
-  renderTop();
+  if (!since || sinceEl.hidden) return;
+  const from = t("since", {
+    t: since.toLocaleTimeString(state.lang === "ko" ? "ko-KR" : "en-US", { hour: "numeric", minute: "2-digit" }),
+  });
+  sinceEl.textContent = running ? from : `${from} · ${t("slacking")}`;
 }
 
 // Three fixed rows; a key change pops its row once, counts update in place.
@@ -608,8 +613,9 @@ function buildChart() {
 }
 
 function renderStatus() {
-  setText("status", t(running ? "counting" : "stopped"));
-  setText("toggle", t(running ? "pause" : "resume"));
+  setText("status", t(running ? "watching" : "slacking"));
+  ($("toggle") as HTMLInputElement).checked = running;
+  renderSince();
   root.dataset.state = running ? "running" : "stopped";
   if (shownRunning !== null && shownRunning !== running) say(running ? greet() : "stopped", true);
   shownRunning = running;
@@ -860,7 +866,10 @@ async function loadDashboard() {
   }
 }
 
+let countsDay = new Date().toDateString();
 function onCounts(p: CountsPayload) {
+  // A new day: the hit records of "today" start over too.
+  if (countsDay !== (countsDay = new Date().toDateString())) void loadHits();
   if (trackingFailed) {
     trackingFailed = false;
     showError("");
@@ -918,8 +927,30 @@ function applyPermission(p: Permission) {
   }
 }
 
+let clearingAll = false;
+function askClear(all: boolean) {
+  clearingAll = all;
+  const dialog = $("confirm") as HTMLDialogElement;
+  setText("confirm-text", t(all ? "confirmAll" : "confirmToday"));
+  dialog.returnValue = ""; // Esc keeps the last value
+  dialog.showModal();
+}
+
+async function clearRecords() {
+  showError("");
+  try {
+    await invoke("clear_records", { all: clearingAll });
+  } catch (e) {
+    return showError(String(e));
+  }
+  pendingMilestone = null;
+  nearCycle = -1;
+  showLastKey(null);
+  await Promise.all([loadDashboard(), loadHits()]);
+}
+
 function bindUi() {
-  $("toggle").addEventListener("click", async () => {
+  $("toggle").addEventListener("change", async () => {
     showError("");
     try {
       await invoke(running ? "stop_tracking" : "start_tracking");
@@ -955,6 +986,11 @@ function bindUi() {
     invoke<Permission>("permission_status")
       .then(applyPermission)
       .catch(() => {});
+  });
+  $("clear-today").addEventListener("click", () => askClear(false));
+  $("clear-all").addEventListener("click", () => askClear(true));
+  $("confirm").addEventListener("close", () => {
+    if (($("confirm") as HTMLDialogElement).returnValue === "ok") void clearRecords();
   });
   $("test-notif").addEventListener("click", async () => {
     setText("test-result", "");

@@ -67,8 +67,10 @@
           </div>
         </div>
         <div class="controls">
-          <span id="status" class="pill"></span>
-          <button id="toggle" class="chip" type="button"></button>
+          <label class="watch">
+            <span id="status" class="pill"></span>
+            <span class="switch"><input id="toggle" type="checkbox" role="switch" /><span></span></span>
+          </label>
         </div>
         <p class="error" id="error" hidden></p>
       </header>
@@ -108,6 +110,7 @@
               <p class="label" data-i18n="keys"></p>
               <div id="keys" class="big">0</div>
               <p id="since" class="since" hidden></p>
+              <p class="since-note" data-i18n="midnightNote"></p>
               <p id="keys-sub" class="sub"></p>
               <div class="progress" aria-hidden="true"><div id="progress-fill" class="fill"></div></div>
               <div class="bar-ends"><span id="bar-start"></span><span id="bar-end"></span></div>
@@ -288,6 +291,16 @@
           </div>
           <div class="row-set">
             <div>
+              <div data-i18n="clearRecords"></div>
+              <small class="muted" data-i18n="clearHint"></small>
+            </div>
+            <div class="pic-buttons">
+              <button id="clear-today" class="chip" type="button" data-i18n="clearToday"></button>
+              <button id="clear-all" class="chip" type="button" data-i18n="clearAll"></button>
+            </div>
+          </div>
+          <div class="row-set">
+            <div>
               <div id="version"></div>
               <small id="update-result" class="muted" role="status"></small>
             </div>
@@ -296,6 +309,17 @@
         </section>
       </main>
     </div>
+
+    <dialog id="confirm" class="confirm" aria-labelledby="confirm-text">
+      <form method="dialog">
+        <p id="confirm-text"></p>
+        <small data-i18n="clearHint"></small>
+        <div>
+          <button class="chip" value="" data-i18n="cancel" autofocus></button>
+          <button class="chip danger" value="ok" data-i18n="erase"></button>
+        </div>
+      </form>
+    </dialog>
 
     <!-- The weapons, drawn once and used by the picker and the records. -->
     <svg width="0" height="0" style="position: absolute" aria-hidden="true">

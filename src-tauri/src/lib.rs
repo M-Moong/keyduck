@@ -24,7 +24,7 @@ use stats::{
     Delta, HourKeys, KeyCount, Pending, KEY_CODES,
 };
 use tauri::image::Image;
-use tauri::menu::{MenuBuilder, MenuEvent, MenuItem};
+use tauri::menu::{CheckMenuItem, MenuBuilder, MenuEvent, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State};
 use tray_pose::Pose;
@@ -46,7 +46,7 @@ pub struct TrayItems {
     clicks: MenuItem<tauri::Wry>,
     dist: MenuItem<tauri::Wry>,
     wheel: MenuItem<tauri::Wry>,
-    toggle: MenuItem<tauri::Wry>,
+    toggle: CheckMenuItem<tauri::Wry>,
     dashboard: MenuItem<tauri::Wry>,
     settings: MenuItem<tauri::Wry>,
     quit: MenuItem<tauri::Wry>,
@@ -64,7 +64,7 @@ fn menu_labels(language: &str, total: &Delta, running: bool) -> [String; 8] {
             format!("클릭: {clicks}"),
             format!("마우스 이동: {meters:.1} m"),
             format!("휠: {turns:.1}바퀴"),
-            if running { "일시정지" } else { "재개" }.into(),
+            if running { "지켜보는 중 👀" } else { "딴짓 중" }.into(),
             "대시보드 열기".into(),
             "설정".into(),
             "종료".into(),
@@ -75,7 +75,7 @@ fn menu_labels(language: &str, total: &Delta, running: bool) -> [String; 8] {
             format!("Clicks: {clicks}"),
             format!("Mouse: {meters:.1} m"),
             format!("Wheel: {turns:.1} turns"),
-            if running { "Pause" } else { "Resume" }.into(),
+            if running { "Watching 👀" } else { "Slacking off" }.into(),
             "Open dashboard".into(),
             "Settings".into(),
             "Quit".into(),
@@ -85,19 +85,21 @@ fn menu_labels(language: &str, total: &Delta, running: bool) -> [String; 8] {
 
 fn show_menu(app: &AppHandle, language: &str, total: &Delta, running: bool) {
     let Some(m) = app.try_state::<TrayItems>() else { return };
+    let [keys, clicks, dist, wheel, toggle, dashboard, settings, quit] = menu_labels(language, total, running);
     let items = [
-        &m.keys,
-        &m.clicks,
-        &m.dist,
-        &m.wheel,
-        &m.toggle,
-        &m.dashboard,
-        &m.settings,
-        &m.quit,
+        (&m.keys, keys),
+        (&m.clicks, clicks),
+        (&m.dist, dist),
+        (&m.wheel, wheel),
+        (&m.dashboard, dashboard),
+        (&m.settings, settings),
+        (&m.quit, quit),
     ];
-    for (item, text) in items.into_iter().zip(menu_labels(language, total, running)) {
+    for (item, text) in items {
         let _ = item.set_text(text);
     }
+    let _ = m.toggle.set_text(toggle);
+    let _ = m.toggle.set_checked(running);
 }
 
 /// Reads today's counts and writes the whole menu: at launch and when the language changes.
@@ -230,12 +232,22 @@ fn report_milestones(
 /// Start/Pause from the user. The ticker restarts counting after a failed start while `wanted` is set.
 fn user_start(state: &AppState) -> Result<(), String> {
     state.wanted.store(true, Ordering::SeqCst);
-    start_inner(state)
+    let started = start_inner(state);
+    sync_menu(state); // also after a failure: a click flips the check mark by itself
+    started
 }
 
 fn user_stop(state: &AppState) {
     state.wanted.store(false, Ordering::SeqCst);
     stop_inner(state);
+    sync_menu(state);
+}
+
+fn sync_menu(state: &AppState) {
+    let settings = load_settings(&state.db.lock().unwrap());
+    if let Ok(settings) = settings {
+        refresh_menu(&state.app, &settings.language);
+    }
 }
 
 fn default_language() -> String {
@@ -428,6 +440,16 @@ fn on_screen(app: &AppHandle, label: &str) -> bool {
         .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
 }
 
+/// Counts go to the windows while counting runs, and once when the date changes, so that a window left switched
+/// off over midnight does not keep yesterday's numbers.
+fn counts_due(running: bool, seen: &mut String, date: &str) -> bool {
+    let new_day = seen != date;
+    if new_day {
+        *seen = date.into();
+    }
+    running || new_day
+}
+
 /// Sends changed counts and fires milestones every 100ms while a window is visible, every beat otherwise.
 /// On beats: poll permissions (1s), refresh tray labels (2s).
 fn spawn_ticker(app: AppHandle) {
@@ -438,6 +460,7 @@ fn spawn_ticker(app: AppHandle) {
         let mut tick: u32 = 0;
         let mut next_beat = Instant::now() + BEAT;
         let mut visible = false;
+        let mut seen_date = db::local_now().0;
         let mut last_sent: Option<(u32, CountsPayload)> = None;
         loop {
             let until_beat = next_beat.saturating_duration_since(Instant::now());
@@ -503,7 +526,7 @@ fn spawn_ticker(app: AppHandle) {
                 }
                 last_keys = keys;
 
-                if running {
+                if counts_due(running, &mut seen_date, &date) {
                     let payload = CountsPayload {
                         keys,
                         clicks: Clicks {
@@ -592,6 +615,28 @@ fn hit_stats(conn: &Connection) -> Result<HitStats, String> {
         today: db::hit_counts(conn, Some(&db::local_now().0)).map_err(err)?,
         total: db::hit_counts(conn, None).map_err(err)?,
     })
+}
+
+/// Erases today's records, or all of them. What is counted but not yet saved goes too.
+#[tauri::command]
+async fn clear_records(state: State<'_, AppState>, all: bool) -> Result<(), String> {
+    // Read before the db lock: start_inner takes the tracker, then the database.
+    let running = state.tracker.lock().unwrap().is_some();
+    {
+        // The flush moves pending counts into the db under this lock, so none can slip back in.
+        let conn = state.db.lock().unwrap();
+        let date = db::local_now().0;
+        let unsaved = state.pending.take();
+        if let Err(e) = db::clear(&conn, (!all).then_some(date.as_str())) {
+            state.pending.put_back(&unsaved);
+            return Err(e.to_string());
+        }
+        if running {
+            db::record_start(&conn, &date, &db::local_iso(Local::now())).map_err(|e| e.to_string())?;
+        }
+    }
+    sync_menu(&state);
+    Ok(())
 }
 
 #[tauri::command]
@@ -785,7 +830,7 @@ pub fn run() {
             let clicks = item("clicks", false)?;
             let dist = item("dist", false)?;
             let wheel = item("wheel", false)?;
-            let toggle = item("toggle", true)?;
+            let toggle = CheckMenuItem::with_id(app, "toggle", "", true, false, None::<&str>)?;
             let dashboard = item("dashboard", true)?;
             let settings = item("settings", true)?;
             let quit = item("quit", true)?;
@@ -877,7 +922,8 @@ pub fn run() {
             hide_panel,
             get_hits,
             add_hit,
-            get_rage
+            get_rage,
+            clear_records
         ])
         .build(tauri::generate_context!())
         .expect("error while running Keyduck")
@@ -900,6 +946,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_paused_window_gets_the_counts_once_when_the_date_changes() {
+        let mut seen = "2026-12-07".to_string();
+        assert!(!counts_due(false, &mut seen, "2026-12-07"));
+        assert!(counts_due(false, &mut seen, "2026-12-08"));
+        assert!(!counts_due(false, &mut seen, "2026-12-08"));
+        assert!(counts_due(true, &mut seen, "2026-12-08"));
+    }
+
+    #[test]
     fn menu_labels_follow_the_language() {
         let total = Delta {
             keys: 12_345,
@@ -916,7 +971,7 @@ mod tests {
                 "클릭: 6",
                 "마우스 이동: 0.0 m",
                 "휠: 4.2바퀴",
-                "일시정지",
+                "지켜보는 중 👀",
                 "대시보드 열기",
                 "설정",
                 "종료"
@@ -929,7 +984,7 @@ mod tests {
                 "Clicks: 6",
                 "Mouse: 0.0 m",
                 "Wheel: 4.2 turns",
-                "Resume",
+                "Slacking off",
                 "Open dashboard",
                 "Settings",
                 "Quit"

@@ -210,10 +210,7 @@ button:focus-visible,
   margin-top: 22px; /* room under the weapon bar, which hangs below the stage */
   height: 36px;
 }
-:root[data-view="onboarding"] #status,
-:root[data-view="onboarding"] #toggle,
 :root[data-view="onboarding"] #open-settings,
-:root[data-view="settings"] #toggle,
 :root[data-view="settings"] #open-settings {
   display: none;
 }
@@ -226,6 +223,13 @@ button:focus-visible,
 }
 :root:not([data-view="settings"]) #back {
   display: none;
+}
+
+.watch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
 }
 
 /* Speech bubble: text centred vertically in the box. */
@@ -910,6 +914,12 @@ button:focus-visible,
   font-weight: 700;
   color: var(--sub);
   margin-top: 4px;
+}
+.since-note {
+  font-size: 11px;
+  color: var(--sub);
+  opacity: 0.75;
+  margin-top: 2px;
 }
 .sub {
   font-size: 14px;
@@ -1865,6 +1875,41 @@ number-flow {
 }
 .switch input:checked + span::before {
   transform: translateX(20px);
+}
+
+.confirm {
+  margin: auto;
+  width: min(300px, calc(100vw - 32px));
+  padding: 20px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--sheet);
+  color: var(--ink);
+  text-align: center;
+}
+.confirm::backdrop {
+  background: rgba(0, 0, 0, 0.4);
+}
+.confirm p {
+  font-weight: 800;
+  margin: 0 0 6px;
+}
+.confirm small {
+  color: var(--sub);
+}
+.confirm div {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.confirm .chip {
+  background: var(--track);
+  box-shadow: none;
+}
+.confirm .danger {
+  background: var(--c-keys);
+  color: #fff;
 }
 
 .toast {

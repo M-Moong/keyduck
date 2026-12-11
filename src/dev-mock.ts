@@ -172,6 +172,12 @@ export function installMock(params: URLSearchParams) {
     },
     remove_picture: () => Object.assign(settings, { picture: null }),
     get_picture: () => picture.buffer,
+    clear_records: ({ all }: { all: boolean }) => {
+      Object.assign(dash, { keys: 0, left_clicks: 0, right_clicks: 0, middle_clicks: 0, move_m: 0, wheel_turns: 0 });
+      Object.assign(dash, { top_keys: [], hourly: Array(24).fill(0), tracking_since: null });
+      hits.today = {};
+      if (all) hits.total = {};
+    },
     start_tracking: () => setRunning(true),
     stop_tracking: () => setRunning(false),
     open_permission_settings: () => undefined,
