@@ -152,13 +152,15 @@ export class Show {
       rate: 0,
       hitNow: false,
       m: {},
-      shake: (k) => {
-        if (!this.calm) this.quake = Math.max(this.quake, k);
-      },
+      shake: (k) => this.shake(k),
       every: (s) => Math.floor(c.t / s) !== Math.floor((c.t - c.dt) / s),
       pass: (at, u) => u >= at && u - c.dt < at,
     };
     this.c = c;
+  }
+
+  shake(k: number) {
+    if (!this.calm) this.quake = Math.max(this.quake, k);
   }
 
   character(ch: Character) {
@@ -510,7 +512,7 @@ export class Show {
 
   step(dt: number) {
     const c = this.c;
-    // A critical hit stops time for a moment.
+    // A blow that lands stops time for a moment.
     if (this.brawl.freeze > 0) {
       this.brawl.freeze -= dt;
       return;

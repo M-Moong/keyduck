@@ -134,32 +134,20 @@ const WEAPON_NAMES: Record<Weapon, string> = {
   plunger: "뚫어뻥",
 };
 const STYLE_NAMES: Record<string, string> = {
-  cheekL: "왼뺨",
-  cheekR: "오른뺨",
+  cheek: "따귀",
   flick: "이마 딱밤",
-  pat: "정수리 톡톡",
-  back: "등짝 스매싱",
   flurry: "연속 왕복",
   bonk: "내려찍기",
   sweep: "옆 휘두르기",
   rapid: "연타",
-  spin: "빙글 돌려 치기",
-  upper: "올려치기",
   lob: "던지기",
   fast: "직구",
-  skip: "튕겨 맞히기",
-  drop: "머리에 떨구기",
-  scatter: "흩뿌리기",
   swing: "휘두르기",
   slap: "찰싹 따귀",
-  mouth: "입에 물리기",
   slam: "머리 내리치기",
-  poke: "주둥이 콕",
   jab: "뽁 붙였다 떼기",
   face: "얼굴에 뻑",
-  hat: "정수리에 씌우기",
   yank: "붙여서 잡아끌기",
-  double: "연속 뽁뽁",
 };
 // Keys a second that look like each kind of work.
 const PACE: Record<Tier, number> = { slow: 500, normal: 200, fast: 100 };
@@ -498,7 +486,7 @@ export function mountDevPanel(h: DevHooks) {
         STYLES[w].map((s): Act => [
           `style:${w}:${s.id}`,
           `${WEAPON_NAMES[w]} · ${STYLE_NAMES[s.id]}`,
-          () => hit(w, "hit", { style: s.id, y: s.at[0] === "head" ? 0.7 : 0, x: s.side ? s.side * 0.5 : 0.5 }),
+          () => hit(w, "hit", { style: s.id, y: s.at[0] === "head" ? 0.7 : 0, x: 0.5 }),
         ]),
       ),
     ],

@@ -8,7 +8,7 @@ import type { Cue, MotionId } from "./motions";
 import type { Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 import type { Show } from "./show";
-import { pickStyle, STYLES, type Style } from "./strikes";
+import { hitStop, pickStyle, STYLES, swingK, type Style } from "./strikes";
 import { aim, MOVES } from "./swing";
 import { bruise, glove, makeWeapon, swelling } from "./weapons";
 
@@ -24,7 +24,7 @@ export type Report =
   | { type: "healed" }; // the last one came off
 
 const SULK: Record<CharId, MotionId> = { dog: "cry", duck: "strike", cat: "guard" };
-const IMPACT = 0.13; // seconds of swing, unless its style takes another
+const IMPACT = 0.2; // seconds of swing, unless its style takes another
 const AFTER = 0.34; // the weapon stays this long after it landed
 const FLIGHT = 1.15;
 const DODGE_TIME = 0.75;
@@ -34,12 +34,10 @@ const bump = (u: number) => sin(PI * clamp(u));
 
 interface Swing {
   g: Group;
-  id: Weapon;
   t: number;
   from: number; // -1: comes from the left
   at: Vector3;
   style: Style;
-  n: number;
   land: (() => void) | null;
   beats: number[]; // taps still to be felt
   stay: number;
@@ -59,9 +57,9 @@ export class Brawl {
   calm = false;
   freeze = 0;
   private now = 0;
-  private swings: Swing[] = [];
+  private swing: Swing | null = null; // one weapon on screen at a time
   private last: Partial<Record<Weapon, string>> = {}; // each weapon's latest style, not to be repeated
-  private spare: Record<Weapon, Group[]>;
+  private weapons: Record<Weapon, Group>;
   private react: Reaction | null = null;
   // The petting hand is down on the character. `t` is how long it has stayed, `k` how much it is felt,
   // `x` where it is across the body (-1 to 1) and `vx` how fast it sweeps, in half bodies a second.
@@ -99,10 +97,7 @@ export class Brawl {
     private fx: Fx,
     key: BufferGeometry,
   ) {
-    this.spare = Object.fromEntries(WEAPONS.map((w) => [w, [0, 1, 2].map(() => makeWeapon(w, key))])) as Record<
-      Weapon,
-      Group[]
-    >;
+    this.weapons = Object.fromEntries(WEAPONS.map((w) => [w, makeWeapon(w, key)])) as Record<Weapon, Group>;
     const star = starGeometry();
     const gold = new MeshStandardMaterial({
       color: "#ffd24a",
@@ -112,7 +107,7 @@ export class Brawl {
     });
     this.halo = [0, 1, 2, 3].map(() => new Mesh(star, gold));
     this.patch.matrixAutoUpdate = false;
-    const all = [...Object.values(this.spare).flat(), ...this.halo, ...this.gloves, this.lump, this.patch];
+    const all = [...Object.values(this.weapons), ...this.halo, ...this.gloves, this.lump, this.patch];
     for (const o of all) {
       o.visible = false;
       scene.add(o);
@@ -121,8 +116,7 @@ export class Brawl {
 
   reset() {
     this.hits.reset();
-    for (const s of this.swings) this.putAway(s);
-    this.swings = [];
+    this.putAway();
     this.react = this.dodge = null;
     this.rub.on = false;
     this.rub.k = this.rub.t = 0;
@@ -141,7 +135,7 @@ export class Brawl {
     const r = this.hits.hit(this.now, who);
     const style = STYLES[weapon].find((s) => s.id === only) ?? pickStyle(weapon, x, y, r.combo, this.last[weapon]);
     this.last[weapon] = style.id;
-    const from = style.side ?? (abs(x) < 0.12 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(x));
+    const from = abs(x) < 0.12 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(x);
     const click = ch.bodyPoint(clamp((x + 1) / 2) * 1.5 - 0.75, 0.75 + max(-0.6, min(y, 1)) * 0.65, 1.05);
     const at = aim(style.id, ch, x, from, click);
     const typing = show.typing;
@@ -150,27 +144,22 @@ export class Brawl {
       this.react = null;
       this.dodge = { t: 0, push: -from };
     }
-    const swing: Swing = {
-      g: this.take(weapon),
-      id: weapon,
-      t: 0,
-      from,
-      at,
-      style,
-      n: 0,
-      land: null,
-      beats: [],
-      stay: style.stay ?? AFTER,
-    };
+    // The blow before is cut short, felt at once if it had not landed, and its time stop with it.
+    this.swing?.land?.();
+    this.putAway();
+    this.freeze = 0;
+    const g = this.weapons[weapon];
+    g.visible = true;
+    g.scale.setScalar(1e-3); // not seen where the last blow left it
+    const swing: Swing = { g, t: 0, from, at, style, land: null, beats: [], stay: style.stay ?? AFTER };
     swing.land = () => {
       if (r.outcome !== "miss") this.react = { t: 0, push: -from, weapon, style, outcome: r.outcome, combo: r.combo };
       if (r.outcome === "block" || r.outcome === "counter") this.gloved = this.hits.grudge ? 1.2 : 0;
       if (r.outcome === "hit" || r.outcome === "crit") {
         this.feel(weapon, style, -from, at, head, x, y, r.outcome === "crit", r.combo, typing);
-        if (weapon !== "cap") swing.beats = [...(style.beats ?? [])];
+        swing.beats = [...(style.beats ?? [])];
+        this.freeze = this.calm ? 0 : hitStop(r.outcome, r.ko);
       } else {
-        // Nothing to hold on to: it does not stay in the mouth of one who blocked it.
-        if (style.id === "mouth") swing.stay = AFTER;
         if (r.outcome === "block") {
           ch.kick("belly", 1.5);
           this.fx.hit(at.x, at.y, at.z + 0.2, 4);
@@ -183,29 +172,7 @@ export class Brawl {
       if (r.ko) show.play("down");
       this.onReport?.({ type: "hit", weapon, typing, x: px, y: py, ...r });
     };
-    this.swings.push(swing);
-    // A handful: the others follow the first, which alone is the hit.
-    if (style.id === "scatter")
-      (style.beats ?? []).forEach((wait, i) => {
-        const g = this.spare[weapon].pop();
-        if (!g) return;
-        g.visible = true;
-        this.swings.push({ ...swing, g, t: -wait, n: i + 1, land: null });
-      });
-  }
-
-  // A free one of the weapon, or else the oldest in the air, one that has landed before one still coming.
-  private take(weapon: Weapon) {
-    let g = this.spare[weapon].pop();
-    if (!g) {
-      const landed = this.swings.findIndex((s) => s.id === weapon && !s.land);
-      const [old] = this.swings.splice(landed >= 0 ? landed : this.swings.findIndex((s) => s.id === weapon), 1);
-      old.land?.();
-      old.g.visible = false;
-      g = old.g;
-    }
-    g.visible = true;
-    return g;
+    this.swing = swing;
   }
 
   private feel(
@@ -221,10 +188,16 @@ export class Brawl {
     typing: boolean,
   ) {
     const k = (crit ? 1.4 : 1) * (this.calm ? 0.3 : 1);
-    this.jolt(style.kick, push, k);
-    if (weapon === "hammer") this.fx.dust(at.x, at.y - 0.1, at.z, 6, 0.9);
+    // Shake, stars and dust all grow with the blow and with the combo.
+    const power = (crit ? 1.8 : 1) * (1 + min(combo, 10) * 0.08);
+    this.jolt(style.kick, push, k * 1.3);
+    this.show.ch.kick("s", -4 * k);
+    this.show.ch.kick("belly", 1.5 * k);
+    if (!this.calm) this.show.ch.flash();
+    this.show.shake(0.03 * power);
+    this.fx.dust(at.x, at.y - 0.1, at.z, Math.round((weapon === "hammer" ? 5 : 3) * power), 0.9);
     if (weapon === "fish") this.fx.spray(at.x, at.y, at.z, push);
-    this.fx.hit(at.x, at.y, at.z + 0.15, crit ? 12 : 4);
+    this.fx.hit(at.x, at.y, at.z + 0.15, Math.round(5 * power));
     if (typing) this.tears = 2.6;
     if (crit || combo % 4 === 0) {
       if (head) {
@@ -237,10 +210,7 @@ export class Brawl {
     }
     if (crit) {
       this.flew = false;
-      if (!this.calm) {
-        this.freeze = 0.14;
-        this.fx.hit(at.x, at.y, at.z + 0.4, 10);
-      }
+      this.fx.hit(at.x, at.y, at.z + 0.4, 10);
     }
   }
 
@@ -265,7 +235,7 @@ export class Brawl {
 
   /** A weapon is on its way, or the character still shows what a blow did to it. */
   get busy() {
-    return !!(this.swings.length || this.react || this.dodge) || this.tears > 0 || this.hits.dizzy !== "fine";
+    return !!(this.swing || this.react || this.dodge) || this.tears > 0 || this.hits.dizzy !== "fine";
   }
 
   /** How fast the hand sweeps over the character, in half bodies a second; 0 when it is not on it. */
@@ -391,8 +361,6 @@ export class Brawl {
     if (this.dodge && !hurt) this.evade(p, this.dodge.t, this.dodge.push, who, soft);
     const r = this.react;
     if (r) this.takeIt(p, c, r, who, soft, hurt, typing);
-    // Mouth full.
-    if (r?.style?.id === "mouth" && r.outcome !== "down" && r.t < 1.1 && !hurt) p.mouth = 0.8;
     if (this.tears > 0 && !hurt) {
       // Crying, but the work goes on: only the face and a sniffle, never the hands or the keyboard.
       const sob = sin(this.now * 17);
@@ -685,21 +653,19 @@ export class Brawl {
     }
   }
 
-  private putAway(s: Swing) {
-    s.g.visible = false;
-    if (!this.spare[s.id].includes(s.g)) this.spare[s.id].push(s.g);
+  private putAway() {
+    if (this.swing) this.swing.g.visible = false;
+    this.swing = null;
   }
 
   /** Moves the weapons, stars, gloves and marks, after the character has its pose. */
   after(dt: number) {
-    for (const s of [...this.swings]) {
+    const s = this.swing;
+    if (s) {
       s.t += dt;
       const hit = s.style.hit ?? IMPACT;
-      const k = clamp(s.t / hit),
-        u = s.t - hit;
-      // The flurry starts its first swing a moment before the landing, so it sees the time before it too.
-      MOVES[s.style.id]({ g: s.g, at: s.at, from: s.from, k, u: s.style.id === "flurry" ? u : max(0, u), n: s.n });
-      if (s.style.id === "mouth" && u > 0 && s.stay > AFTER) s.at.copy(aim("mouth", this.show.ch, 0, s.from, s.at));
+      const u = s.t - hit;
+      MOVES[s.style.id]({ g: s.g, at: s.at, from: s.from, k: swingK(u, hit), u: max(0, u) });
       if (s.land && u >= 0) {
         const land = s.land;
         s.land = null;
@@ -712,10 +678,7 @@ export class Brawl {
         this.fx.hit(s.at.x, s.at.y, s.at.z + 0.2, 6);
       }
       s.g.scale.setScalar(smooth(0, 0.03, s.t) * (1 - smooth(s.stay - 0.14, s.stay, u)) + 1e-3);
-      if (u >= s.stay) {
-        this.swings.splice(this.swings.indexOf(s), 1);
-        this.putAway(s);
-      }
+      if (u >= s.stay) this.putAway();
     }
 
     const ch = this.show.ch;

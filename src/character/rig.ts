@@ -325,6 +325,7 @@ export class Character {
     uJ1: { value: new Vector4() },
     uFlat: { value: 0 },
     uHot: { value: 0 },
+    uFlash: { value: 0 },
     uBlush: { value: 0 },
     uSoot: { value: 0 },
   };
@@ -379,7 +380,7 @@ export class Character {
       s.fragmentShader = s.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nvarying vec4 vMask; varying float vTop; varying float vUp; uniform float uHot; uniform float uBlush; uniform float uSoot; uniform vec3 c_base, c_a, c_b, c_blush;",
+          "#include <common>\nvarying vec4 vMask; varying float vTop; varying float vUp; uniform float uHot; uniform float uFlash; uniform float uBlush; uniform float uSoot; uniform vec3 c_base, c_a, c_b, c_blush;",
         )
         .replace(
           "#include <color_fragment>",
@@ -399,7 +400,7 @@ export class Character {
           "#include <emissivemap_fragment>",
           /* glsl */ `#include <emissivemap_fragment>
           float rim = pow(1.0 - saturate(dot(normalize(vViewPosition), normal)), 2.5);
-          totalEmissiveRadiance += cc * (0.05 + 0.16 * rim) * vMask.w;`,
+          totalEmissiveRadiance += cc * (0.05 + 0.16 * rim) * vMask.w + vec3(uFlash);`,
         );
     };
     const mesh = new Mesh(geometry(shapes.body), mat);
@@ -910,6 +911,11 @@ export class Character {
     this.sp[k].v += amount;
   }
 
+  /** White for an instant, as a blow lands. */
+  flash() {
+    this.u.uFlash.value = 0.7;
+  }
+
   /** Where something carried on the head lies. */
   headTop() {
     return new Vector3().setFromMatrixPosition(this.frame(new Vector3(0, H, 0), m4()));
@@ -1041,6 +1047,7 @@ export class Character {
     this.u.uJ0.value.set(j.s, j.bx, j.bz, j.tw);
     this.u.uJ1.value.set(j.mx, j.mz, j.belly, j.rip);
     this.u.uHot.value = clamp(p.hot);
+    this.u.uFlash.value *= Math.exp(-dt * 25);
     this.u.uBlush.value = clamp(p.blush);
     this.u.uSoot.value = clamp(p.soot);
     this.pic?.material.color
