@@ -442,8 +442,45 @@ export const billLow: Sdf = (p) =>
     [0, -0.04, 0.13],
     [0.225, 0.075, 0.22],
   );
-const tongue: Sdf = (p) =>
-  smax(ellip(p, [0, -0.16, 0.03], [0.125, 0.23, 0.05]), -cone(p, [0, 0.1, 0.1], [0, -0.28, 0.1], 0.03, 0.02), 0.04);
+// A soft tongue along a path in the (y, z) plane, from its root inside the mouth to a rounded tip: [y, z, half width,
+// half thickness] at each point, and a shallow groove down the middle of its upper side.
+const tongue = (path: P3[]): Sdf => {
+  const groove = path
+    .slice(1)
+    .map(([y, z, , t], i) => ({ a: [0, path[i][0], path[i][1] + path[i][3] + 0.004], b: [0, y, z + t + 0.004] }));
+  return (p) => {
+    let d = 1;
+    for (let i = 1; i < path.length; i++) {
+      const [ay, az, aw, at] = path[i - 1],
+        [by, bz, bw, bt] = path[i],
+        len = Math.hypot(by - ay, bz - az),
+        u = ((p[1] - ay) * (by - ay) + (p[2] - az) * (bz - az)) / len ** 2,
+        h = clamp(u),
+        w = lerp(aw, bw, h),
+        t = lerp(at, bt, h),
+        off = Math.abs((p[1] - ay) * (bz - az) - (p[2] - az) * (by - ay)) / len;
+      // Past an end it rounds off as widely as it is wide.
+      d = smin(d, (Math.hypot(p[0] / w, off / t, ((u - h) * len) / w) - 1) * t, 0.03);
+    }
+    for (const g of groove.slice(0, -1)) d = smax(d, -cone(p, g.a, g.b, 0.011, 0.011), 0.02);
+    return d;
+  };
+};
+// Over the lower lip and hanging a little.
+const lolling = tongue([
+  [0, -0.03, 0.075, 0.03],
+  [-0.01, 0.055, 0.095, 0.04],
+  [-0.07, 0.1, 0.108, 0.04],
+  [-0.13, 0.115, 0.108, 0.038],
+  [-0.2, 0.11, 0.09, 0.034],
+]);
+// The duck's: small, flat on the lower bill, its tip just over the edge.
+const billed = tongue([
+  [0, 0, 0.07, 0.025],
+  [0.015, 0.13, 0.085, 0.028],
+  [0, 0.22, 0.08, 0.028],
+  [-0.06, 0.27, 0.065, 0.026],
+]);
 const nose =
   (r: number, taper: number): Sdf =>
   (p) =>
@@ -482,12 +519,12 @@ export function charShapes(id: BodyId): Record<string, Shape> {
   return {
     body: buildBody(c, 0.038),
     tongue: mesh(
-      tongue,
+      id === "duck" ? billed : lolling,
       [
-        [-0.2, -0.45, -0.1],
-        [0.2, 0.12, 0.14],
+        [-0.16, -0.32, -0.12],
+        [0.16, 0.09, 0.4],
       ],
-      0.02,
+      0.012,
     ),
     stem: mesh(
       stem,
