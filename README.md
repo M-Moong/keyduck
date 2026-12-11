@@ -6,7 +6,7 @@
 
 # 키덕 (Keyduck)
 
-**내가 누른 키를 세어 주고, 빨리 치면 지쳐서 뻗어 버리는 키캡 오리예요.**
+**내가 누른 키를 세어 주고, 빨리 치면 키보드 다운이 되는 키캡 오리예요.**
 
 <a href="https://github.com/M-Moong/keyduck/releases/latest/download/Keyduck_macOS.dmg"><img src="docs/images/download-macos-ko.png" width="220" alt="macOS용 내려받기"></a> <a href="https://github.com/M-Moong/keyduck/releases/latest/download/Keyduck_Windows_setup.exe"><img src="docs/images/download-windows-ko.png" width="220" alt="Windows용 내려받기"></a>
 
@@ -40,22 +40,29 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 
 <table>
 <tr>
-<td width="33%" align="center" valign="top"><img src="docs/images/tired.gif" width="100%" alt="오래 몰아친 뒤 빨갛게 달아오른 오리가 뻗었다가 일어나요"><br><b>타자에 반응</b><br>빨리 치면 뻗고, 쉬면 졸아요.</td>
-<td width="33%" align="center" valign="top"><img src="docs/images/hit-ko.gif" width="100%" alt="손바닥, 뿅망치, 키캡, 대왕 생선, 뚫어뻥으로 오리를 때려요"><br><b>때리기</b><br>무기 5종, 가득 차면 폭발·탈진.</td>
-<td width="33%" align="center" valign="top"><img src="docs/images/pet-ko.gif" width="100%" alt="하트 손으로 오리를 쓰다듬어요"><br><b>쓰다듬기</b><br>상처는 구급상자로 치료해요.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/tired.gif" width="100%" alt="오래 몰아친 뒤 빨갛게 달아오른 오리가 키보드 다운이 됐다가 일어나요"><br><b>타자에 반응</b><br>빨리 치면 키보드 다운, 쉬면 졸아요.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/hit-ko.gif" width="100%" alt="손바닥, 뿅망치, 키캡, 대왕 생선, 뚫어뻥으로 오리를 때려요"><br><b>때리기</b><br>무기 5종, 많이 맞으면 마우스 다운.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/pet-ko.gif" width="100%" alt="하트 손으로 오리를 쓰다듬어요"><br><b>쓰다듬기</b><br>손을 대면 녹아내려요.</td>
 </tr>
 </table>
 
 <table>
 <tr>
 <td width="50%" align="center" valign="top"><img src="docs/images/hourly-ko.png" width="100%" alt="오늘 누른 키, 클릭, 마우스 이동, 많이 누른 키, 시간대별 그래프"><br><b>오늘의 대시보드</b><br>키·클릭·마우스, 시간대별 그래프.</td>
-<td width="50%" align="center" valign="top"><img src="docs/images/hits-ko.png" width="100%" alt="때리기 기록 탭: 때린 횟수, 크리티컬, 최고 콤보, KO, 쓰다듬기, 많이 쓴 무기"><br><b>때리기 기록</b><br>콤보, KO, 많이 쓴 무기.</td>
+<td width="50%" align="center" valign="top"><img src="docs/images/hits-ko.png" width="100%" alt="때리기 기록 탭: 때린 횟수, 크리티컬, 최고 콤보, 마우스 다운, 쓰다듬기, 많이 쓴 무기"><br><b>때리기 기록</b><br>콤보, 마우스 다운, 많이 쓴 무기.</td>
 </tr>
 <tr>
 <td width="50%" align="center" valign="top"><img src="docs/images/picture-ko.png" width="100%" alt="계란 프라이 사진을 오리 얼굴로 쓰고 크기와 위치를 맞춰요"><br><b>내 사진을 얼굴로</b><br>JPEG·PNG·WebP·GIF, 20 MB까지.</td>
-<td width="50%" align="center" valign="top"><img src="docs/images/menubar.gif" width="80%" alt="메뉴 막대 키보드가 숨 쉬고, 타자 치고, 헐떡이고, 뻗어요"><br><img src="docs/images/panel-ko.gif" width="80%" alt="요약 패널"><br><img src="docs/images/toast-ko.png" width="80%" alt="키보드 1만 타 돌파 팝업"><br><b>메뉴 막대·트레이</b><br><b>창을 닫아도 계속 세요.</b></td>
+<td width="50%" align="center" valign="top"><img src="docs/images/menubar.gif" width="80%" alt="메뉴 막대 키보드가 숨 쉬고, 타자 치고, 헐떡이고, 키보드 다운이 돼요"><br><img src="docs/images/panel-ko.gif" width="80%" alt="요약 패널"><br><img src="docs/images/toast-ko.png" width="80%" alt="키보드 1만 타 돌파 팝업"><br><b>메뉴 막대·트레이</b><br><b>창을 닫아도 계속 세요.</b></td>
 </tr>
 </table>
+
+### 키보드 다운과 치료
+
+- **키보드 다운**: 키보드 입력이 쌓여 분노 게이지가 가득 차면 쓰러져서 잠깐 쉬어요.
+- **마우스 다운**: 마우스로 많이 때리면 쓰러져요.
+- **자가 치료**: 상처가 5개부터 구급상자가 나와요. 누르면 스스로 치료해요.
+- **병원 진료**: 상처가 10개부터는 앰뷸런스예요. 누르면 병원에 가서 진료를 받아요.
 
 ## 설치 방법
 
@@ -115,15 +122,17 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 
 ## 버전 기록
 
+**v1.4.0** (2026-12-11)
+
+- 구급상자 자가 치료와 앰뷸런스 병원 진료, 키보드 다운·마우스 다운 이름
+- 집계 스위치(지켜보는 중·딴짓 중), 뚫어뻥, 일시정지 모션
+- 타격 손맛, 혀, 게임 HUD 탭 클릭 수정
+
 **v1.3.0** (2026-12-10)
 
 - 게임 HUD 레이아웃 추가 (설정의 **레이아웃**)
 - 상처 자리 개선: 얼굴을 가리지 않고, 누워도 보여요
 - 상처가 옮겨질 때 줄었다가 튀어나오는 이동 전환
-
-**v1.2.0** (2026-12-09)
-
-- 분노 게이지와 폭발·탈진, 염소 의사 병원, 상처와 구급상자, 3D 쓰다듬기 손
 
 전체 내용은 [CHANGELOG.md](CHANGELOG.md)에 있어요.
 

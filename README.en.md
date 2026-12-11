@@ -6,7 +6,7 @@
 
 # Keyduck (키덕)
 
-**A keycap duck that counts your key presses, and wears itself out when you type fast.**
+**A keycap duck that counts your key presses, and goes Keyboard down when you type fast.**
 
 <a href="https://github.com/M-Moong/keyduck/releases/latest/download/Keyduck_macOS.dmg"><img src="docs/images/download-macos-en.png" width="220" alt="Download for macOS"></a> <a href="https://github.com/M-Moong/keyduck/releases/latest/download/Keyduck_Windows_setup.exe"><img src="docs/images/download-windows-en.png" width="220" alt="Download for Windows"></a>
 
@@ -40,22 +40,29 @@ macOS (Apple Silicon · Intel) · Windows (64-bit)
 
 <table>
 <tr>
-<td width="33%" align="center" valign="top"><img src="docs/images/tired.gif" width="100%" alt="After a long rush the duck turns red, collapses and gets up again"><br><b>Reacts to typing</b><br>Collapses when rushed, dozes at rest.</td>
-<td width="33%" align="center" valign="top"><img src="docs/images/hit-en.gif" width="100%" alt="Hitting the duck with a palm, hammer, keycap, giant fish and plunger"><br><b>Hitting</b><br>5 weapons; full rage means a time-out.</td>
-<td width="33%" align="center" valign="top"><img src="docs/images/pet-en.gif" width="100%" alt="Petting the duck with the heart hand"><br><b>Petting</b><br>Heal marks with the first-aid kit.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/tired.gif" width="100%" alt="After a long rush the duck turns red, goes Keyboard down and gets up again"><br><b>Reacts to typing</b><br>Keyboard down when rushed, dozes at rest.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/hit-en.gif" width="100%" alt="Hitting the duck with a palm, hammer, keycap, giant fish and plunger"><br><b>Hitting</b><br>5 weapons; enough hits mean Mouse down.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/pet-en.gif" width="100%" alt="Petting the duck with the heart hand"><br><b>Petting</b><br>It melts under your hand.</td>
 </tr>
 </table>
 
 <table>
 <tr>
 <td width="50%" align="center" valign="top"><img src="docs/images/hourly-en.png" width="100%" alt="Today's key presses, clicks, mouse distance, top keys and the hourly chart"><br><b>Today's dashboard</b><br>Keys, clicks, mouse, hourly chart.</td>
-<td width="50%" align="center" valign="top"><img src="docs/images/hits-en.png" width="100%" alt="The Hit records tab: hits, criticals, best combo, KOs, pets and favorite weapons"><br><b>Hit records</b><br>Combos, KOs, favorite weapons.</td>
+<td width="50%" align="center" valign="top"><img src="docs/images/hits-en.png" width="100%" alt="The Hit records tab: hits, criticals, best combo, mouse downs, pets and favorite weapons"><br><b>Hit records</b><br>Combos, mouse downs, favorite weapons.</td>
 </tr>
 <tr>
 <td width="50%" align="center" valign="top"><img src="docs/images/picture-en.png" width="100%" alt="A fried egg picture used as the duck's face, with size and position sliders"><br><b>Your picture as the face</b><br>JPEG, PNG, WebP or GIF, up to 20 MB.</td>
-<td width="50%" align="center" valign="top"><img src="docs/images/menubar.gif" width="80%" alt="The menu bar keyboard breathing, typing, panting and collapsing"><br><img src="docs/images/panel-en.gif" width="80%" alt="The summary panel"><br><img src="docs/images/toast-en.png" width="80%" alt="The 10,000 keystrokes popup"><br><b>Menu bar or tray</b><br><b>Keeps counting when closed.</b></td>
+<td width="50%" align="center" valign="top"><img src="docs/images/menubar.gif" width="80%" alt="The menu bar keyboard breathing, typing, panting and going Keyboard down"><br><img src="docs/images/panel-en.gif" width="80%" alt="The summary panel"><br><img src="docs/images/toast-en.png" width="80%" alt="The 10,000 keystrokes popup"><br><b>Menu bar or tray</b><br><b>Keeps counting when closed.</b></td>
 </tr>
 </table>
+
+### Keyboard down and healing
+
+- **Keyboard down**: typing fills the rage gauge; when it is full the character drops and rests a while.
+- **Mouse down**: hit it enough with the mouse and it drops.
+- **Self-care**: from 5 marks a first-aid kit appears. Click it and the character patches itself up.
+- **Hospital visit**: from 10 marks it is an ambulance. Click it to see the doctor.
 
 ## Install
 
@@ -115,15 +122,17 @@ Use the buttons above or the [latest release](https://github.com/M-Moong/keyduck
 
 ## Changes
 
+**v1.4.0** (2026-12-11)
+
+- First-aid kit self-care and ambulance hospital visits, the names Keyboard down and Mouse down
+- Counting switch (Watching / Slacking off), plunger, pause motions
+- Punchier hits, a better tongue, clickable tabs in the Game HUD
+
 **v1.3.0** (2026-12-10)
 
 - New Game HUD layout (**Layout** in Settings)
 - Better mark placement: they stay off the face and show even when lying down
 - Marks now shrink and pop out when they move
-
-**v1.2.0** (2026-12-09)
-
-- Rage gauge with blow-ups and burnouts, the goat doctor's hospital, marks and first aid, a 3D petting hand
 
 See [CHANGELOG.md](CHANGELOG.md) (Korean).
 
