@@ -340,13 +340,6 @@ function sayHeal(done: boolean) {
   rageLine(done ? "healdone" : `heal${who}`, done ? HEAL_LINES.done : HEAL_LINES[who]);
 }
 
-// The care scenes one after the other; only shown, never counted.
-const PREVIEWS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-let previews = 0;
-function previewCare() {
-  if (playCare(PREVIEWS[previews % PREVIEWS.length], Math.random() < 0.5)) previews++;
-}
-
 function playCare(care: number, boom: boolean) {
   if (!stage.preview({ care, boom, hospital: false, preview: true })) return false;
   visit.forEach(clearTimeout);
@@ -1092,7 +1085,6 @@ async function init() {
   };
   $("kit").addEventListener("click", () => (marks >= AMBULANCE_AT ? sendAmbulance() : void stage.heal()));
   $("heal-all").addEventListener("click", () => stage.healAll());
-  $("preview-care").addEventListener("click", previewCare);
   addEventListener("keydown", (e) => e.key === "Escape" && stage.stopHeal());
   buildTiles();
   bindHits();
