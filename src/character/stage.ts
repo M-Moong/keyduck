@@ -31,7 +31,6 @@ export class Stage {
   private heat = 0;
   private blown: Blown | null = null;
   private doctor: Character | null = null;
-  private patient = ""; // who went by ambulance
   private worker: Worker | null = null;
   private shapes = new Map<string, Promise<Shapes>>();
   private show: Show | null = null;
@@ -94,24 +93,21 @@ export class Stage {
 
   /** From the backend: percent of the gauge, and the rest after a full one. */
   rage(heat: number, blown: Blown | null) {
-    // The visit by ambulance is over: nothing is left on. A real blow-up first calls it off.
+    // The visit by ambulance is over. A real blow-up first calls it off.
     const clinic = this.previewing?.hospital ? this.previewing : null;
     const treated = !!clinic?.until && !blown && clinic.until <= performance.now(); // 0: called off
     // A preview goes on to its end, unless a real blow-up comes first.
     if (this.previewing && !blown && this.previewing.until > performance.now()) blown = this.previewing;
     else if (blown !== this.previewing) this.previewing = null;
     if (blown) this.stopHeal();
+    // Over without its treatment having been drawn, as with a hidden window.
+    if (treated) this.show?.cure();
     this.heat = heat;
     this.blown = blown;
     this.show?.rage(heat, blown);
     this.host.dataset.heat = String(heat);
     if (blown?.hospital) void this.callDoctor();
     if (clinic && !this.previewing) this.onVisitEnd?.();
-    if (treated && this.show?.ch.id === this.patient) {
-      this.show.treat();
-      this.cheer();
-      this.report({ type: "visited" });
-    }
     this.start();
   }
 
@@ -123,12 +119,12 @@ export class Stage {
     return true;
   }
 
-  /** The ambulance: the doctor's visit, and all marks are gone when it ends. False when it is no time for it. */
+  /** The ambulance: the doctor's visit, in which all marks come off. False when it is no time for it. */
   ambulance() {
     if (!this.show?.marked.length) return false;
     const visit = { boom: false, care: 0, hospital: true, preview: true };
     if (!this.preview(visit, performance.now() + (20 - VISIT_FROM) * 1000)) return false;
-    this.patient = this.show.ch.id;
+    this.show.patient = this.show.ch.id;
     return true;
   }
 
@@ -461,6 +457,7 @@ export class Stage {
 
   // The words over the stage and the shake of a critical; the rest is up to the page.
   private report(r: Report) {
+    if (r.type === "visited") this.cheer();
     if (r.type === "pop") {
       const h = this.host.getBoundingClientRect();
       this.pop(this.popWord(r.boom), r.boom ? "boom" : "spent", h.width / 2, h.height * 0.14);

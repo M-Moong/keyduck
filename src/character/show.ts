@@ -69,6 +69,8 @@ export class Show {
   /** First aid is on: nothing is hit and the stage stays put until it is over. */
   healing = false;
   private fresh: wounds.Spot | null = null;
+  /** Who went by ambulance and has not been treated yet. */
+  patient: string | null = null;
   /** Percent of the rage gauge. */
   heat = 0;
   private resting: Blown | null = null;
@@ -219,6 +221,7 @@ export class Show {
     if (resting && (!was || (was.preview && !resting.preview))) {
       if (was) this.rest.hide();
       this.healing = false;
+      this.patient = null;
       // Not when the window was opened in the middle of one: that mark is already there.
       if (!resting.preview && this.rest.elapsed(resting) < 2) this.mark(resting.care);
       this.brawl.reset();
@@ -231,6 +234,7 @@ export class Show {
       }
     } else if (!resting && was) {
       this.fresh = null;
+      this.patient = null;
       this.marks.release();
       this.rest.hide();
       this.mood.reset();
@@ -280,10 +284,13 @@ export class Show {
     return this.afterHeal();
   }
 
-  /** The doctor takes everything off. */
-  treat() {
+  /** The doctor takes everything off, once, if the one on the stage is the one who went. */
+  cure() {
+    if (this.patient !== this.ch.id) return;
+    this.patient = null;
     this.marked = [];
     this.afterHeal();
+    this.brawl.onReport?.({ type: "visited" });
   }
 
   private afterHeal() {
@@ -579,6 +586,7 @@ export class Show {
     }
     this.marks.after(this.ch, dt, !this.away && this.ch.root.visible);
     this.pauseProps.after(this.away ? null : this.id, this.ch, c.t);
+    if (this.resting && this.id === "blown" && this.rest.cured(this.resting)) this.cure();
     this.airborne = this.fx.step(dt);
     this.shadows(p);
     this.tall += ((MOTIONS[this.id].tall ?? 0) - this.tall) * ease(dt, 7);
@@ -683,12 +691,16 @@ export class Show {
 
   private shadows(p: Pose) {
     const { blobs, shape } = this.st;
+    // On the visit the whole character is moved across the stage and made smaller.
+    const moved = this.rest.visiting ? this.ch.root.matrix : null;
     const body = this.ch.bodyPoint(0, 0.5, 0);
+    if (moved) body.applyMatrix4(moved);
     const size = Math.max(this.change.size, 0.5);
     blobs[0].set(body.x, body.z, Math.max(body.y - 0.72, 0) + 0.12, 1.05 * size);
     shape[0].set(1 + (Math.min(Math.abs(p.pitch), 1.4) / 1.4) * 0.2, 1, 0, 0);
     [this.ch.limbs.legL, this.ch.limbs.legR].forEach((l, i) => {
       const foot = new Vector3(l.t.x, l.t.y, l.t.z + 0.08).applyMatrix4(this.ch.bones[l.i + 1]);
+      if (moved) foot.applyMatrix4(moved);
       blobs[i + 1].set(foot.x, foot.z, this.change.size < 0.9 ? 9 : foot.y, 0.36);
     });
     blobs[3].set(p.kx, p.kz, this.kb.group.visible ? Math.max(p.ky, 0) : 9, 1);

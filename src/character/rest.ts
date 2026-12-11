@@ -25,8 +25,9 @@ import { CHARS, plainSdf } from "./chars";
 import type { Fx } from "./fx";
 import type { Keyboard } from "./keyboard";
 import { crash, hand, headPoint, MOTIONS, sit, stand, throwCaps, topple, type Cue, type MotionId } from "./motions";
-import { REST, type Character, type Pose } from "./rig";
+import type { Character, Pose } from "./rig";
 import { clamp, grad, lerp, march, smooth } from "./sdf";
+import { CURE_AT, Visit } from "./visit";
 import { VISIT_FROM } from "./wounds";
 
 export interface Blown {
@@ -42,7 +43,6 @@ const POP = 1; // the moment it bursts
 const BACK = 19; // gets up again
 const careFrom = (b: Pick<Blown, "boom" | "hospital">) => (b.boom || b.hospital ? VISIT_FROM : 5.2);
 const COLLAPSES: MotionId[] = ["faceplant", "puddle", "timber", "soul", "crawl", "beetle"];
-const SMALL = 0.66; // patient and doctor side by side
 const { sin, cos, abs, PI, max } = Math;
 const bump = (u: number) => sin(PI * clamp(u));
 
@@ -238,21 +238,21 @@ export class Rest {
   private fur = new Group();
   private spikes: { o: Group; at: Vector3; n: Vector3 }[] = [];
   private furMat = mat("#5d5399", 0.7);
-  private doc: Character | null = null;
+  private visit: Visit;
+  /** The doctor's visit is on the stage. */
+  visiting = false;
   private kb: Keyboard | null = null;
   private last = -1;
   private tap = 9;
   private dripTo = new Vector3(9, 9, 9);
 
-  constructor(
-    private scene: Scene,
-    fx: Fx,
-  ) {
+  constructor(scene: Scene, fx: Fx) {
     this.fx = fx;
     this.root.matrixAutoUpdate = false;
     this.root.add(...this.props.all.flat(), this.fur);
     scene.add(this.root);
     this.makeFur();
+    this.visit = new Visit(scene, fx);
     this.hide();
   }
 
@@ -281,14 +281,17 @@ export class Rest {
   }
 
   doctor(ch: Character) {
-    this.doc = ch;
-    ch.root.visible = false;
-    this.scene.add(ch.root);
+    this.visit.doctor(ch);
   }
 
   /** When in the rest the mark sticks on. */
   attachAt(b: Blown) {
     return careFrom(b) + 3;
+  }
+
+  /** Whether the doctor has got as far as taking the marks off. */
+  cured(b: Blown) {
+    return b.hospital && this.elapsed(b) >= VISIT_FROM + CURE_AT;
   }
 
   elapsed(b: Blown) {
@@ -304,7 +307,8 @@ export class Rest {
     this.last = -1;
     for (const o of this.props.all.flat()) o.visible = false;
     this.fur.visible = false;
-    if (this.doc) this.doc.root.visible = false;
+    this.visit.hide();
+    this.visiting = false;
     if (this.kb) this.kb.group.visible = this.kb.loose.visible = true;
   }
 
@@ -318,7 +322,7 @@ export class Rest {
     const who = c.ch.id;
     const from = careFrom(b);
     this.kb = c.kb;
-    c.kb.group.visible = c.kb.loose.visible = t < from || t > BACK;
+    c.kb.group.visible = c.kb.loose.visible = t < from || (t > BACK && !b.hospital);
     this.tap += c.dt;
 
     if (t < POP) {
@@ -382,10 +386,10 @@ export class Rest {
           every: (s) => Math.floor((t - POP) / s) !== Math.floor((t - POP - c.dt) / s),
         });
     } else {
-      if (b.hospital) this.patient(p, c, t - from);
+      if (b.hospital) this.visit.pose(p, c, t - from);
       else this.care(p, c, b.care, t - from);
       if (b.boom) p.soot = smooth(from + 4, from, t);
-      if (t > BACK) {
+      if (t > BACK && !b.hospital) {
         const up = bump((t - BACK) / 0.6);
         stand(p, up * 0.5);
         p.sq += up * 0.2;
@@ -549,77 +553,15 @@ export class Rest {
     }
   }
 
-  private patient(p: Pose, c: Cue, t: number) {
-    const b = sin(c.clock * 2.4);
-    sit(p, smooth(0, 0.4, t));
-    p.sq = b * 0.025 - 0.03;
-    p.yaw = -0.35;
-    p.lx = -0.8;
-    p.ly = 0.15;
-    hand(p, "L", -1.1, 0.2, 0.55, 1);
-    hand(p, "R", 1.1, 0.2, 0.55, 1);
-    // Answers when the talk (see startVisit in main.ts) gets to it.
-    const since = VISIT_FROM + t;
-    const talking = since > 11.5 && since < 14.5;
-    p.mouth = talking ? abs(sin(c.clock * 11)) * 0.7 : 0.1;
-    if (c.ch.id === "duck") {
-      p.bz = talking ? -0.18 : 0;
-      p.lid = 0.4;
-    } else if (c.ch.id === "dog") {
-      p.brow = 1;
-      p.browA = -1;
-      p.earL = p.earR = -0.8;
-      p.tailUp = -0.5;
-    } else {
-      p.yaw = talking ? 0.45 : -0.2;
-      p.lid = 0.55;
-      p.earL = p.earR = -0.5;
-    }
-  }
-
-  // The old goat: shuffles in, nods and holds the stethoscope out.
-  private visit(dt: number, now: number, since: number, from: number) {
-    const doc = this.doc!;
-    const come = smooth(from, from + 1.2, since);
-    const p = { ...REST };
-    const talk = (since > 4.5 && since < 7) || (since > 8 && since < 10.8) || (since > 15 && since < 17.8);
-    const listen = smooth(8, 8.6, since) * smooth(11.4, 10.8, since);
-    p.yaw = 0.42;
-    p.bz = 0.08 + sin(now * 1.3) * 0.04 + listen * 0.14;
-    p.sq = sin(now * 1.7) * 0.02;
-    p.mouth = talk ? abs(sin(now * 7)) * 0.6 : 0;
-    p.lid = 0.35;
-    p.ly = -0.2;
-    p.lx = 0.5;
-    p.brow = 1;
-    p.browA = -0.6;
-    hand(p, "L", -0.9, 0.35, 0.8, 1);
-    hand(p, "R", lerp(0.95, 1.55, listen), lerp(0.35, 0.8, listen), lerp(0.75, 0.55, listen), 1);
-    const walk = come < 1 ? abs(sin(since * 9)) * 0.09 : 0;
-    stand(p, walk);
-    p.roll = come < 1 ? sin(since * 9) * 0.07 : 0;
-    doc.apply(p, dt);
-    doc.root.visible = true;
-    doc.root.scale.setScalar(SMALL * 1.02);
-    doc.root.position.set(lerp(-3, -0.88, come), 0, 0.1);
-  }
-
   /** Puts the props, the fur and the doctor in place, after the character has its pose. */
   after(dt: number, ch: Character, now: number, b: Blown | null, heat: number, calm: boolean) {
     const t = b ? this.elapsed(b) : 0;
     const from = b ? careFrom(b) : LONG;
     const caring = !!b && t >= from && t <= BACK;
     const { props } = this;
-    const visiting = caring && b!.hospital && !!this.doc;
-    if (this.doc && !visiting) this.doc.root.visible = false;
-    if (visiting) {
-      // Both stand smaller, so that they fit side by side.
-      const k = lerp(1, SMALL, smooth(from, from + 0.6, t));
-      ch.root.scale.multiplyScalar(k);
-      ch.root.position.multiplyScalar(k);
-      ch.root.position.x += (0.9 * (1 - k)) / (1 - SMALL);
-      this.visit(dt, now, t, from);
-    }
+    this.visiting = !!b && b.hospital && t >= from;
+    if (this.visiting) this.visit.place(dt, ch, now, t - from);
+    else this.visit.hide();
     ch.root.updateMatrix();
     this.root.matrix.copy(ch.root.matrix);
     this.root.matrixWorldNeedsUpdate = true;

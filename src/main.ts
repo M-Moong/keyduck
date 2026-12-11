@@ -277,10 +277,10 @@ function sayResting(cat: "keys" | "patient") {
 function startVisit(since: number) {
   const who = settings.character;
   const talk: [number, string, Line[]][] = [
-    [4.5, "greet", VISIT_LINES.greet],
-    [8, "consult", VISIT_LINES.consult],
-    [11.5, "reply", VISIT_LINES[who]],
-    [15, "advice", VISIT_LINES.advice],
+    [7.6, "greet", VISIT_LINES.greet],
+    [9.2, "consult", VISIT_LINES.consult],
+    [10.8, "reply", VISIT_LINES[who]],
+    [12.8, "advice", VISIT_LINES.advice],
   ];
   visit = talk
     .filter(([at]) => at > since)

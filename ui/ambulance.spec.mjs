@@ -12,7 +12,10 @@ test("from 10 marks the kit is an ambulance, and the doctor's visit takes everyt
   await page.click("#kit");
   await expect(page.locator("#kit")).toBeHidden();
   expect(await page.evaluate(() => window.__stage.show.marked.length)).toBe(12); // not before the visit is over
-  await page.evaluate(() => (window.__stage.previewing.until = performance.now() + 100));
-  await page.waitForFunction(() => !window.__stage.show.marked.length && !window.__stage.show.blown);
+  // On to the treatment: the marks come off while the doctor is still there.
+  await page.evaluate(() => (window.__stage.previewing.until = performance.now() + 3500));
+  await page.waitForFunction(() => !window.__stage.show.marked.length);
+  expect(await page.evaluate(() => window.__stage.show.blown)).toBe(true);
+  await page.waitForFunction(() => !window.__stage.show.blown);
   expect(await page.evaluate(() => localStorage.getItem(`wounds.${window.__stage.show.ch.id}`))).toBe("[]");
 });
