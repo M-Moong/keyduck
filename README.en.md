@@ -66,24 +66,49 @@ macOS (Apple Silicon · Intel) · Windows (64-bit)
 
 ## Install
 
-Use the buttons above or the [latest release](https://github.com/M-Moong/keyduck/releases/latest). The app is unsigned, so the first launch shows a warning. Continue **only if you downloaded it from this repository**.
+Use the buttons above or the [latest release](https://github.com/M-Moong/keyduck/releases/latest).
+
+**Why the warning?** This is made by an individual developer and is not signed with a paid certificate. All the source is public in this repository. Continue **only if you downloaded it from here**.
 
 <details>
 <summary><b>macOS: get past the warning and grant permission</b></summary>
 
 1. Open `Keyduck_macOS.dmg` and drag **Keyduck** into **Applications**.
-2. Open Keyduck once and close the “unidentified developer” warning (do not choose *Move to Trash*).
-3. In **System Settings → Privacy & Security**, under **Security**, click **Open Anyway** and enter your password. The button stays for about an hour. ([Apple's guide](https://support.apple.com/guide/mac-help/mh40616/mac))
+2. Open Keyduck once and click **Done** on the warning (do not choose *Move to Trash*).
+
+   <img src="docs/images/warn-mac-1-en.png" width="300" alt="Click Done on the “Keyduck” Not Opened warning">
+
+3. In **System Settings → Privacy & Security**, under **Security**, click **Open Anyway**, confirm in the prompt that follows and enter your password. The button stays for about an hour. ([Apple's guide](https://support.apple.com/en-us/102445))
+
+   <img src="docs/images/warn-mac-2-en.png" width="540" alt="The Open Anyway button under Security">
+
 4. In the app click **Open System Settings** and turn on **Keyduck** under **Input Monitoring**. If the screen stays, click **Turned it on? Restart the app**.
+
+**On macOS 14 or earlier**, instead of steps 2–3, Control-click (right-click) Keyduck in **Applications**, choose **Open**, then **Open**. This no longer works from macOS 15.
+
+If you see **“Keyduck” is damaged and can’t be opened**, download the file again first. If it persists, run the command below in Terminal. It removes macOS's download check for this app, so use it only on a file from this repository.
+
+```sh
+xattr -dr com.apple.quarantine /Applications/Keyduck.app
+```
 
 </details>
 
 <details>
 <summary><b>Windows: get past SmartScreen</b></summary>
 
-1. Run `Keyduck_Windows_setup.exe`.
-2. On **Windows protected your PC** (SmartScreen), click **More info**, then **Run anyway**. Smart App Control or a company policy can block unsigned apps entirely. ([Microsoft's explanation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation))
-3. The installer downloads the WebView2 runtime if it is missing. Counting starts at once.
+1. Run `Keyduck_Windows_setup.exe`. If Edge blocks the download, choose **…** → **Keep** in the downloads list, then **Show more** → **Keep anyway** if asked.
+2. On **Windows protected your PC** (SmartScreen), click **More info**.
+
+   <img src="docs/images/warn-win-1-en.png" width="420" alt="Click More info on Windows protected your PC">
+
+3. Click **Run anyway**.
+
+   <img src="docs/images/warn-win-2-en.png" width="420" alt="Click Run anyway in the expanded dialog">
+
+4. The installer downloads the WebView2 runtime if it is missing. Counting starts at once.
+
+Smart App Control or a company policy can block unsigned apps entirely. ([Microsoft's explanation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation))
 
 </details>
 
