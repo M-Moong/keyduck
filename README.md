@@ -41,7 +41,7 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 <table>
 <tr>
 <td width="33%" align="center" valign="top"><img src="docs/images/tired.gif" width="100%" alt="오래 몰아친 뒤 빨갛게 달아오른 오리가 뻗었다가 일어나요"><br><b>타자에 반응</b><br>빨리 치면 뻗고, 쉬면 졸아요.</td>
-<td width="33%" align="center" valign="top"><img src="docs/images/hit-ko.gif" width="100%" alt="손바닥, 뿅망치, 키캡, 대왕 생선으로 오리를 때려요"><br><b>때리기</b><br>무기 4종, 가득 차면 폭발·탈진.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/hit-ko.gif" width="100%" alt="손바닥, 뿅망치, 키캡, 대왕 생선, 뚫어뻥으로 오리를 때려요"><br><b>때리기</b><br>무기 5종, 가득 차면 폭발·탈진.</td>
 <td width="33%" align="center" valign="top"><img src="docs/images/pet-ko.gif" width="100%" alt="하트 손으로 오리를 쓰다듬어요"><br><b>쓰다듬기</b><br>상처는 구급상자로 치료해요.</td>
 </tr>
 </table>

@@ -121,7 +121,7 @@ test("lying down, a hit only counts as a hit: no critical, combo or KO, and no l
 });
 
 test("the weapons are in order, and records of the bare hand go on as the palm's", () => {
-  assert.deepEqual([...WEAPONS], ["hand", "hammer", "cap", "fish"]);
+  assert.deepEqual([...WEAPONS], ["hand", "hammer", "cap", "fish", "plunger"]);
   assert.equal(DICT.ko.hand, "손바닥");
 });
 

@@ -22,8 +22,9 @@ export type Report =
   | { type: "healed" }; // the last one came off
 
 const SULK: Record<CharId, MotionId> = { dog: "cry", duck: "strike", cat: "guard" };
-const IMPACT: Record<Weapon, number> = { hand: 0.13, hammer: 0.13, cap: 0.16, fish: 0.13 }; // seconds of swing
+const IMPACT: Record<Weapon, number> = { hand: 0.13, hammer: 0.13, cap: 0.16, fish: 0.13, plunger: 0.14 }; // seconds of swing
 const AFTER = 0.34; // the weapon stays this long after it landed
+const PULL = 0.17; // the plunger stays stuck this long, then pops off
 const FLIGHT = 1.15;
 const DODGE_TIME = 0.75;
 const MARKS = 14; // seconds a bump or bruise stays
@@ -195,6 +196,10 @@ export class Brawl {
       ch.kick("bz", -6 * k);
       ch.kick("bx", push * 3 * k);
       ch.kick("rip", 2 * k);
+    } else if (weapon === "plunger") {
+      // Sucks on: a squash now, and a tug when it pops off (see after).
+      ch.kick("s", -4 * k);
+      ch.kick("belly", -3 * k);
     } else {
       ch.kick("bx", push * 10 * k);
       ch.kick("tw", push * 7 * k);
@@ -656,6 +661,13 @@ export class Brawl {
         s.land = null;
         land();
       }
+      if (s.id === "plunger" && u >= PULL && u - dt < PULL) {
+        const ch = this.show.ch;
+        const calm = this.calm ? 0.3 : 1;
+        ch.kick("bx", s.from * 9 * calm);
+        ch.kick("belly", 4 * calm);
+        this.fx.hit(s.at.x, s.at.y, s.at.z + 0.2, 6);
+      }
       s.g.scale.setScalar(smooth(0, 0.03, s.t) * (1 - smooth(AFTER * 0.6, AFTER, u)) + 1e-3);
       if (u >= AFTER) {
         this.swings.splice(this.swings.indexOf(s), 1);
@@ -704,6 +716,7 @@ export class Brawl {
 }
 
 const M = new Matrix4();
+const X = new Vector3(1, 0, 0);
 
 // Moves the whole act: body, and whatever hands, feet and keyboard are placed on the stage rather than on the body.
 function shift(p: Pose, x: number, y: number) {
@@ -759,6 +772,14 @@ function move(s: Swing, k: number, u: number) {
       at.z + 2.6 * q + 0.12 + 1.1 * u,
     );
     g.rotation.set(k * 7 + u * 14, from * k * 3, u * 9);
+  } else if (s.id === "plunger") {
+    // Jabbed in from the front and the side, squashed flat while it sticks, then yanked back.
+    const dir = new Vector3(from * 0.75, 0.15, 0.65).normalize();
+    const d = 0.1 + 1.6 * (1 - k) + 1.2 * smooth(PULL, AFTER, u);
+    g.position.copy(at).addScaledVector(dir, d);
+    g.quaternion.setFromUnitVectors(X, dir);
+    const flat = k < 1 ? 0 : 1 - smooth(0, PULL, u) * 0.4 - smooth(PULL, PULL + 0.04, u) * 0.6;
+    g.children[0].children[0].scale.set(1 - 0.5 * flat, 1 + 0.2 * flat, 1 + 0.2 * flat);
   } else {
     // A slap about the tail it is held by, with a follow-through.
     const L = 0.9;

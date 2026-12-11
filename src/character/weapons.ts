@@ -4,11 +4,14 @@ import {
   CapsuleGeometry,
   Color,
   CylinderGeometry,
+  DoubleSide,
   Group,
+  LatheGeometry,
   Mesh,
   MeshPhysicalMaterial,
   SphereGeometry,
   TorusGeometry,
+  Vector2,
   type BufferGeometry,
 } from "three";
 import type { Weapon } from "./hit";
@@ -129,13 +132,43 @@ function fish() {
   return g;
 }
 
+// A toilet plunger: the rubber cup opens to -x, the wooden handle goes to +x.
+function plunger() {
+  const cup = new Group();
+  const rubber = soft("#f0606c", 0.35);
+  rubber.side = DoubleSide;
+  const profile = [
+    [0.31, 0],
+    [0.29, 0.1],
+    [0.22, 0.19],
+    [0.1, 0.24],
+    [0.07, 0.31],
+    [0, 0.32],
+  ].map(([x, y]) => new Vector2(x, y));
+  add(cup, new LatheGeometry(profile, 48), rubber, [0, 0, 0], [1, 1, 1], [0, 0, -Math.PI / 2]);
+  add(cup, new TorusGeometry(0.31, 0.045, 16, 56), rubber, [0, 0, 0], [1, 1, 1], [0, Math.PI / 2, 0]);
+  const g = new Group().add(cup);
+  const wood = soft("#e2a766", 0.6);
+  add(g, new CapsuleGeometry(0.055, 0.85, 10, 28), wood, [0.76, 0, 0], [1, 1, 1], [0, 0, Math.PI / 2]);
+  add(g, ball, wood, [1.25, 0, 0], [0.1, 0.1, 0.1]);
+  return g;
+}
+
 // The hand is drawn bigger than a real one, so that it is seen against the character.
 const big = (g: Group, k: number) => {
   g.scale.setScalar(k);
   return new Group().add(g);
 };
 export const makeWeapon = (id: Weapon, key: BufferGeometry): Group =>
-  id === "hand" ? big(palm(), 1.4) : id === "hammer" ? hammer() : id === "cap" ? keycap(key) : fish();
+  id === "hand"
+    ? big(palm(), 1.4)
+    : id === "hammer"
+      ? hammer()
+      : id === "cap"
+        ? keycap(key)
+        : id === "fish"
+          ? fish()
+          : big(plunger(), 1.15);
 
 /** A boxing glove, thumb towards the middle of the body (`s` -1 left, 1 right). */
 export function glove(s: number) {

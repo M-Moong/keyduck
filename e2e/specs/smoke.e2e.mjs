@@ -53,7 +53,7 @@ describe("Keyduck", () => {
   it("the palm is the first weapon, and there is no fist", async () => {
     const list = () =>
       browser.execute(() => [...document.querySelectorAll("#weapons button")].map((b) => b.dataset.weapon));
-    expect(await list()).toEqual(["hand", "hammer", "cap", "fish", "pet"]);
+    expect(await list()).toEqual(["pet", "hand", "hammer", "cap", "fish", "plunger"]);
     // Someone who had the fist chosen gets the palm.
     await browser.execute(() => {
       localStorage.setItem("weapon", "fist");

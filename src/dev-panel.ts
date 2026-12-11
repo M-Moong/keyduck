@@ -130,6 +130,7 @@ const WEAPON_NAMES: Record<Weapon, string> = {
   hammer: "뿅망치",
   cap: "키캡",
   fish: "생선",
+  plunger: "뚫어뻥",
 };
 // Keys a second that look like each kind of work.
 const PACE: Record<Tier, number> = { slow: 500, normal: 200, fast: 100 };

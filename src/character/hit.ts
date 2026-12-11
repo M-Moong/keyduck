@@ -3,7 +3,7 @@
 import type { CharId } from "./chars";
 
 // "hand" is the palm; the id stays so that records of the bare hand carry on as the palm's.
-export const WEAPONS = ["hand", "hammer", "cap", "fish"] as const;
+export const WEAPONS = ["hand", "hammer", "cap", "fish", "plunger"] as const;
 export type Weapon = (typeof WEAPONS)[number];
 
 export const CRIT = 0.02;
