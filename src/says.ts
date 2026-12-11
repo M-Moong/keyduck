@@ -149,7 +149,7 @@ export const LINES = {
   ],
   backspace: [
     ["지워도 괜찮아요. 다시 쓰면 돼요.", "Erase away. You can redo it."],
-    ["백스페이스가 인기 많네요.", "Backspace is popular today."],
+    ["Backspace가 인기 많네요.", "Backspace is popular today."],
     ["고칠수록 좋아지는 거예요.", "Every fix makes it better."],
   ],
   space: [
