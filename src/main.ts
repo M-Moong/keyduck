@@ -866,7 +866,10 @@ async function loadDashboard() {
   }
 }
 
+let countsDay = new Date().toDateString();
 function onCounts(p: CountsPayload) {
+  // A new day: the hit records of "today" start over too.
+  if (countsDay !== (countsDay = new Date().toDateString())) void loadHits();
   if (trackingFailed) {
     trackingFailed = false;
     showError("");

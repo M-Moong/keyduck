@@ -82,7 +82,7 @@ Use the buttons above or the [latest release](https://github.com/M-Moong/keyduck
 
 ## Privacy
 
-**What you type is never saved, and your input records are not sent anywhere.** The dashboard does show your last key for a moment, so **close it or pause before sharing your screen.**
+**What you type is never saved, and your input records are not sent anywhere.** The dashboard does show your last key for a moment, so **close it or flip the switch from “Watching” to “Slacking off” before sharing your screen.**
 
 <details>
 <summary><b>Details</b></summary>

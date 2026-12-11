@@ -440,6 +440,16 @@ fn on_screen(app: &AppHandle, label: &str) -> bool {
         .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
 }
 
+/// Counts go to the windows while counting runs, and once when the date changes, so that a window left switched
+/// off over midnight does not keep yesterday's numbers.
+fn counts_due(running: bool, seen: &mut String, date: &str) -> bool {
+    let new_day = seen != date;
+    if new_day {
+        *seen = date.into();
+    }
+    running || new_day
+}
+
 /// Sends changed counts and fires milestones every 100ms while a window is visible, every beat otherwise.
 /// On beats: poll permissions (1s), refresh tray labels (2s).
 fn spawn_ticker(app: AppHandle) {
@@ -450,6 +460,7 @@ fn spawn_ticker(app: AppHandle) {
         let mut tick: u32 = 0;
         let mut next_beat = Instant::now() + BEAT;
         let mut visible = false;
+        let mut seen_date = db::local_now().0;
         let mut last_sent: Option<(u32, CountsPayload)> = None;
         loop {
             let until_beat = next_beat.saturating_duration_since(Instant::now());
@@ -515,7 +526,7 @@ fn spawn_ticker(app: AppHandle) {
                 }
                 last_keys = keys;
 
-                if running {
+                if counts_due(running, &mut seen_date, &date) {
                     let payload = CountsPayload {
                         keys,
                         clicks: Clicks {
@@ -933,6 +944,15 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_paused_window_gets_the_counts_once_when_the_date_changes() {
+        let mut seen = "2026-12-07".to_string();
+        assert!(!counts_due(false, &mut seen, "2026-12-07"));
+        assert!(counts_due(false, &mut seen, "2026-12-08"));
+        assert!(!counts_due(false, &mut seen, "2026-12-08"));
+        assert!(counts_due(true, &mut seen, "2026-12-08"));
+    }
 
     #[test]
     fn menu_labels_follow_the_language() {
