@@ -1208,14 +1208,18 @@ export class Character {
         Y = y + dy;
       put(this.nose, X, Y, (m) => loc(m, 0, 0, dog ? 0.03 : 0.012));
       const my = dog ? 0.585 : 0.675;
-      put(this.smile, X, my + dy, (m) => loc(m, 0, 0, 0.008));
-      this.hole.visible = mo > 0.05;
+      // The puppy's tongue goes in right under the smile line: the line lies over its top, with no dark hole between.
+      const out = dog ? clamp(p.tongue * 3) : 0;
+      put(this.smile, X, my + dy, (m) => loc(m, 0, 0, 0.008 + out * 0.06));
+      this.hole.visible = mo > 0.05 && out < 1;
       const hy = my + dy - 0.05 - mo * 0.075;
-      put(this.hole, X, hy, (m) => loc(m, 0, 0, 0.0, 0, 0, 0.8 + mo * 0.35, 0.01 + mo * (dog ? 0.15 : 0.12), 1));
+      put(this.hole, X, hy, (m) =>
+        loc(m, 0, 0, 0.0, 0, 0, (0.8 + mo * 0.35) * (1 - out), (0.01 + mo * (dog ? 0.15 : 0.12)) * (1 - out), 1),
+      );
       this.tongue.visible = p.tongue > 0.04;
       // Its root sits under the smile line, so the lips overlap it.
       put(this.tongue, X, hy - mo * 0.03, (m) => {
-        loc(m, 0, -0.025, 0.035, 0, 0, dog ? 1.0 : 0.8);
+        loc(m, 0, dog ? mo * 0.075 + 0.022 : -0.025, dog ? 0.015 : 0.035, 0, 0, dog ? 1.0 : 0.8);
         // Never swung back into the muzzle, which would poke through its middle.
         loc(m, 0, 0, 0, Math.min(this.tongueSwing(dt) - 0.4, -0.45), 0, 1, p.tongue * 1.15, 1);
       });
