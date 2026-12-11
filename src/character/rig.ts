@@ -1215,8 +1215,9 @@ export class Character {
       this.tongue.visible = p.tongue > 0.04;
       // Its root sits under the smile line, so the lips overlap it.
       put(this.tongue, X, hy - mo * 0.03, (m) => {
-        loc(m, 0, -0.025, 0.005, 0, 0, dog ? 1.0 : 0.8);
-        loc(m, 0, 0, 0, this.tongueSwing(dt) - 0.4, 0, 1, p.tongue * 1.15, 1);
+        loc(m, 0, -0.025, 0.035, 0, 0, dog ? 1.0 : 0.8);
+        // Never swung back into the muzzle, which would poke through its middle.
+        loc(m, 0, 0, 0, Math.min(this.tongueSwing(dt) - 0.4, -0.45), 0, 1, p.tongue * 1.15, 1);
       });
       this.whisk.forEach((w, i) =>
         put(w.g, w.x + dx * 0.5, w.y + dy * 0.5, (m) =>
