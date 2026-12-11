@@ -352,6 +352,9 @@ export class Character {
   private low?: Group;
   private nose?: Group;
   private smile?: Group;
+  // The puppy's mouth line, bent over its muzzle: the parts of each half, and where each vertex is when flat.
+  private lip: { x: number; parts: { mesh: Mesh; flat: Float32Array }[] }[] = [];
+  private lipAt = [NaN, NaN];
   private whisk: { g: Group; x: number; y: number }[] = [];
   private stem!: Group;
   private fit = { value: new Vector4(0, 0, 1, 1) };
@@ -580,6 +583,15 @@ export class Character {
         const a = capped(arc(w, d), 0.021, dark);
         a.position.x = s * w;
         this.smile.add(a);
+        if (dog) {
+          const parts = (a.children as Mesh[]).map((mesh) => {
+            mesh.updateMatrix();
+            mesh.geometry.applyMatrix4(mesh.matrix);
+            mesh.position.set(0, 0, 0);
+            return { mesh, flat: mesh.geometry.attributes.position.array.slice() as Float32Array };
+          });
+          this.lip.push({ x: s * w, parts });
+        }
       }
       this.hole = this.part();
       const h = new Mesh(new SphereGeometry(1, 48, 32), red);
@@ -1208,6 +1220,7 @@ export class Character {
         Y = y + dy;
       put(this.nose, X, Y, (m) => loc(m, 0, 0, dog ? 0.03 : 0.012));
       const my = dog ? 0.585 : 0.675;
+      this.bendLip(X, my + dy);
       // The puppy's tongue goes in right under the smile line: the line lies over its top, with no dark hole between.
       const out = dog ? clamp(p.tongue * 3) : 0;
       put(this.smile, X, my + dy, (m) => loc(m, 0, 0, 0.008 + out * 0.06));
@@ -1228,6 +1241,32 @@ export class Character {
           loc(m, 0, 0, 0, 0, Math.sin(this.time * 3 + i) * 0.03 + this.sp.s.v * 0.05),
         ),
       );
+    }
+  }
+
+  // A flat line would sink into one side of the muzzle as the face looks around, and break in two.
+  private bendLip(x: number, y: number) {
+    if (!this.lip.length || (Math.abs(x - this.lipAt[0]) < 0.002 && Math.abs(y - this.lipAt[1]) < 0.002)) return;
+    this.lipAt = [x, y];
+    const { p, n } = this.anchor(x, y, this.f),
+      w = 0.13,
+      d = -0.085;
+    for (const half of this.lip) {
+      // How far the surface is from the flat face of the line, at nine points along this half.
+      const rise = arc(w, d).map(([ax, ay]) => {
+        const q = march(this.f, [x + half.x + ax, y + ay, 1.6], [0, 0, -1]);
+        return (q[0] - p[0]) * n.x + (q[1] - p[1]) * n.y + (q[2] - p[2]) * n.z;
+      });
+      for (const { mesh, flat } of half.parts) {
+        const at = mesh.geometry.attributes.position;
+        for (let i = 0; i < at.count; i++) {
+          const t = clamp((flat[i * 3] / w + 1) * 4, 0, 7.999),
+            k = Math.floor(t);
+          at.setZ(i, flat[i * 3 + 2] + lerp(rise[k], rise[k + 1], t - k));
+        }
+        at.needsUpdate = true;
+        mesh.geometry.computeBoundingSphere();
+      }
     }
   }
 
