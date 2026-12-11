@@ -31,7 +31,7 @@ import { WEAPONS } from "./character/hit";
 import { lookOf } from "./character/look";
 import { Bag, level } from "./character/mood";
 import type { Blown } from "./character/rest";
-import { KIT_AT, KIT_LOUD_AT, SPOTS } from "./character/wounds";
+import { AMBULANCE_AT, KIT_AT, SPOTS, VISIT_FROM } from "./character/wounds";
 import { Stage } from "./character/stage";
 import { STILLS } from "./character/still";
 import { PictureError, savePicture } from "./picture";
@@ -93,7 +93,7 @@ interface Counts {
 
 interface Rage {
   heat: number;
-  rest: { boom: boolean; care: number; hospital: boolean } | null;
+  rest: { boom: boolean; care: number } | null;
   left: number; // milliseconds of rest
 }
 
@@ -273,7 +273,7 @@ function sayResting(cat: "keys" | "patient") {
   rageLine(`rest${cat}`, REST_LINES[cat]);
 }
 
-// The doctor's visit is a short talk, timed from the start of the rest.
+// The doctor's visit is a short talk, timed as from the start of a rest.
 function startVisit(since: number) {
   const who = settings.character;
   const talk: [number, string, Line[]][] = [
@@ -294,21 +294,20 @@ function onRage(r: Rage) {
   if (r.rest) {
     const since = 20 - r.left / 1000;
     const fresh = !blown;
-    blown = { ...r.rest, until: performance.now() + r.left };
+    blown = { ...r.rest, hospital: false, until: performance.now() + r.left };
     visit.forEach(clearTimeout);
     stage.rage(r.heat, blown);
     if (fresh) {
       // The window may be opened in the middle of a rest.
       if (since < 2) sayRage(r.rest.boom ? "boom" : "tired");
       else rageLine("restkeys", REST_LINES.keys);
-      if (r.rest.hospital) startVisit(since);
       if (!$("page-hits").hidden) void loadHits();
     }
   } else {
     const was = blown;
     blown = null;
     stage.rage(r.heat, null);
-    visit.forEach(clearTimeout);
+    if (!stage.visiting) visit.forEach(clearTimeout); // the talk of a visit by ambulance goes on
     if (was) sayRage("back");
     else if (next > heatLevel && running) sayRage((["warm", "hot", "boiling"] as const)[next - 1]);
   }
@@ -321,8 +320,19 @@ let marks = 0;
 let healing = false;
 function updateKit() {
   const kit = $("kit");
-  kit.hidden = marks < KIT_AT || !!blown || healing;
-  kit.classList.toggle("loud", marks >= KIT_LOUD_AT);
+  kit.hidden = marks < KIT_AT || !!blown || healing || stage.visiting;
+  const far = marks >= AMBULANCE_AT; // too many to treat at home
+  kit.classList.toggle("loud", far);
+  kit.classList.toggle("siren", marks >= SPOTS.length);
+  kit.dataset.i18nLabel = far ? "ambulance" : "kit";
+  kit.setAttribute("aria-label", t(far ? "ambulance" : "kit"));
+}
+
+function sendAmbulance() {
+  if (!stage.ambulance()) return;
+  visit.forEach(clearTimeout);
+  startVisit(VISIT_FROM);
+  updateKit();
 }
 
 function sayHeal(done: boolean) {
@@ -330,18 +340,17 @@ function sayHeal(done: boolean) {
   rageLine(done ? "healdone" : `heal${who}`, done ? HEAL_LINES.done : HEAL_LINES[who]);
 }
 
-// The care scenes one after the other, the doctor first; only shown, never counted.
-const PREVIEWS = [10, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+// The care scenes one after the other; only shown, never counted.
+const PREVIEWS = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 let previews = 0;
 function previewCare() {
   if (playCare(PREVIEWS[previews % PREVIEWS.length], Math.random() < 0.5)) previews++;
 }
 
 function playCare(care: number, boom: boolean) {
-  if (!stage.preview(care, boom, care === 10)) return false;
+  if (!stage.preview({ care, boom, hospital: false, preview: true })) return false;
   visit.forEach(clearTimeout);
   sayRage(boom ? "boom" : "tired");
-  if (care === 10) startVisit(0);
   return true;
 }
 
@@ -352,6 +361,10 @@ function onReport(r: Report) {
   if (r.type === "healed") {
     sayHeal(true);
     return void record(["healed"], 0);
+  }
+  if (r.type === "visited") {
+    sayHeal(true);
+    return void record(["hospital"], 0);
   }
   if (r.type === "patient") return sayResting("patient");
   if (r.type === "up") return sayHit("up", r.variant);
@@ -1063,6 +1076,10 @@ async function init() {
     marks = n;
     updateKit();
   };
+  stage.onVisitEnd = () => {
+    visit.forEach(clearTimeout);
+    updateKit();
+  };
   stage.onHeal = (on) => {
     healing = on;
     const at = $("stage").getBoundingClientRect();
@@ -1073,7 +1090,7 @@ async function init() {
     $("healbar").hidden = !on;
     updateKit();
   };
-  $("kit").addEventListener("click", () => stage.heal());
+  $("kit").addEventListener("click", () => (marks >= AMBULANCE_AT ? sendAmbulance() : void stage.heal()));
   $("heal-all").addEventListener("click", () => stage.healAll());
   $("preview-care").addEventListener("click", previewCare);
   addEventListener("keydown", (e) => e.key === "Escape" && stage.stopHeal());

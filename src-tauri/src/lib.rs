@@ -376,9 +376,6 @@ fn record_blow(conn: &Connection, gauge: &mut rage::Rage, now: Duration) -> rusq
     };
     let date = db::local_now().0;
     db::add_blow(conn, &date, if rest.boom { "boom" } else { "tired" })?;
-    if rest.hospital {
-        db::add_visit(conn, &date)?;
-    }
     Ok(())
 }
 
@@ -992,23 +989,21 @@ mod tests {
         );
     }
 
-    /// Gauge and records together, as rage_step uses them: a visit is recorded when the doctor is the care chosen.
+    /// Gauge and records together, as rage_step uses them.
     #[test]
-    fn a_visit_is_recorded_only_when_the_doctor_was_chosen() {
+    fn every_full_gauge_is_recorded_and_none_as_a_visit() {
         let conn = db::open(":memory:").unwrap();
         let mut gauge = rage::Rage::default();
         gauge.step(Duration::ZERO, 0, true);
-        let mut visits = 0;
         for i in 1..=40u64 {
             let now = Duration::from_secs(i * 30);
             gauge.step(now, (i - 1) * 500 + i, true);
             assert!(gauge.step(now, i * 500 + i, true));
             record_blow(&conn, &mut gauge, now).unwrap();
-            visits += gauge.view(now).rest.unwrap().hospital as u64;
         }
         let total = db::hit_counts(&conn, None).unwrap();
         assert_eq!(total["boom"] + total.get("tired").copied().unwrap_or(0), 40);
-        assert_eq!(total.get("hospital").copied().unwrap_or(0), visits);
+        assert!(!total.contains_key("hospital"));
     }
 
     #[test]

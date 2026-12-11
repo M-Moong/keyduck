@@ -59,7 +59,65 @@
             </div>
           </div>
           <button id="kit" class="kit" type="button" data-i18n-label="kit" hidden>
-            <svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-kit" /></svg>
+            <svg class="aid" viewBox="0 0 32 32" aria-hidden="true"><use href="#w-kit" /></svg>
+            <!-- Inline, not a symbol: styles.css turns the siren's parts. -->
+            <svg class="van" viewBox="0 0 32 32" aria-hidden="true">
+              <defs>
+                <linearGradient id="van-body" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0" stop-color="#fff" />
+                  <stop offset="0.650" stop-color="#f6f1f4" />
+                  <stop offset="1" stop-color="#c9bfd3" />
+                </linearGradient>
+                <radialGradient id="van-lamp" cx="0.350" cy="0.300" r="0.850">
+                  <stop offset="0" stop-color="#ffd3d3" />
+                  <stop offset="0.450" stop-color="#ff4d5e" />
+                  <stop offset="1" stop-color="#b3162f" />
+                </radialGradient>
+                <radialGradient id="van-glow">
+                  <stop offset="0" stop-color="#ff2b40" stop-opacity="0.950" />
+                  <stop offset="1" stop-color="#ff2b40" stop-opacity="0" />
+                </radialGradient>
+                <radialGradient id="van-tyre" cx="0.400" cy="0.350" r="0.750">
+                  <stop offset="0" stop-color="#7a7488" />
+                  <stop offset="1" stop-color="#2f2b3a" />
+                </radialGradient>
+              </defs>
+              <path
+                d="M2 14q0-5 5-5h12q3.500 0 5.500 2.500l4 5q2 1.500 2 4v2.500q0 3.500-3.500 3.500H5q-3 0-3-3z"
+                fill="url(#van-body)"
+                stroke="#a2707c"
+                stroke-width="1.200"
+              />
+              <path d="M2.600 22.500h27.300v1.500q-.3 1.500-1.500 2H4q-1.400-.5-1.400-2z" fill="#ff6371" />
+              <path
+                d="M20.500 12q2 0 3.500 1.800l2.800 3.700q.8 1.500-1 1.500h-5q-1.300 0-1.300-1.300v-4.400q0-1.300 1-1.300z"
+                fill="#8fd3f4"
+              />
+              <path d="M20.800 13.500v2.500" stroke="#fff" stroke-width="1.100" stroke-linecap="round" />
+              <path d="M10.500 12.500v7M7 16h7" stroke="#e8394d" stroke-width="3" stroke-linecap="round" />
+              <path
+                d="M4.500 12.500q.8-1.700 3-1.700h7"
+                fill="none"
+                stroke="#fff"
+                stroke-width="1.400"
+                stroke-linecap="round"
+              />
+              <g fill="url(#van-tyre)">
+                <circle cx="8.500" cy="26.500" r="3.800" />
+                <circle cx="23.500" cy="26.500" r="3.800" />
+              </g>
+              <g fill="#e9e5f0">
+                <circle cx="8.500" cy="26.500" r="1.400" />
+                <circle cx="23.500" cy="26.500" r="1.400" />
+              </g>
+              <g class="beams" fill="url(#van-glow)">
+                <ellipse cx="5.500" cy="6" rx="8" ry="3.400" />
+                <ellipse cx="20.500" cy="6" rx="8" ry="3.400" />
+              </g>
+              <path d="M9 9.500V7.500a4 4 0 0 1 8 0v2z" fill="url(#van-lamp)" />
+              <rect x="8" y="8.500" width="10" height="2" rx="1" fill="#8d8698" />
+              <ellipse class="shine" cx="13" cy="5.800" rx="1" ry="1.500" fill="#fff" />
+            </svg>
           </button>
           <div id="healbar" class="healbar" hidden>
             <span data-i18n="healHint"></span>

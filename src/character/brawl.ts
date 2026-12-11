@@ -21,7 +21,8 @@ export type Report =
   | { type: "patient" } // a blow at someone who is resting: nothing happens
   | { type: "pop"; boom: boolean }
   | { type: "heal"; left: number } // one mark taken off by first aid; `left` are still on
-  | { type: "healed" }; // the last one came off
+  | { type: "healed" } // the last one came off
+  | { type: "visited" }; // the doctor took them all off
 
 const SULK: Record<CharId, MotionId> = { dog: "cry", duck: "strike", cat: "guard" };
 const IMPACT = 0.2; // seconds of swing, unless its style takes another
