@@ -181,9 +181,13 @@ export const LINES = {
     ["간식 주면 더 잘 세요, 냥.", "I count better with treats. Meow."],
   ],
   stopped: [
-    ["쉬는 중이에요. 재개를 눌러 주세요.", "Taking a break. Hit Resume when ready."],
-    ["지금은 안 세고 있어요.", "I'm not counting right now."],
-    ["푹 쉬고 다시 만나요.", "Rest well. See you soon."],
+    ["어? 지금 딴짓하는 거죠?", "Oh? Slacking off, are we?"],
+    ["안 볼게요. 근데 다 알아요.", "I won't look. I know anyway."],
+    ["사장님한테는 비밀로 해 줄게요.", "I won't tell your boss. Maybe."],
+    ["또 쉬어요? 부럽다, 진짜.", "Another break? Must be nice."],
+    ["일하는 척이라도 해 봐요~", "At least pretend to work~"],
+    ["그 손, 지금 어디 가 있어요?", "And where are those hands now?"],
+    ["눈 감아 줄게요. 딱 한 번만.", "I'll look away. Just this once."],
   ],
   settings: [
     ["설정은 여기서 바꿀 수 있어요.", "You can change things here."],
