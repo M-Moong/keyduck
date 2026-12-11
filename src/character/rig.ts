@@ -536,11 +536,7 @@ export class Character {
       g.add(open, shut, happy, sq, ko, swirl);
       return { s, g, open, lid, shut, happy, sq, ko, swirl, brow, spots, skin: lid.material.color.clone() };
     });
-    const tongueMat = new MeshPhysicalMaterial({
-      color: this.id === "duck" ? "#ff6a6e" : this.id === "cat" ? "#ff86a6" : "#ff7289",
-      roughness: 0.45,
-      clearcoat: 0.45,
-    });
+    const tongueMat = new MeshPhysicalMaterial({ color: "#ff6f86", roughness: 0.35, clearcoat: 0.6 });
     this.tongue = this.part();
     this.tongue.add(new Mesh(geometry(this.shapes.tongue), tongueMat));
     const red = new MeshPhysicalMaterial({ color: "#7a1f2b", roughness: 0.6 });
@@ -1157,8 +1153,7 @@ export class Character {
       dx = p.lx * 0.13,
       dy = p.ly * 0.1;
     this.sp.mouth.step(p.mouth, 7, 0.45, Math.min(dt, 1 / 60));
-    // A tongue that is out comes from an open mouth.
-    const mo = Math.max(clamp(this.sp.mouth.x, 0, 1.25), 0.45 * clamp(p.tongue));
+    const mo = clamp(this.sp.mouth.x, 0, 1.25);
     const onMuzzle = [this.nose, this.hole, this.smile, this.tongue];
     const put = (g: Group, x: number, y: number, fn: (m: Matrix4) => void) => {
       const a = this.anchor(x, y, onMuzzle.includes(g) ? this.f : this.plain);
@@ -1200,10 +1195,11 @@ export class Character {
       this.hole.visible = mo > 0.06;
       put(this.hole, X, y, (m) => loc(m, 0, -0.03, 0.02, mo * 0.2, 0, 1, 0.02 + mo * 0.12, 0.8));
       this.tongue.visible = p.tongue > 0.04;
-      // It rides on the lower bill.
+      // It comes out between the bills: its root rides inside the lower one.
       put(this.tongue, X, y, (m) => {
         loc(m, 0, -0.04 - mo * 0.03, -0.01, mo * 0.72);
-        this.stickOut(m, dt, p.tongue, 0, 0.02, 0.07, 1);
+        loc(m, 0, 0.04, 0.07, 0, 0, 0.9);
+        loc(m, 0, 0, 0, this.tongueSwing(dt) - 1.15, 0, 0.95, p.tongue, 1);
       });
     } else if (this.nose && this.smile) {
       const dog = this.id === "dog" || this.id === "goat",
@@ -1217,7 +1213,11 @@ export class Character {
       const hy = my + dy - 0.05 - mo * 0.075;
       put(this.hole, X, hy, (m) => loc(m, 0, 0, 0.0, 0, 0, 0.8 + mo * 0.35, 0.01 + mo * (dog ? 0.15 : 0.12), 1));
       this.tongue.visible = p.tongue > 0.04;
-      put(this.tongue, X, hy, (m) => this.stickOut(m, dt, p.tongue, 0, -mo * 0.04, 0.035, dog ? 1 : 0.78));
+      // Its root sits under the smile line, so the lips overlap it.
+      put(this.tongue, X, hy - mo * 0.03, (m) => {
+        loc(m, 0, -0.025, 0.005, 0, 0, dog ? 1.0 : 0.8);
+        loc(m, 0, 0, 0, this.tongueSwing(dt) - 0.4, 0, 1, p.tongue * 1.15, 1);
+      });
       this.whisk.forEach((w, i) =>
         put(w.g, w.x + dx * 0.5, w.y + dy * 0.5, (m) =>
           loc(m, 0, 0, 0, 0, Math.sin(this.time * 3 + i) * 0.03 + this.sp.s.v * 0.05),
@@ -1226,19 +1226,10 @@ export class Character {
     }
   }
 
-  // Puts the tongue's root at (x, y, z) of `m`, `out` of the way out. It bounces, and hangs toward the ground
-  // when the head lies on its side.
-  private stickOut(m: Matrix4, dt: number, out: number, x: number, y: number, z: number, size: number) {
+  private tongueSwing(dt: number) {
     const s = this.sp.tong;
     s.v += this.sp.s.v * 2 * Math.min(dt, 1 / 60);
-    s.step(0, 3, 0.2, Math.min(dt, 1 / 60));
-    const e = m.elements,
-      // World down, seen in the plane of the face.
-      side = -e[1] / Math.hypot(e[0], e[1], e[2]),
-      down = e[5] / Math.hypot(e[4], e[5], e[6]),
-      hang = clamp(Math.atan2(side, down), -1.2, 1.2) * clamp(Math.hypot(side, down)) * 0.7,
-      k = clamp(out, 0, 1.2);
-    q1.setFromEuler(new Euler(clamp(s.x, -0.35, 0.15), 0, hang, "ZXY"));
-    m.multiply(M.compose(A.set(x, y, z), q1, Bv.set(size * lerp(0.7, 1, k), size * k, size * k)));
+    s.step(-0.1, 3, 0.2, Math.min(dt, 1 / 60));
+    return clamp(s.x, -0.8, 0.5);
   }
 }
