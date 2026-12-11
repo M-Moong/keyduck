@@ -207,7 +207,7 @@ button:focus-visible,
   align-items: center;
   justify-content: center;
   gap: 10px;
-  margin-top: 8px;
+  margin-top: 22px; /* room under the weapon bar, which hangs below the stage */
   height: 36px;
 }
 :root[data-view="onboarding"] #status,
