@@ -70,8 +70,7 @@ Use the buttons above or the [latest release](https://github.com/M-Moong/keyduck
 
 **Why the warning?** This is made by an individual developer and is not signed with a paid certificate. All the source is public in this repository. Continue **only if you downloaded it from here**.
 
-<details>
-<summary><b>macOS: get past the warning and grant permission</b></summary>
+### macOS: get past the warning and grant permission
 
 1. Open `Keyduck_macOS.dmg` and drag **Keyduck** into **Applications**.
 2. Open Keyduck once and click **Done** on the warning (do not choose *Move to Trash*).
@@ -92,10 +91,8 @@ If you see **“Keyduck” is damaged and can’t be opened**, download the file
 xattr -dr com.apple.quarantine /Applications/Keyduck.app
 ```
 
-</details>
 
-<details>
-<summary><b>Windows: get past SmartScreen</b></summary>
+### Windows: get past SmartScreen
 
 1. Run `Keyduck_Windows_setup.exe`. If Edge blocks the download, choose **…** → **Keep** in the downloads list, then **Show more** → **Keep anyway** if asked.
 2. On **Windows protected your PC** (SmartScreen), click **More info**.
@@ -110,7 +107,6 @@ xattr -dr com.apple.quarantine /Applications/Keyduck.app
 
 Smart App Control or a company policy can block unsigned apps entirely. ([Microsoft's explanation](https://learn.microsoft.com/en-us/windows/apps/package-and-deploy/smartscreen-reputation))
 
-</details>
 
 ## Privacy
 

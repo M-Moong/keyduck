@@ -70,8 +70,7 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 
 **왜 경고가 뜨나요?** 개인 개발자라 유료 인증서 서명이 없어서예요. 소스는 이 저장소에 모두 공개돼 있어요. **이 저장소에서 받은 파일일 때만** 계속해 주세요.
 
-<details>
-<summary><b>macOS: 경고 넘기고 권한 켜기</b></summary>
+### macOS: 경고 넘기고 권한 켜기
 
 1. `Keyduck_macOS.dmg`를 열고 **Keyduck**을 **응용 프로그램** 폴더로 끌어다 놓아요.
 2. 키덕을 한 번 열고, 경고가 뜨면 **완료**를 눌러요(*휴지통으로 이동*은 누르지 마세요).
@@ -92,10 +91,8 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 xattr -dr com.apple.quarantine /Applications/Keyduck.app
 ```
 
-</details>
 
-<details>
-<summary><b>Windows: SmartScreen 경고 넘기기</b></summary>
+### Windows: SmartScreen 경고 넘기기
 
 1. `Keyduck_Windows_setup.exe`를 실행해요. Edge가 내려받기를 막으면 다운로드 목록의 **…** → **유지**를 누르고, 다시 물으면 **더 보기**에서 계속 받기를 골라요.
 2. **Windows의 PC 보호** 창(SmartScreen)이 뜨면 **추가 정보**를 눌러요.
@@ -110,7 +107,6 @@ xattr -dr com.apple.quarantine /Applications/Keyduck.app
 
 스마트 앱 컨트롤이나 회사 정책은 서명 없는 앱을 아예 막을 수 있어요. ([Microsoft 설명](https://learn.microsoft.com/ko-kr/windows/apps/package-and-deploy/smartscreen-reputation))
 
-</details>
 
 ## 개인정보
 
