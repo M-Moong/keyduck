@@ -199,7 +199,7 @@ pub struct Settings {
     layout: String,
     /// The user's own face picture, if one is saved.
     picture: Option<picture::Placed>,
-    /// The character over the desktop: on or off, and "small", "medium" or "large".
+    /// The character over the desktop: on or off, and one of `overlay::SIZES`.
     overlay: bool,
     overlay_size: String,
 }

@@ -16,7 +16,7 @@ export interface Settings {
   picture: { id: number; zoom: number; x: number; y: number } | null;
   /** The character over the desktop, and its size. */
   overlay: boolean;
-  overlay_size: "small" | "medium" | "large";
+  overlay_size: "xsmall" | "small" | "medium" | "large" | "xlarge";
 }
 export const DEFAULTS: Settings = {
   language: "en",

@@ -647,6 +647,9 @@ function renderSettings() {
   });
   ($("milestones") as HTMLInputElement).checked = settings.milestone_notifications;
   ($("overlay-on") as HTMLInputElement).checked = settings.overlay;
+  document.querySelectorAll<HTMLButtonElement>("[data-set-size]").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.setSize === settings.overlay_size));
+  });
   document.querySelectorAll<HTMLButtonElement>(".tile").forEach((b) => {
     const on = b.dataset.char === settings.character;
     b.setAttribute("aria-checked", String(on));
@@ -1044,6 +1047,11 @@ function bindUi() {
     const open = $("tab-hours").getAttribute("aria-expanded") !== "true";
     $("tab-hours").setAttribute("aria-expanded", String(open));
     root.toggleAttribute("data-hours", open);
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-set-size]").forEach((b) => {
+    b.addEventListener("click", () => {
+      void saveSettings({ ...settings, overlay_size: b.dataset.setSize as Settings["overlay_size"] });
+    });
   });
   $("overlay-on").addEventListener("change", (e) => {
     void saveSettings({ ...settings, overlay: (e.target as HTMLInputElement).checked });

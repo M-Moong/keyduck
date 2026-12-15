@@ -14,7 +14,7 @@ use crate::placement::{Area, Display};
 use crate::{db, on_screen, panel, AppState};
 
 pub const LABEL: &str = "overlay";
-pub const SIZES: [&str; 3] = ["small", "medium", "large"];
+pub const SIZES: [&str; 5] = ["xsmall", "small", "medium", "large", "xlarge"];
 /// Room around the character for the bubble above or below it and the kit beside it, in points.
 const BUBBLE: f64 = 90.0;
 const SIDE: f64 = 60.0;
@@ -33,8 +33,10 @@ const DISPLAYS_EVERY: Duration = Duration::from_secs(1);
 /// Side of the square the character is framed in, in points.
 fn box_pt(size: &str) -> f64 {
     match size {
+        "xsmall" => 105.0,
         "small" => 140.0,
         "large" => 260.0,
+        "xlarge" => 350.0,
         _ => 190.0,
     }
 }
@@ -133,9 +135,9 @@ pub fn overlay_menu(
     let ko = language == "ko";
     let menu = || -> tauri::Result<Menu<tauri::Wry>> {
         let names = if ko {
-            ["작게", "보통", "크게"]
+            ["아주 작게", "작게", "보통", "크게", "아주 크게"]
         } else {
-            ["Small", "Medium", "Large"]
+            ["Extra small", "Small", "Medium", "Large", "Extra large"]
         };
         let menu = Menu::new(&app)?;
         for (id, name) in SIZES.iter().zip(names) {

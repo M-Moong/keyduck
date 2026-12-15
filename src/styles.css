@@ -1759,6 +1759,15 @@ number-flow {
   color: var(--ink);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
+.seg.sizes {
+  display: flex;
+  margin-top: 8px;
+}
+.seg.sizes button {
+  flex: 1;
+  white-space: nowrap;
+  padding-inline: 4px;
+}
 .pick {
   display: block;
 }
