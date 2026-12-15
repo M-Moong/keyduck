@@ -86,7 +86,12 @@ export async function bindOverlay(stage: Stage, picker: () => Record<string, unk
     stage.point(x, y, next);
     if (next !== solid) void invoke("overlay_hit", { solid: (solid = next) });
   };
-  setInterval(probe, PROBE_MS);
+  let resting = false;
+  setInterval(() => {
+    probe();
+    const now = stage.resting;
+    if (now !== resting) void invoke("overlay_resting", { on: (resting = now) });
+  }, PROBE_MS);
 
   stage.onDrag = (on) => void invoke("overlay_drag", { on });
   addEventListener("contextmenu", (e) => {

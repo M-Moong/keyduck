@@ -192,6 +192,7 @@ export function installMock(params: URLSearchParams) {
     get_overlay: () => ({ holder: "main", room: null }),
     overlay_hit: note("overlay_hit"),
     overlay_drag: note("overlay_drag"),
+    overlay_resting: note("overlay_resting"),
     overlay_menu: note("overlay_menu"),
     hide_panel: () => undefined,
     send_test_notification: () =>

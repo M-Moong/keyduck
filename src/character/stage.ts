@@ -154,6 +154,11 @@ export class Stage {
     return true;
   }
 
+  /** Down with a full gauge, or being treated. */
+  get resting() {
+    return !!this.show?.blown;
+  }
+
   get treating() {
     return !!this.previewing?.cure;
   }

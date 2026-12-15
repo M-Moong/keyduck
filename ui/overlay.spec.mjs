@@ -247,3 +247,15 @@ test("the dashboard picks one of five sizes", async ({ page }) => {
   await page.locator('[data-set-size="xlarge"]').click();
   await expect(page.locator('[data-set-size="xlarge"]')).toHaveAttribute("aria-pressed", "true");
 });
+
+test("the backend hears when the character is down or being treated", async ({ page }) => {
+  await overlay(page);
+  await page.evaluate(() => {
+    const marks = ["head", "forehead", "temple", "belly", "hip"].map((spot) => ({ spot, kind: "plaster" }));
+    localStorage.setItem("wounds.duck", JSON.stringify(marks));
+    window.__stage.show.reload();
+  });
+  await page.evaluate(() => window.__stage.treat(1, false, 5.2));
+  await expect.poll(() => sent(page, "overlay_resting")).toEqual([{ on: true }]);
+  await expect.poll(() => sent(page, "overlay_resting"), { timeout: 20000 }).toEqual([{ on: true }, { on: false }]);
+});

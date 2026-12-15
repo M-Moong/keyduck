@@ -19,6 +19,12 @@ pub const SIZES: [&str; 5] = ["xsmall", "small", "medium", "large", "xlarge"];
 const BUBBLE: f64 = 90.0;
 const SIDE: f64 = 60.0;
 const MIN_WIDTH: f64 = 320.0;
+/// How far the drawn character reaches from its middle, in box sides: left, right, top, bottom. This much of it
+/// stays on screen; the rest of its box is empty and may hang over the edge.
+const REACH: [f64; 4] = [0.42, 0.42, 0.45, 0.44];
+/// While it is down or being treated: the drip, the tub and the doctor's desk spread wider. It is shown moved in
+/// by this, and goes back after.
+const RESTING: [f64; 4] = [0.57, 0.57, 0.6, 0.5];
 /// From the corner of the work area, the first time.
 const MARGIN: f64 = 16.0;
 
@@ -63,6 +69,7 @@ struct Inner {
     holder: &'static str,
     room: Option<Room>,
     drag: bool,
+    resting: bool,
 }
 
 pub struct Overlay(Mutex<Inner>);
@@ -75,6 +82,7 @@ impl Overlay {
             holder: "main",
             room: None,
             drag: false,
+            resting: false,
         }))
     }
 
@@ -117,6 +125,12 @@ pub fn overlay_hit(window: WebviewWindow, solid: bool) -> Result<(), String> {
 #[tauri::command]
 pub fn overlay_drag(overlay: State<'_, Overlay>, on: bool) {
     overlay.0.lock().unwrap().drag = on;
+}
+
+/// The character is down or being treated, or up again.
+#[tauri::command]
+pub fn overlay_resting(overlay: State<'_, Overlay>, on: bool) {
+    overlay.0.lock().unwrap().resting = on;
 }
 
 /// The right click menu. Its choices arrive in lib.rs `on_menu`.
@@ -310,12 +324,13 @@ fn nearest(displays: &[Display], p: (i32, i32)) -> Option<Display> {
     displays.iter().min_by_key(|d| away(d)).copied()
 }
 
-/// The character's middle, moved as little as it takes to keep the whole character inside a work area.
-fn keep_inside(displays: &[Display], p: (i32, i32), side_pt: f64) -> Option<(i32, i32)> {
+/// The character's middle, moved as little as it takes to keep what it reaches inside a work area.
+fn keep_inside(displays: &[Display], p: (i32, i32), side_pt: f64, reach: [f64; 4]) -> Option<(i32, i32)> {
     let d = nearest(displays, p)?;
-    let half = (side_pt * d.per_pt / 2.0).round() as i32;
-    let fit = |v: i32, lo: i32, len: i32| v.clamp(lo + half, (lo + len - half).max(lo + half));
-    Some((fit(p.0, d.work.x, d.work.w), fit(p.1, d.work.y, d.work.h)))
+    let [left, right, top, bottom] = reach.map(|r| (r * side_pt * d.per_pt).round() as i32);
+    let fit = |v: i32, lo: i32, hi: i32| v.clamp(lo, hi.max(lo));
+    let Area { x, y, w, h } = d.work;
+    Some((fit(p.0, x + left, x + w - right), fit(p.1, y + top, y + h - bottom)))
 }
 
 /// Bottom right of the primary display.
@@ -438,9 +453,9 @@ pub fn spawn(app: AppHandle) {
 fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
     let overlay = app.state::<Overlay>();
     let window = app.get_webview_window(LABEL).ok_or("the window is missing")?;
-    let (enabled, size, drag) = {
+    let (enabled, size, drag, resting) = {
         let inner = overlay.0.lock().unwrap();
-        (inner.enabled, inner.size.clone(), inner.drag)
+        (inner.enabled, inner.size.clone(), inner.drag, inner.resting)
     };
     let holder = if enabled && !on_screen(app, "main") {
         LABEL
@@ -459,7 +474,7 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
             at.centre = saved.or(at.centre).or_else(|| first_place(&displays, box_pt(&size)));
             // Kept even if never dragged, so that these displays coming back bring the character back.
             if saved.is_none() {
-                if let Some(start) = at.centre.and_then(|c| keep_inside(&displays, c, box_pt(&size))) {
+                if let Some(start) = at.centre.and_then(|c| keep_inside(&displays, c, box_pt(&size), REACH)) {
                     save_place(app, &signature, start);
                 }
             }
@@ -499,13 +514,19 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
     } else {
         before
     };
-    let centre = keep_inside(&at.displays, wanted, side).ok_or("no display found")?;
+    let centre = keep_inside(&at.displays, wanted, side, REACH).ok_or("no display found")?;
     at.centre = Some(centre);
     // Let go: the place is kept.
     if !drag && at.grab.take().is_some() {
         save_place(app, &at.signature, centre);
     }
 
+    // Moved in while resting, without moving the place it was left at.
+    let centre = if resting {
+        keep_inside(&at.displays, centre, side, RESTING).ok_or("no display found")?
+    } else {
+        centre
+    };
     let display = nearest(&at.displays, centre).ok_or("no display found")?;
     let (w, h) = window_pt(&size);
     let origin = (
@@ -573,13 +594,13 @@ mod tests {
     #[test]
     fn it_stays_whole_inside_the_work_area() {
         let displays = [mac(0, 0, 1512, 982)];
-        assert_eq!(keep_inside(&displays, (5000, -50), 190.0), Some((1417, 37 + 95)));
+        assert_eq!(keep_inside(&displays, (5000, -50), 190.0, REACH), Some((1432, 37 + 86)));
     }
 
     #[test]
     fn with_its_display_gone_it_goes_to_the_nearest_one() {
         let displays = [mac(0, 0, 1512, 982)];
-        assert_eq!(keep_inside(&displays, (3000, 500), 190.0), Some((1417, 500)));
+        assert_eq!(keep_inside(&displays, (3000, 500), 190.0, REACH), Some((1432, 500)));
     }
 
     #[test]

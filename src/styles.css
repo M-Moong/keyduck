@@ -2050,7 +2050,8 @@ number-flow {
 :root[data-overlay] .kit {
   left: calc(50% + var(--box, 190px) / 2 + 6px);
   right: auto;
-  bottom: calc(50% - var(--box, 190px) / 2);
+  /* As low as the character reaches (overlay.rs), so that the bottom edge of the screen does not cut it. */
+  bottom: calc(50% - var(--box, 190px) * 0.44);
 }
 :root[data-overlay][data-kit-left] .kit {
   left: auto;
