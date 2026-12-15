@@ -79,6 +79,8 @@ interface CountsPayload {
   top_keys?: TopKey[];
   hour: number[];
   hour_keys: HourKeys[];
+  /** This window was off screen: what was counted meanwhile is for the numbers only. */
+  catch_up?: boolean;
 }
 type Permission = "granted" | "denied";
 type View = "onboarding" | "dashboard" | "settings";
@@ -912,6 +914,11 @@ function onCounts(p: CountsPayload) {
   renderChart();
   // Counts never change `running`; while paused they only update numbers, no reactions.
   if (!running) return;
+  if (p.catch_up) {
+    // Typing went on while away: no "welcome back" for the next key.
+    if (lastActive && (dKeys > 0 || dClicks > 0 || dWheel > 0 || dDist > 0)) lastActive = Date.now();
+    return;
+  }
   if (dKeys > 0) noteKeys(dKeys);
   if (dClicks > 0 || dWheel > 0 || dDist > 0) stage.stir(dClicks > 0 ? 1.2 : 0);
   if (dKeys > 0 || dClicks > 0 || dWheel > 0 || dDist > 0) markActive();
@@ -1113,7 +1120,8 @@ async function init() {
   // All listeners are registered and awaited before the first dashboard read, so no event is missed.
   try {
     await Promise.all([
-      listen<CountsPayload>("counts-updated", (e) => onCounts(e.payload)),
+      // Sent to each window on screen by itself.
+      listen<CountsPayload>("counts-updated", (e) => onCounts(e.payload), { target: label }),
       listen<Rage>("rage", (e) => onRage(e.payload)),
       listen<string>("last-key", (e) => showLastKey(e.payload)),
       listen<{ keys: number }>("milestone", (e) => {
@@ -1183,9 +1191,10 @@ async function init() {
         visit.forEach(clearTimeout);
         const milestone = pendingMilestone;
         pendingMilestone = null;
-        return { milestone };
+        return { milestone, lastActive, activeSince };
       },
-      unpack: ({ milestone }) => {
+      unpack: ({ milestone, ...active }) => {
+        ({ lastActive, activeSince } = active);
         chooseWeapon(savedWeapon()); // chosen in the dashboard
         if (stage.visiting !== null) startVisit(stage.visiting);
         updateKit();

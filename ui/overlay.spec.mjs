@@ -167,7 +167,7 @@ test("it dozes with far fewer frames, and a key wakes it", async ({ page }) => {
   expect(await frames(1000)).toBeLessThanOrEqual(7);
   await page.evaluate(() => window.__mock.type(3));
   expect(await motion(page)).not.toBe("sleep");
-  expect(await frames(500)).toBeGreaterThan(15);
+  expect(await frames(500)).toBeGreaterThan(10);
 });
 
 test("the line goes away after a few seconds and a new one brings it back", async ({ page }) => {
@@ -184,4 +184,47 @@ test("the dashboard's line stays", async ({ page }) => {
   await open(page);
   await page.waitForTimeout(5000);
   await expect(page.locator(".say")).toHaveCSS("opacity", "1");
+});
+
+test("over the desktop it draws 30 frames a second at most", async ({ page }) => {
+  await overlay(page);
+  await emit(page, "tracking-changed", true);
+  await page.evaluate(() => window.__mock.type(40));
+  const frames = await page.evaluate(async () => {
+    const show = window.__stage.show;
+    const draw = show.draw.bind(show);
+    let n = 0;
+    show.draw = () => (n++, draw());
+    await new Promise((done) => setTimeout(done, 1000));
+    show.draw = draw;
+    return n;
+  });
+  expect(frames).toBeGreaterThan(10);
+  expect(frames).toBeLessThanOrEqual(34);
+});
+
+test("counts from while it was away are not acted out", async ({ page }) => {
+  await overlay(page);
+  await emit(page, "tracking-changed", true);
+  const counts = (keys, catch_up) =>
+    emit(page, "counts-updated", {
+      keys,
+      clicks: { left: 0, right: 0, middle: 0 },
+      distance_m: 0,
+      wheel_turns: 0,
+      tracking_since: null,
+      top_keys: [],
+      hour: Array(24).fill(0),
+      hour_keys: [],
+      catch_up,
+    });
+  await page.evaluate(() => {
+    window.__keys = [];
+    const keys = window.__stage.keys.bind(window.__stage);
+    window.__stage.keys = (n) => (window.__keys.push(n), keys(n));
+  });
+  await counts(100_000, true);
+  expect(await page.evaluate(() => window.__keys)).toEqual([]);
+  await counts(100_003, false);
+  expect(await page.evaluate(() => window.__keys)).toEqual([3]);
 });

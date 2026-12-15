@@ -23,6 +23,9 @@ const FAST_MS = 500; // drawn at the screen's rate this long after an input or t
 // shortcut: 72 on 144 Hz and 50 on 100 Hz; keep a frame deadline if such screens matter.
 const QUIET_GAP_MS = 10.5;
 
+// Over the desktop it is always there, so it draws less: 30 frames a second, reactions too.
+const OVERLAY_GAP_MS = 30;
+
 type Shapes = Record<string, Shape>;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
 const DOZE_MS = 200; // between frames while it dozes over the desktop
@@ -569,7 +572,8 @@ export class Stage {
     const show = this.show;
     if (!show) return;
     if (show.lively) this.fastUntil = now + FAST_MS;
-    else if (now > this.fastUntil && now - this.last < QUIET_GAP_MS) return this.next();
+    const gap = this.dozeAfter ? OVERLAY_GAP_MS : now > this.fastUntil ? QUIET_GAP_MS : 0;
+    if (now - this.last < gap) return this.next();
     const dt = Math.min((now - this.last) / 1000, 0.1);
     this.last = now;
     for (let left = dt; left > 1e-5; left -= 1 / 30) show.step(Math.min(left, 1 / 30));
@@ -585,7 +589,7 @@ export class Stage {
     this.next();
   };
 
-  // One frame for each refresh of the screen, about 60 a second while only waiting. The motions go by the time
+  // One frame for each refresh of the screen, about 60 a second while only waiting (30 over the desktop). The motions go by the time
   // that passed, whatever the rate.
   private next() {
     if (document.hidden || this.raf || this.dozing) return;

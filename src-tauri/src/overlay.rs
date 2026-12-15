@@ -23,7 +23,10 @@ const MIN_WIDTH: f64 = 320.0;
 const MARGIN: f64 = 16.0;
 
 const DRAGGING: Duration = Duration::from_millis(16);
+/// The pointer is over the window: what it hits decides where clicks go.
 const WATCHING: Duration = Duration::from_millis(40);
+/// The pointer is elsewhere: only its arrival and the dashboard's coming and going are waited for.
+const AWAY: Duration = Duration::from_millis(100);
 const HIDDEN: Duration = Duration::from_millis(150);
 const DISPLAYS_EVERY: Duration = Duration::from_secs(1);
 
@@ -105,7 +108,7 @@ pub fn overlay_hit(window: WebviewWindow, solid: bool) -> Result<(), String> {
     if window.label() != LABEL {
         return Ok(());
     }
-    window.set_ignore_cursor_events(!solid).map_err(|e| e.to_string())
+    os::click_through(&window, !solid).map_err(|e| e.to_string())
 }
 
 /// The character is picked up or let go; while it is held the window goes with the pointer.
@@ -167,15 +170,106 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
         .visible_on_all_workspaces(true)
         .skip_taskbar(true)
         .focusable(false)
+        .focused(false)
         .accept_first_mouse(true)
         .transparent(true)
         .shadow(false)
         .visible(false)
         .build()?;
-    window.set_ignore_cursor_events(true)?;
-    #[cfg(target_os = "macos")]
-    crate::native::float_beside_apps(&window);
+    os::set_up(&window)?;
     Ok(())
+}
+
+/// Showing, hiding and click-through. On Windows these go to Win32 directly: tao's own calls rewrite the window's
+/// styles (with the one that puts it on the taskbar and in Alt+Tab) and show it with activation, which would take
+/// the keyboard from the app being typed in. So tao must change nothing on this window once it is set up: a change
+/// would bring its styles back, and hide the window, which to tao was never shown.
+#[cfg(target_os = "windows")]
+mod os {
+    use tauri::WebviewWindow;
+    use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE,
+        SWP_NOMOVE, SWP_NOSIZE, SW_HIDE, SW_SHOWNOACTIVATE, WS_EX_APPWINDOW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
+        WS_EX_TOOLWINDOW, WS_EX_TRANSPARENT,
+    };
+
+    const THROUGH: u32 = WS_EX_TRANSPARENT | WS_EX_LAYERED;
+
+    fn hwnd(window: &WebviewWindow) -> tauri::Result<HWND> {
+        Ok(window.hwnd()?.0)
+    }
+
+    fn restyle(window: &WebviewWindow, set: u32, clear: u32) -> tauri::Result<()> {
+        let window = hwnd(window)?;
+        // Reads and writes one value of a window this process owns.
+        unsafe {
+            let style = GetWindowLongPtrW(window, GWL_EXSTYLE) as u32;
+            SetWindowLongPtrW(window, GWL_EXSTYLE, ((style & !clear) | set) as isize);
+        }
+        Ok(())
+    }
+
+    /// While it is still hidden: a tool window is on neither the taskbar nor Alt+Tab.
+    pub fn set_up(window: &WebviewWindow) -> tauri::Result<()> {
+        restyle(window, WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | THROUGH, WS_EX_APPWINDOW)
+    }
+
+    pub fn click_through(window: &WebviewWindow, on: bool) -> tauri::Result<()> {
+        if on {
+            restyle(window, THROUGH, 0)
+        } else {
+            restyle(window, 0, THROUGH)
+        }
+    }
+
+    pub fn show(window: &WebviewWindow) -> tauri::Result<()> {
+        let window = hwnd(window)?;
+        // Neither call activates.
+        unsafe {
+            ShowWindow(window, SW_SHOWNOACTIVATE);
+            SetWindowPos(
+                window,
+                HWND_TOPMOST,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
+            );
+        }
+        Ok(())
+    }
+
+    pub fn hide(window: &WebviewWindow) -> tauri::Result<()> {
+        let window = hwnd(window)?;
+        unsafe { ShowWindow(window, SW_HIDE) };
+        Ok(())
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+mod os {
+    use tauri::WebviewWindow;
+
+    pub fn set_up(window: &WebviewWindow) -> tauri::Result<()> {
+        click_through(window, true)?;
+        #[cfg(target_os = "macos")]
+        crate::native::float_beside_apps(window);
+        Ok(())
+    }
+
+    pub fn click_through(window: &WebviewWindow, on: bool) -> tauri::Result<()> {
+        window.set_ignore_cursor_events(on)
+    }
+
+    pub fn show(window: &WebviewWindow) -> tauri::Result<()> {
+        window.show()
+    }
+
+    pub fn hide(window: &WebviewWindow) -> tauri::Result<()> {
+        window.hide()
+    }
 }
 
 /// Which displays there are: a place is remembered for each such set.
@@ -247,7 +341,9 @@ fn covered_by_fullscreen((x, y): (i32, i32)) -> bool {
     use windows_sys::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     };
-    use windows_sys::Win32::UI::WindowsAndMessaging::{GetClassNameW, GetForegroundWindow, GetWindowRect};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsZoomed, GWL_STYLE, WS_CAPTION,
+    };
 
     // Plain Win32 reads into local structs of the stated sizes.
     unsafe {
@@ -257,8 +353,20 @@ fn covered_by_fullscreen((x, y): (i32, i32)) -> bool {
         }
         let mut class = [0u16; 32];
         let len = GetClassNameW(front, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
-        // The desktop itself covers the screen too.
-        if ["Progman", "WorkerW"].contains(&String::from_utf16_lossy(&class[..len]).as_str()) {
+        // The desktop itself covers the screen too, and so do the Start menu, search and Task View.
+        const SHELL: [&str; 5] = [
+            "Progman",
+            "WorkerW",
+            "Windows.UI.Core.CoreWindow",
+            "XamlExplorerHostIslandWindow",
+            "MultitaskingViewFrame",
+        ];
+        if SHELL.contains(&String::from_utf16_lossy(&class[..len]).as_str()) {
+            return false;
+        }
+        // A maximised window reaches past the screen too when the taskbar hides itself, or has none. A full
+        // screen app drops the title bar.
+        if IsZoomed(front) != 0 && GetWindowLongPtrW(front, GWL_STYLE) as u32 & WS_CAPTION == WS_CAPTION {
             return false;
         }
         let monitor = MonitorFromWindow(front, MONITOR_DEFAULTTONEAREST);
@@ -331,6 +439,12 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
         if signature != at.signature {
             let saved = saved_place(&app.state::<AppState>().db.lock().unwrap(), &signature);
             at.centre = saved.or(at.centre).or_else(|| first_place(&displays, box_pt(&size)));
+            // Kept even if never dragged, so that these displays coming back bring the character back.
+            if saved.is_none() {
+                if let Some(start) = at.centre.and_then(|c| keep_inside(&displays, c, box_pt(&size))) {
+                    save_place(app, &signature, start);
+                }
+            }
             at.signature = signature;
             at.placed = None;
         }
@@ -341,7 +455,7 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
     let visible = holder == LABEL && !at.centre.is_some_and(covered_by_fullscreen);
     if !visible {
         if std::mem::take(&mut at.shown) {
-            window.hide().map_err(|e| e.to_string())?;
+            os::hide(&window).map_err(|e| e.to_string())?;
             overlay.0.lock().unwrap().drag = false;
             at.grab = None;
         }
@@ -390,7 +504,7 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
         let _ = app.emit_to(LABEL, "overlay-room", room);
     }
     if !at.shown {
-        window.show().map_err(|e| e.to_string())?;
+        os::show(&window).map_err(|e| e.to_string())?;
         at.shown = true;
     }
 
@@ -402,11 +516,15 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
     if pointer != at.pointer {
         at.pointer = pointer;
         if pointer.is_none() && !drag {
-            window.set_ignore_cursor_events(true).map_err(|e| e.to_string())?;
+            os::click_through(&window, true).map_err(|e| e.to_string())?;
         }
         let _ = app.emit_to(LABEL, "overlay-cursor", pointer);
     }
-    Ok(if drag { DRAGGING } else { WATCHING })
+    Ok(match (drag, pointer) {
+        (true, _) => DRAGGING,
+        (false, Some(_)) => WATCHING,
+        (false, None) => AWAY,
+    })
 }
 
 #[cfg(test)]

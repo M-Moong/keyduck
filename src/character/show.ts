@@ -311,8 +311,10 @@ export class Show {
     if (on) {
       if (!this.resting && !this.away) this.play("held");
     } else if (this.id === "held") {
-      if (this.brawl.hits.down) this.play("down");
-      else this.home();
+      if (this.brawl.hits.down) {
+        this.play("down");
+        this.c.t = 1.5; // it has fallen already
+      } else this.home();
       this.ch.kick("s", 5);
     }
   }

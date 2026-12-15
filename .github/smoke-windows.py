@@ -1,7 +1,7 @@
 """Smoke check of the installed app on a Windows runner: python smoke-windows.py <desktrace.exe>.
 
 Starts the app, sends real (injected) input, reads the counts from its database, types accented
-letters into Notepad, starts it a second time, uses the settings page, test toast, tray icon, panel and
+letters into Notepad, closes the dashboard and checks the character over the desktop, starts it a second time, uses the settings page, test toast, tray icon, panel and
 menu, and takes pictures of the desktop. Exits non-zero when something is wrong.
 """
 import ctypes, os, sqlite3, struct, subprocess, sys, time, winreg, zlib
@@ -211,6 +211,48 @@ def windows_of(pid):
 
     user32.EnumWindows(ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)(see), 0)
     return found
+
+
+def exstyle(hwnd):
+    return user32.GetWindowLongW(hwnd, -20) & 0xFFFFFFFF  # GWL_EXSTYLE
+
+
+def overlay_window(pid):
+    """The character over the desktop: narrower than the dashboard, taller than the panel and toast."""
+    for hwnd, (left, top, right, bottom) in windows_of(pid).items():
+        if right - left < 500 and bottom - top > 200:
+            return hwnd
+    return None
+
+
+def overlay(pid, front):
+    """With the dashboard closed: it shows, stays off the taskbar and never takes the keyboard from `front`."""
+    kept = lambda: user32.GetForegroundWindow() == front
+    check(wait(lambda: overlay_window(pid), 20), "closing the dashboard brings the character over the desktop")
+    hwnd = overlay_window(pid)
+    if not hwnd:
+        return
+    time.sleep(5)  # its page draws the character
+    style = exstyle(hwnd)
+    through = lambda: bool(exstyle(hwnd) & 0x20)  # WS_EX_TRANSPARENT
+    check(style & 0x80 and not style & 0x40000, f"it is on neither the taskbar nor Alt+Tab (style {style:#x})")
+    check(style & 0x8 and style & 0x08000000, f"it is on top and not for activating (style {style:#x})")
+    check(through(), "clicks pass through while the pointer is elsewhere")
+    check(kept(), f"showing it leaves the keyboard alone (foreground {title(user32.GetForegroundWindow())!r})")
+    left, top, right, bottom = windows_of(pid)[hwnd]
+    x, y = (left + right) // 2, (top + bottom) // 2
+    user32.SetCursorPos(x, y)
+    check(wait(lambda: not through(), 20), "the pointer on the character makes it catch clicks")
+    time.sleep(1)
+    check(kept(), f"pointing at it leaves the keyboard alone (foreground {title(user32.GetForegroundWindow())!r})")
+    click_at(x, y)
+    time.sleep(1)
+    check(kept(), f"a click on it too (foreground {title(user32.GetForegroundWindow())!r})")
+    check(user32.IsWindowVisible(hwnd), "it is still there")
+    shot("3-overlay")
+    user32.SetCursorPos(max(left - 100, 0), max(top - 100, 0))
+    check(wait(through, 10), "and lets clicks through again once the pointer leaves")
+    check(kept(), "with the keyboard still where it was")
 
 
 def click_at(x, y, right=False):
@@ -459,8 +501,17 @@ try:
     scan_codes()
     dead_keys()
 
+    check(not overlay_window(app.pid), "no character over the desktop while the dashboard is open")
+    other = subprocess.Popen(["notepad.exe"])
+    time.sleep(3)
+    notepad = user32.FindWindowW("Notepad", None)
+    if notepad:
+        focus(notepad)
+    front = user32.GetForegroundWindow()
     user32.PostMessageW(window, 0x0010, 0, 0)  # WM_CLOSE: the window only hides
     check(wait(lambda: not main_window(app.pid), 10) and app.poll() is None, "closing hides the window and keeps running")
+    overlay(app.pid, front)
+    subprocess.run(["taskkill", "/F", "/IM", "notepad.exe"], capture_output=True)
     second = subprocess.Popen([EXE])
     check(wait(lambda: second.poll() is not None, 10), "a second start exits")
     check(wait(lambda: main_window(app.pid), 10), "and shows the window of the first")

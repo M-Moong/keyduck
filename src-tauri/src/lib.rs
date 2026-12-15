@@ -147,6 +147,44 @@ struct CountsPayload {
     hour_keys: Vec<HourKeys>,
 }
 
+/// What one window has of the counts. Only a window on screen is sent them.
+#[derive(Default)]
+struct Feed {
+    sent: Option<(u32, CountsPayload)>,
+    away: bool,
+}
+
+impl Feed {
+    /// Whether `next` goes to the window now. `Some(true)`: it was off screen, so what was counted meanwhile is
+    /// for its numbers only, not to be acted out.
+    fn take(&mut self, on_screen: bool, running: bool, new_day: bool, next: &(u32, CountsPayload)) -> Option<bool> {
+        if !on_screen {
+            self.away = true;
+            return None;
+        }
+        let back = std::mem::take(&mut self.away);
+        if !back && !new_day {
+            if !running {
+                // The first read after a resume is always sent: it clears a start error in the window.
+                self.sent = None;
+                return None;
+            }
+            if self.sent.as_ref() == Some(next) {
+                return None;
+            }
+        }
+        self.sent = running.then(|| next.clone());
+        Some(back)
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct CountsEvent<'a> {
+    #[serde(flatten)]
+    counts: &'a CountsPayload,
+    catch_up: bool,
+}
+
 #[derive(Clone, Serialize)]
 struct Milestone {
     keys: u64,
@@ -477,10 +515,6 @@ const BEAT: Duration = Duration::from_millis(250);
 /// How often counts are read while a window that shows them is open.
 const VISIBLE_EVERY: Duration = Duration::from_millis(100);
 
-fn counts_on_screen(app: &AppHandle) -> bool {
-    ["main", panel::LABEL].iter().any(|label| on_screen(app, label))
-}
-
 /// The character over the desktop dozes after this long without input; until then it reacts as fast as a window.
 const OVERLAY_AWAKE: Duration = Duration::from_secs(120);
 
@@ -489,14 +523,14 @@ fn on_screen(app: &AppHandle, label: &str) -> bool {
         .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
 }
 
-/// Counts go to the windows while counting runs, and once when the date changes, so that a window left switched
-/// off over midnight does not keep yesterday's numbers.
-fn counts_due(running: bool, seen: &mut String, date: &str) -> bool {
+/// Once when the date changes: the counts then go out even while counting is stopped, so that a window left
+/// switched off over midnight does not keep yesterday's numbers.
+fn date_changed(seen: &mut String, date: &str) -> bool {
     let new_day = seen != date;
     if new_day {
         *seen = date.into();
     }
-    running || new_day
+    new_day
 }
 
 /// Sends changed counts and fires milestones every 100ms while a window is visible, every beat otherwise.
@@ -510,7 +544,9 @@ fn spawn_ticker(app: AppHandle) {
         let mut next_beat = Instant::now() + BEAT;
         let mut visible = false;
         let mut seen_date = db::local_now().0;
-        let mut last_sent: Option<(u32, CountsPayload)> = None;
+        let windows = ["main", panel::LABEL, overlay::LABEL];
+        let mut shown = [false; 3];
+        let mut feeds: [Feed; 3] = Default::default();
         let mut typed = (state.pending.typed(), Instant::now());
         loop {
             let until_beat = next_beat.saturating_duration_since(Instant::now());
@@ -526,8 +562,8 @@ fn spawn_ticker(app: AppHandle) {
                 if keys != typed.0 {
                     typed = (keys, Instant::now());
                 }
-                visible =
-                    counts_on_screen(&app) || (typed.1.elapsed() < OVERLAY_AWAKE && on_screen(&app, overlay::LABEL));
+                shown = windows.map(|label| on_screen(&app, label));
+                visible = shown[0] || shown[1] || (shown[2] && typed.1.elapsed() < OVERLAY_AWAKE);
             }
 
             let running = state.tracker.lock().unwrap().is_some();
@@ -581,30 +617,31 @@ fn spawn_ticker(app: AppHandle) {
                 }
                 last_keys = keys;
 
-                if counts_due(running, &mut seen_date, &date) {
-                    let payload = CountsPayload {
-                        keys,
-                        clicks: Clicks {
-                            left: s.total.left,
-                            right: s.total.right,
-                            middle: s.total.middle,
-                        },
-                        distance_m: px_to_meters(s.total.move_px),
-                        wheel_turns: s.total.wheel_turns,
-                        tracking_since,
-                        top_keys,
-                        hour: s.hourly,
-                        hour_keys,
-                    };
-                    // The hour is compared too, so the chart's current-hour mark moves without input.
-                    let next = Some((hour, payload));
-                    if next != last_sent {
-                        let _ = app.emit("counts-updated", &next.as_ref().unwrap().1);
-                        last_sent = next;
+                let new_day = date_changed(&mut seen_date, &date);
+                let payload = CountsPayload {
+                    keys,
+                    clicks: Clicks {
+                        left: s.total.left,
+                        right: s.total.right,
+                        middle: s.total.middle,
+                    },
+                    distance_m: px_to_meters(s.total.move_px),
+                    wheel_turns: s.total.wheel_turns,
+                    tracking_since,
+                    top_keys,
+                    hour: s.hourly,
+                    hour_keys,
+                };
+                // The hour is compared too, so the chart's current-hour mark moves without input.
+                let next = (hour, payload);
+                for ((label, on), feed) in windows.into_iter().zip(shown).zip(&mut feeds) {
+                    if let Some(catch_up) = feed.take(on, running, new_day, &next) {
+                        let event = CountsEvent {
+                            counts: &next.1,
+                            catch_up,
+                        };
+                        let _ = app.emit_to(label, "counts-updated", event);
                     }
-                } else {
-                    // The first read after a resume is always sent: it clears a start error in the window.
-                    last_sent = None;
                 }
 
                 // Taken on every pass, so an old key never shows up later. It has its own event name, which only
@@ -1023,10 +1060,42 @@ mod tests {
     #[test]
     fn a_paused_window_gets_the_counts_once_when_the_date_changes() {
         let mut seen = "2026-12-07".to_string();
-        assert!(!counts_due(false, &mut seen, "2026-12-07"));
-        assert!(counts_due(false, &mut seen, "2026-12-08"));
-        assert!(!counts_due(false, &mut seen, "2026-12-08"));
-        assert!(counts_due(true, &mut seen, "2026-12-08"));
+        assert!(!date_changed(&mut seen, "2026-12-07"));
+        assert!(date_changed(&mut seen, "2026-12-08"));
+        assert!(!date_changed(&mut seen, "2026-12-08"));
+    }
+
+    #[test]
+    fn counts_go_to_a_window_on_screen_and_catch_it_up_when_it_comes_back() {
+        let counts = |keys| {
+            let payload = CountsPayload {
+                keys,
+                clicks: Clicks {
+                    left: 0,
+                    right: 0,
+                    middle: 0,
+                },
+                distance_m: 0.0,
+                wheel_turns: 0.0,
+                tracking_since: None,
+                top_keys: Vec::new(),
+                hour: [0; 24],
+                hour_keys: Vec::new(),
+            };
+            (0, payload)
+        };
+        let mut feed = Feed::default();
+        assert_eq!(feed.take(true, true, false, &counts(1)), Some(false));
+        assert_eq!(feed.take(true, true, false, &counts(1)), None, "nothing new");
+        assert_eq!(feed.take(false, true, false, &counts(5)), None, "off screen");
+        assert_eq!(feed.take(true, true, false, &counts(5)), Some(true));
+        assert_eq!(feed.take(true, true, false, &counts(6)), Some(false));
+        // Paused: one catch up, then quiet until counting goes on.
+        assert_eq!(feed.take(false, false, false, &counts(6)), None);
+        assert_eq!(feed.take(true, false, false, &counts(6)), Some(true));
+        assert_eq!(feed.take(true, false, false, &counts(6)), None);
+        assert_eq!(feed.take(true, false, true, &counts(0)), Some(false), "a new day");
+        assert_eq!(feed.take(true, true, false, &counts(0)), Some(false), "resumed");
     }
 
     #[test]

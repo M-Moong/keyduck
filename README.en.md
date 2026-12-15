@@ -57,6 +57,14 @@ macOS (Apple Silicon · Intel) · Windows (64-bit)
 </tr>
 </table>
 
+### The character on your screen
+
+Close or minimize the dashboard and your character comes out to sit over your other apps.
+
+- It reacts to typing, and hitting, petting and healing work as before.
+- Drag it to move it. Right-click to change its size (small, medium, large) or hide it. Clicks anywhere but its body go to the window behind.
+- It dozes off after 2 minutes without input, and stays out of the way of full screen apps.
+
 ### Keyboard down and healing
 
 - **Keyboard down**: typing fills the rage gauge; when it is full the character drops and rests a while.
@@ -142,6 +150,9 @@ Smart App Control or a company policy can block unsigned apps entirely. ([Micros
 | Where is the data? | macOS `~/Library/Application Support/com.desktrace.app`<br>Windows `%APPDATA%\com.desktrace.app` |
 | How do I uninstall? | **Quit** from the menu, delete the app (on Windows, uninstall it from Settings), then delete the data folder. |
 | I closed the window. Where is it? | Click the keyboard icon in the menu bar or tray, or open Keyduck again. On Windows it may hide behind **^**. |
+| How do I turn off the character on screen? | Turn off **Character on screen** in the menu bar or tray menu or in Settings, or right-click the character and choose **Hide overlay**. |
+| I closed the dashboard and a character appeared | That is expected. The character is in the dashboard while it is open, and on your screen once you close or minimize it. It is on by default. |
+| It disappears when I switch virtual desktops | (Windows) It may not follow you to other virtual desktops. On macOS it follows you to every Space. |
 | Can I see yesterday? | No, only today (hit totals are the exception). |
 | Which keys are counted? | Holding a key counts once. Modifier keys such as Shift, Control, Option, Command, Caps Lock and Fn are counted too. On Windows, Fn never reaches the computer, so it cannot be counted. |
 

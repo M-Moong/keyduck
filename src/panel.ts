@@ -32,6 +32,7 @@ interface CountsPayload {
   clicks: { left: number; right: number; middle: number };
   distance_m: number;
   wheel_turns?: number;
+  catch_up?: boolean;
 }
 type Permission = "granted" | "denied";
 interface Rage {
@@ -110,8 +111,8 @@ function onCounts(p: CountsPayload) {
   wheel = p.wheel_turns ?? 0;
   moved = p.distance_m;
   render(true);
-  if (!running) return;
-  // Keys tire the character while the panel is hidden, too; it moves only while visible.
+  if (!running || p.catch_up) return;
+  // Keys tire the character while the panel is covered, too; it moves only while visible.
   if (dKeys > 0) cap.keys(dKeys, !document.hidden);
   else if (dClicks > 0 && !document.hidden) cap.click();
 }
@@ -139,7 +140,7 @@ async function init() {
 
   try {
     await Promise.all([
-      listen<CountsPayload>("counts-updated", (e) => onCounts(e.payload)),
+      listen<CountsPayload>("counts-updated", (e) => onCounts(e.payload), { target: "panel" }),
       listen<Rage>("rage", (e) => cap.rage(e.payload.heat, !!e.payload.rest)),
       listen<boolean>("tracking-changed", (e) => {
         trackingSeq++;

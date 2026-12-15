@@ -72,6 +72,8 @@ pub fn float_beside_apps(window: &tauri::WebviewWindow) {
             | NSWindowCollectionBehavior::IgnoresCycle
             | NSWindowCollectionBehavior::FullScreenNone,
     );
+    // Hiding the app (⌘H, "Hide Others") would take the character with it, and it is nowhere else then.
+    ns_window.setCanHide(false);
     // What an NSPanel's non-activating style sets. Not public API: without it, a click activates Keyduck.
     unsafe {
         let object = &*(ptr as *const AnyObject);

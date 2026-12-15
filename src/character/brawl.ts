@@ -310,6 +310,7 @@ export class Brawl {
   typed() {
     const { show } = this;
     if (!this.hits.grudge || show.away) return false;
+    if (show.id === "held") return true; // carried: no sulking until it is put down
     if (show.id === "down" && show.age < 1.1) return true; // let the fall be seen first
     const want = SULK[show.ch.id as CharId];
     if (show.id !== want) {

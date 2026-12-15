@@ -149,7 +149,7 @@ export class Keycap {
     return this.resting ? "ko" : this.heat >= HOT ? "tired" : "fresh";
   }
 
-  /** `n` key presses since the last report. They count while the panel is hidden, too. */
+  /** `n` key presses since the last report. They count while the panel is covered, too. */
   keys(n: number, visible: boolean) {
     this.advance(clock());
     if (!visible) {
