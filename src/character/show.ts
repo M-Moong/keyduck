@@ -15,7 +15,17 @@ import { Change } from "./change";
 import { CHARS, type CharId } from "./chars";
 import { Fx } from "./fx";
 import { Keyboard } from "./keyboard";
-import { FAVOURITES, FIDGETS, MOTIONS, wear, type Cue, type Fidget, type Group, type MotionId } from "./motions";
+import {
+  FAVOURITES,
+  FIDGETS,
+  MOTIONS,
+  wear,
+  type Cue,
+  type Fidget,
+  type Group,
+  type MotionId,
+  type Walls,
+} from "./motions";
 import { Bag, Mood, pickPause, type Pause } from "./mood";
 import { PauseProps } from "./pause";
 import { Marks } from "./marks";
@@ -79,6 +89,9 @@ export class Show {
   /** Who is being treated and still has the marks on. */
   patient: string | null = null;
   private mended = 0; // marks the running treatment has taken off the picture
+  private walls: Walls = {};
+  private wasHanging = false;
+  private perched: MotionId | null = null;
   /** Percent of the rage gauge. */
   heat = 0;
   private resting: Blown | null = null;
@@ -153,6 +166,7 @@ export class Show {
       ch: null as unknown as Character, // set by the first character()
       kb: this.kb,
       fx: this.fx,
+      walls: this.walls,
       calm,
       clock: 0,
       look: { x: 0, y: 0 },
@@ -323,15 +337,56 @@ export class Show {
     return still && !this.fid && !this.face && this.change.phase === "done" && !this.airborne && !this.pet.shown;
   }
 
+  /** The screen edges the character can feel. Over the desktop only; a dashboard has none. */
+  setWalls(walls: Walls) {
+    Object.assign(this.walls, { left: undefined, right: undefined, top: undefined, bottom: undefined }, walls);
+    const { left, right, top } = this.walls;
+    this.kb.walls = { left: -(left ?? Infinity), right: right ?? Infinity, top: 0.9 + (top ?? Infinity) };
+  }
+
+  // Which edge it has been put against: near enough that what it reaches (overlay.rs REACH) touches it.
+  private get edge(): { id: MotionId; side?: number } | null {
+    const { top = 9, bottom = 9 } = this.walls;
+    if (top < 1.73) return { id: "hang" };
+    if (bottom < 1.7) return { id: "perch" };
+    return this.side ? { id: "wall", side: this.side } : null;
+  }
+
+  private get side() {
+    const { left = 9, right = 9 } = this.walls;
+    return left < 1.62 ? -1 : right < 1.62 ? 1 : 0;
+  }
+
+  // With nothing to do, it makes use of the edge it is at; away from it again, it gets on as usual.
+  private settle() {
+    const { group } = MOTIONS[this.id];
+    if (this.id === "sleep" || (group !== "idle" && group !== "paused")) return;
+    const want = this.edge;
+    if (want?.id === this.id && (want.side === undefined || want.side === this.c.m.v)) return;
+    const stirred = this.lastStir;
+    // Only what an edge put it into ends with the edge: a motion played by hand stays.
+    if (want) this.play((this.perched = want.id), want.side);
+    else if (this.perched === this.id) this.home();
+    else return;
+    this.lastStir = stirred; // nobody touched it: sleep comes when it would have
+  }
+
+  /** A blow while it hangs from the top makes it lose its grip. */
+  knockOff() {
+    if (this.id === "hang") this.play("drop");
+  }
+
   /** Picked up over the desktop, or put down again. A resting one is carried as it is. */
   lift(on: boolean) {
     if (on) {
+      this.wasHanging = this.id === "hang";
       if (!this.resting && !this.away) this.play("held");
     } else if (this.id === "held") {
       if (this.brawl.hits.down) {
         this.play("down");
         this.c.t = 1.5; // it has fallen already
-      } else this.home();
+      } else if (this.wasHanging && this.edge?.id !== "hang") this.play("drop");
+      else this.home();
       this.ch.kick("s", 5);
     }
   }
@@ -476,7 +531,7 @@ export class Show {
   }
 
   private pick(g: Group): MotionId {
-    const all = () => (Object.keys(MOTIONS) as MotionId[]).filter((k) => MOTIONS[k].group === g);
+    const all = () => (Object.keys(MOTIONS) as MotionId[]).filter((k) => MOTIONS[k].group === g && k !== "wallslam");
     return (this.bags[g] ??= new Bag(all())).next();
   }
 
@@ -511,8 +566,12 @@ export class Show {
       group !== "party" &&
       group !== "held" &&
       (!WORKING.includes(group) || tier !== group || this.dwell > 7)
-    )
-      this.play(this.calm ? (tier === "slow" ? "hold" : "drum") : this.pick(tier));
+    ) {
+      const slam = tier === "fast" && this.side && Math.random() < 0.35;
+      if (this.calm) this.play(tier === "slow" ? "hold" : "drum");
+      else if (slam) this.play("wallslam", this.side);
+      else this.play(this.pick(tier));
+    }
     c.side = -c.side;
     c.hits++;
     c.ht = 0;
@@ -580,7 +639,9 @@ export class Show {
     } else if (WORKING.includes(m.group) && next) {
       if (next === "idle") this.mood.tier = null;
       this.play(next === "idle" ? "idle" : this.calm ? "pant" : this.pick("pant"));
-    } else if (this.id === "idle" && this.now - this.lastStir > this.sleepAfter) this.play("sleep");
+    } else if (m.group === "idle" && this.id !== "sleep" && this.now - this.lastStir > this.sleepAfter)
+      this.play("sleep");
+    this.settle();
     if (this.now > this.lookNext) {
       this.lookTo =
         Math.random() < 0.4 ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.4) * 1.1 };
@@ -656,6 +717,8 @@ export class Show {
       this.fresh = null;
       this.marks.release();
     }
+    if (!this.resting) this.kb.group.visible = this.kb.loose.visible = !MOTIONS[this.id].bare;
+    this.st.floor.visible = this.st.contact.visible = !MOTIONS[this.id].afloat;
     this.marks.after(this.ch, dt, !this.away && this.ch.root.visible);
     this.pauseProps.after(this.away ? null : this.id, this.ch, c.t);
     if (this.resting && this.id === "blown") {

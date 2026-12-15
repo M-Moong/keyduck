@@ -47,6 +47,8 @@ export class Keyboard {
   private sq = 0;
   private vs = 0;
   private last = -1;
+  /** Screen edges that thrown caps bounce off, as world coordinates. */
+  walls = { left: -Infinity, right: Infinity, top: Infinity };
 
   constructor(shapes: Record<string, Shape>) {
     const mat = (c: string) =>
@@ -199,6 +201,16 @@ export class Keyboard {
           k.vel.x *= 0.7 ** hits;
           k.vel.z *= 0.7 ** hits;
           k.spin.multiplyScalar(0.6 ** hits);
+        }
+        const { left, right, top } = this.walls;
+        if (k.p.x < left || k.p.x > right) {
+          k.p.x = clamp(k.p.x, left, right);
+          k.vel.x *= -0.75;
+          k.spin.multiplyScalar(-1);
+        }
+        if (k.p.y > top && k.vel.y > 0) {
+          k.p.y = top;
+          k.vel.y *= -0.5;
         }
         const dq = turn(new Quaternion(), k.spin.x * dt, k.spin.y * dt, k.spin.z * dt);
         k.q.premultiply(dq);

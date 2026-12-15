@@ -1,5 +1,6 @@
 // The dashboard's character: shows the still picture at once, then the 3D stage when its meshes are ready.
 // Draws only while the window can be seen. Without WebGL, or after losing it, the still picture stays.
+import type { Walls } from "./motions";
 import type { Report } from "./brawl";
 import { CARE_FROM, VISIT_FROM } from "./wounds";
 
@@ -318,6 +319,7 @@ export class Stage {
   }
 
   private async built(show: Show, id: CharId) {
+    show.setWalls(this.walls);
     let ch = this.chars.get(id);
     if (!ch) {
       const shapes = await this.meshes(id);
@@ -502,8 +504,10 @@ export class Stage {
       if (from !== null && !moved && this.chosen !== "pet" && e.type === "pointerup") {
         const { px, py } = where(e);
         const at = this.show?.locate(px, py);
-        if (at) this.show!.brawl.strike(this.chosen, at.x, at.y, px, py);
-        else this.stir(2.4);
+        if (at) {
+          this.show!.brawl.strike(this.chosen, at.x, at.y, px, py);
+          this.show!.knockOff();
+        } else this.stir(2.4);
       }
       from = null;
       this.pressed = false;
@@ -559,6 +563,15 @@ export class Stage {
     el.style.top = `${y}px`;
     this.host.append(el);
     window.setTimeout(() => el.remove(), kind === "healed" ? 1700 : 1100);
+  }
+
+  private walls: Walls = {};
+
+  /** The screen edges the character can feel, from the middle of its box. */
+  setWalls(walls: Walls) {
+    this.walls = walls;
+    this.show?.setWalls(walls);
+    this.wake();
   }
 
   resize() {

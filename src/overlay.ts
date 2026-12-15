@@ -17,6 +17,8 @@ export interface Room {
   right: number;
   top: number;
   bottom: number;
+  /** Which of those sides have no other display beyond them: left, right, top, bottom. */
+  walls?: boolean[];
 }
 
 /** The bubble and the button go to the side with room; the character stays. `cut` is what is off screen. */
@@ -72,6 +74,9 @@ export async function bindOverlay(stage: Stage, picker: () => Record<string, unk
     root.style.setProperty("--cut-right", `${a.cutRight}px`);
     root.toggleAttribute("data-below", a.below);
     root.toggleAttribute("data-kit-left", a.kitLeft);
+    // In world units: the box is 3.5 of them wide (show.ts draw).
+    const sides = (["left", "right", "top", "bottom"] as const).filter((_, i) => r.walls?.[i]);
+    stage.setWalls(Object.fromEntries(sides.map((s) => [s, (r[s] * 3.5) / r.size])));
     stage.resize();
   };
   addEventListener("resize", () => last && apply(last));

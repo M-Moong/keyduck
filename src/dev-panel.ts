@@ -45,6 +45,11 @@ type Act = [id: string, label: string, run: () => void];
 const NAMES: Record<MotionId, string> = {
   blown: "", // the care scenes drive this one
   held: "들려서 버둥",
+  wall: "벽에 기대기·빼꼼",
+  hang: "매달리기",
+  perch: "걸터앉기",
+  drop: "떨어지기",
+  wallslam: "벽에 키보드 치기",
   idle: "대기",
   sleep: "잠",
   rest: "귀엽게 앉기",

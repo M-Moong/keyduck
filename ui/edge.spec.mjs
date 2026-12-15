@@ -1,0 +1,69 @@
+// The character put against an edge of the screen (over the desktop).
+import { expect, test } from "@playwright/test";
+import { open } from "./helpers.mjs";
+
+const far = { size: 190, left: 700, right: 700, top: 500, bottom: 500, walls: [true, true, true, true] };
+const emit = (page, event, payload) => page.evaluate(([e, p]) => window.__mock.emit(e, p), [event, payload]);
+const motion = (page) => page.evaluate(() => window.__stage.show.id);
+const at = async (page, edges) => emit(page, "overlay-room", { ...far, ...edges });
+
+test.beforeEach(async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 370 });
+  await open(page, "&window=overlay");
+  await expect(async () => {
+    await at(page, {});
+    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--box"))).toBe("190px");
+  }).toPass();
+  await emit(page, "holder", "overlay");
+});
+
+test("each edge has its pose, and typing answers at once", async ({ page }) => {
+  for (const [edges, pose] of [
+    [{ left: 80 }, "wall"],
+    [{ right: 80 }, "wall"],
+    [{ top: 86 }, "hang"],
+    [{ bottom: 84 }, "perch"],
+  ]) {
+    await at(page, edges);
+    await expect.poll(() => motion(page)).toBe(pose);
+    await at(page, {});
+    await expect.poll(() => motion(page)).toBe("idle");
+  }
+  await at(page, { bottom: 84 });
+  await expect.poll(() => motion(page)).toBe("perch");
+  const typed = await page.evaluate(() => {
+    window.__stage.show.keys(1, 1);
+    return window.__stage.show.id;
+  });
+  expect(typed).not.toBe("perch");
+});
+
+test("a side that another display continues is no wall", async ({ page }) => {
+  await at(page, { right: 80, walls: [true, false, true, true] });
+  await page.waitForTimeout(400);
+  expect(await motion(page)).toBe("idle");
+});
+
+test("knocked off the top, it falls and climbs back", async ({ page }) => {
+  await at(page, { top: 86 });
+  await expect.poll(() => motion(page)).toBe("hang");
+  await page.evaluate(() => window.__stage.show.knockOff());
+  expect(await motion(page)).toBe("drop");
+  await expect.poll(() => motion(page), { timeout: 5000 }).toBe("hang");
+});
+
+test("thrown keycaps come back off the edge of the screen", async ({ page }) => {
+  await at(page, { right: 80 });
+  const far = await page.evaluate(async () => {
+    const { show } = window.__stage;
+    const { kb } = show;
+    kb.fly(0, kb.keys[0].vel.clone().set(6, 2, 0), 5);
+    let most = -9;
+    for (let i = 0; i < 40; i++) {
+      show.step(1 / 30);
+      most = Math.max(most, kb.keys[0].o.position.x);
+    }
+    return { most, wall: kb.walls.right };
+  });
+  expect(far.most).toBeLessThanOrEqual(far.wall + 0.01);
+});

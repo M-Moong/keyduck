@@ -11,10 +11,13 @@ import { BOILING, HOT, WARM } from "./mood";
 
 export type Group =
   "idle" | "paused" | "slow" | "normal" | "fast" | "pant" | "collapse" | "party" | "greet" | "hurt" | "blown" | "held";
+/** Screen edges with nothing beyond them: how far each is from the middle of the box, in world units. */
+export type Walls = Partial<Record<"left" | "right" | "top" | "bottom", number>>;
 export interface Cue {
   ch: Character;
   kb: Keyboard;
   fx: Fx;
+  walls: Walls;
   calm: boolean; // reduced motion
   clock: number; // seconds since the start, for what goes on across motions
   look: { x: number; y: number };
@@ -33,6 +36,8 @@ export interface Cue {
   pass(at: number, u: number): boolean;
 }
 export interface Motion {
+  bare?: boolean; // no keyboard in front of it
+  afloat?: boolean; // off the ground: no shadow under it
   group: Group;
   on?: boolean; // stands on the keyboard
   tall?: number; // needs more headroom in the picture
@@ -251,6 +256,102 @@ const defs = {
       p.earL = p.earR = -0.6;
       p.tailUp = -0.5;
       p.wag = sin(t * 12) * 0.7;
+    },
+  },
+
+  // ───────── put against an edge of the screen (over the desktop only; `settle` in show.ts). `v` is the side.
+  wall: {
+    group: "idle",
+    bare: true,
+    fn(p, c) {
+      const d = c.m.v ?? 1;
+      const wall = (d < 0 ? c.walls.left : c.walls.right) ?? 1.5;
+      // Leans on it for a while, then slips half out of sight and peeps back in.
+      const u = c.calm ? 0 : c.t % 16;
+      const hide = smooth(8, 9, u) * smooth(15.4, 14.6, u);
+      const out = bump((u - 10.4) / 1.5) + bump((u - 12.8) / 1.5);
+      p.x = d * (wall - 1 + hide * (1.3 - out * 0.75));
+      p.roll = -d * (0.2 * (1 - hide) - 0.3 * hide * (0.4 + out));
+      p.sq = sin(c.clock * 2) * 0.02;
+      hand(p, "L", lerp(-0.2, -1.1, hide), 0.62, lerp(1.3, 0.6, hide), 1);
+      hand(p, "R", lerp(0.2, 1.1, hide), 0.52, lerp(1.36, 0.6, hide), 1);
+      p.fLx = lerp(p.fLx, d < 0 ? -0.5 : 0.25, 1 - hide);
+      p.fRx = lerp(p.fRx, d < 0 ? -0.25 : 0.5, 1 - hide);
+      p.fLx += p.x;
+      p.fRx += p.x;
+      p.lid = 0.45 * (1 - hide);
+      p.lx = -d * 0.9 * hide;
+      p.yaw = -d * 0.35 * hide;
+      p.open = 1 + out * 0.15;
+      p.mouth = 0.12 + out * 0.3;
+    },
+  },
+  hang: {
+    group: "idle",
+    bare: true,
+    afloat: true,
+    fn(p, c) {
+      const t = c.calm ? 0 : c.clock;
+      // Hands on the edge, the rest of it dangling under them.
+      stand(p, 0.9 + (c.walls.top ?? 1.55) - 2.05);
+      const sway = sin(t * 2.1);
+      p.roll = sway * 0.12;
+      p.x = sway * 0.1;
+      p.sq = 0.09 + sin(t * 4.2) * 0.02;
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        hand(p, s, m * 0.95 - p.x, 2.05, 0.35, 1);
+        p[`f${s}x`] += p.x * 1.8;
+        p[`f${s}y`] += 0.04 + max(0, sin(t * 3.1 + m * 1.4)) * 0.14;
+      }
+      p.ly = sin(t * 0.7) > 0.3 ? -0.8 : 0.1;
+      p.brow = 1;
+      p.browA = -0.7;
+      p.mouth = 0.25;
+      p.tailUp = -0.6;
+      p.wag = sway * 0.6;
+    },
+  },
+  perch: {
+    group: "idle",
+    bare: true,
+    fn(p, c) {
+      const t = c.calm ? 0 : c.clock;
+      sit(p, 1);
+      // The seat on the edge, the feet swinging in front of it.
+      stand(p, 0.9 - (c.walls.bottom ?? 1.54) + 0.62);
+      for (const s of ["L", "R"] as const) {
+        const swing = sin(t * 3.2 + (s === "L" ? 0 : PI));
+        p[`f${s}y`] -= 0.3 - swing * 0.14;
+        p[`f${s}z`] += 0.1 + swing * 0.28;
+        p[`f${s}p`] = -0.2 + swing * 0.4;
+      }
+      p.bx = sin(t * 1.6) * 0.06;
+      p.happy = sin(t * 0.8) > 0.5 ? 1 : 0;
+      p.mouth = 0.14;
+      p.tailUp = 0.3;
+      p.wag = sin(t * 2) * 0.4;
+      hand(p, "L", -1.2, 0.1, 0.35, 1);
+      hand(p, "R", 1.2, 0.1, 0.35, 1);
+    },
+  },
+  // Lost its grip: down it comes, lands on its seat, and picks itself up.
+  drop: {
+    group: "greet",
+    bare: true,
+    afloat: true,
+    dur: 1.6,
+    fn(p, c) {
+      const fall = c.calm ? 1 : clamp(c.t / 0.34) ** 2;
+      const down = smooth(0.3, 0.44, c.t) * smooth(1.5, 1.1, c.t);
+      sit(p, down);
+      stand(p, 0.95 * (1 - fall));
+      p.sq -= bump((c.t - 0.32) / 0.3) * 0.22;
+      p.open = c.t < 0.34 ? 1.2 : 1;
+      p.mouth = c.t < 0.34 ? 0.8 : 0.2;
+      p.ko = c.t > 0.36 && c.t < 1 ? 1 : 0;
+      for (const s of ["L", "R"] as const) hand(p, s, s === "L" ? -1.25 : 1.25, lerp(1.4, 0.2, fall), 0.4, 1);
+      if (c.t - c.dt < 0.34 && c.t >= 0.34) crash(c, 0, 0.3, 0.8);
     },
   },
 
@@ -1287,6 +1388,43 @@ const defs = {
     key: (c) => [0, 4, 5, 9, 10, 11, 12][c.hits % 7],
     exit(c) {
       c.kb.release();
+    },
+  },
+  // Against the side of the screen: the keyboard goes into it.
+  wallslam: {
+    group: "fast",
+    fn(p, c) {
+      fierce(p);
+      const d = c.m.v ?? 1;
+      const wall = (d < 0 ? c.walls.left : c.walls.right) ?? 1.5;
+      const hit = c.side > 0;
+      const q = smooth(-0.02, 0.05, c.ht);
+      const k = hit ? q : 1 - q; // 1 = against the edge, 0 = drawn back
+      const a = hit ? strike(c.ht, 0.05, 0.14) : 0;
+      p.x = d * lerp(-0.35, 0.05, k);
+      p.kx = d * lerp(0.1, wall - 0.35, k);
+      p.ky = lerp(1.7, 0.85, k) + bump(k) * 0.3;
+      p.kz = lerp(0.9, 0.75, k);
+      p.kr = d * lerp(0.4, -1.45, k);
+      p.bx = d * lerp(-0.2, 0.3, k);
+      p.roll = d * lerp(0.1, -0.14, k);
+      p.yaw = d * lerp(0, 0.45, k);
+      p.sq = lerp(0.1, -0.06, k) - a * 0.1;
+      p.fLx += p.x;
+      p.fRx += p.x;
+      hand(p, "L", d * lerp(-0.6, 0.7, k) - 0.35, lerp(1.6, 0.9, k), 1, 1);
+      hand(p, "R", d * lerp(-0.6, 0.7, k) + 0.35, lerp(1.6, 0.9, k), 1, 1);
+      p.squint = k > 0.8 ? 1 : 0;
+      p.mouth = 0.9;
+      p.earL = p.earR = lerp(0, 0.8, k);
+    },
+    hit(c) {
+      if (c.side < 0) return;
+      const d = c.m.v ?? 1;
+      const wall = (d < 0 ? c.walls.left : c.walls.right) ?? 1.5;
+      c.fx.hit(d * (wall - 0.1), 1, 0.9, 6);
+      throwCaps(c, 3, 1);
+      c.shake(0.07);
     },
   },
   slam: {

@@ -61,6 +61,8 @@ pub struct Room {
     right: f64,
     top: f64,
     bottom: f64,
+    /// No other display lies beyond that side: left, right, top, bottom.
+    walls: [bool; 4],
 }
 
 struct Inner {
@@ -340,7 +342,18 @@ fn first_place(displays: &[Display], side_pt: f64) -> Option<(i32, i32)> {
     Some((d.work.x + d.work.w - inset, d.work.y + d.work.h - inset))
 }
 
-fn room(display: Display, centre: (i32, i32), side_pt: f64) -> Room {
+/// The sides of a display with nothing beyond them, level with `p`: left, right, top, bottom.
+fn walls(displays: &[Display], d: Display, p: (i32, i32)) -> [bool; 4] {
+    let Area { x, y, w, h } = d.bounds;
+    [(x - 1, p.1), (x + w, p.1), (p.0, y - 1), (p.0, y + h)].map(|(px, py)| {
+        !displays.iter().any(|o| {
+            let b = o.bounds;
+            (b.x..b.x + b.w).contains(&px) && (b.y..b.y + b.h).contains(&py)
+        })
+    })
+}
+
+fn room(displays: &[Display], display: Display, centre: (i32, i32), side_pt: f64) -> Room {
     let Area { x, y, w, h } = display.work;
     let pt = |v: i32| (v as f64 / display.per_pt).round();
     Room {
@@ -349,6 +362,7 @@ fn room(display: Display, centre: (i32, i32), side_pt: f64) -> Room {
         right: pt(x + w - centre.0),
         top: pt(centre.1 - y),
         bottom: pt(y + h - centre.1),
+        walls: walls(displays, display, centre),
     }
 }
 
@@ -538,7 +552,7 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
         panel::move_to(&window, origin.0, origin.1)?;
         at.placed = Some((centre, size));
     }
-    let room = room(display, centre, side);
+    let room = room(&at.displays, display, centre, side);
     if overlay.0.lock().unwrap().room.replace(room) != Some(room) {
         let _ = app.emit_to(LABEL, "overlay-room", room);
     }
@@ -617,10 +631,20 @@ mod tests {
 
     #[test]
     fn the_room_is_measured_in_points_to_the_work_area() {
-        let got = room(mac(0, 0, 1512, 982), (1400, 137), 190.0);
+        let d = mac(0, 0, 1512, 982);
+        let got = room(&[d], d, (1400, 137), 190.0);
         assert_eq!(
             (got.left, got.right, got.top, got.bottom),
             (1400.0, 112.0, 100.0, 845.0)
         );
+    }
+
+    #[test]
+    fn a_side_with_another_display_beyond_it_is_no_wall() {
+        let (a, b) = (mac(0, 0, 1512, 982), mac(1512, 0, 1920, 1080));
+        assert_eq!(walls(&[a, b], a, (1400, 500)), [true, false, true, true]);
+        assert_eq!(walls(&[a, b], b, (1600, 500)), [false, true, true, true]);
+        // Below where the two meet, the taller one's side is open desktop no longer.
+        assert_eq!(walls(&[a, b], b, (1600, 1000)), [true, true, true, true]);
     }
 }
