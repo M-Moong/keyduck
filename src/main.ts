@@ -1203,7 +1203,17 @@ async function init() {
         flushMilestone();
       },
     });
-    if (overlay) await bindOverlay(stage);
+    // Picked from the menu over the desktop: both windows with a character take it.
+    await listen<string>("tool", ({ payload }) => {
+      const tool = TOOLS.find((w) => w === payload);
+      if (tool) chooseWeapon(tool);
+    });
+    if (overlay)
+      await bindOverlay(stage, () => ({
+        title: t("weapons"),
+        tools: TOOLS.map((w) => [w, t(w === "pet" ? "petHand" : w)]),
+        tool: savedWeapon(),
+      }));
   } catch (e) {
     showError(String(e));
   }

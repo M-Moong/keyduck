@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 use serde::Serialize;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::placement::{Area, Display};
@@ -124,6 +124,9 @@ pub fn overlay_menu(
     window: WebviewWindow,
     state: State<'_, AppState>,
     overlay: State<'_, Overlay>,
+    title: String,
+    tools: Vec<(String, String)>,
+    tool: String,
 ) -> Result<(), String> {
     let language = crate::load_settings(&state.db.lock().unwrap())?.language;
     let size = overlay.0.lock().unwrap().size.clone();
@@ -147,6 +150,19 @@ pub fn overlay_menu(
             )?)?;
         }
         menu.append(&PredefinedMenuItem::separator(&app)?)?;
+        // The page names what is in the dashboard's picker, and says which one is chosen.
+        let picker = Submenu::new(&app, &title, true)?;
+        for (id, name) in &tools {
+            picker.append(&CheckMenuItem::with_id(
+                &app,
+                format!("tool-{id}"),
+                name,
+                true,
+                *id == tool,
+                None::<&str>,
+            )?)?;
+        }
+        menu.append(&picker)?;
         let open = if ko { "대시보드 열기" } else { "Open dashboard" };
         let hide = if ko { "오버레이 숨기기" } else { "Hide overlay" };
         menu.append(&MenuItem::with_id(&app, "dashboard", open, true, None::<&str>)?)?;

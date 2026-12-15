@@ -113,6 +113,15 @@ test("a right click opens the menu", async ({ page }) => {
   await overlay(page);
   await page.mouse.click(MID.x, MID.y, { button: "right" });
   expect(await sent(page, "overlay_menu")).toHaveLength(1);
+  const [{ tools, tool }] = await sent(page, "overlay_menu");
+  expect(tools.map(([id]) => id)).toEqual(["hand", "hammer", "cap", "fish", "plunger", "pet"]);
+  expect(tool).toBe("hand");
+  // What the menu picks is what the dashboard's picker holds.
+  await emit(page, "tool", "fish");
+  await expect(page.locator('#weapons [data-weapon="fish"]')).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => [localStorage.getItem("weapon"), window.__stage.tool])).toEqual(["fish", "fish"]);
+  await page.mouse.click(MID.x, MID.y, { button: "right" });
+  expect((await sent(page, "overlay_menu"))[1].tool).toBe("fish");
 });
 
 test("the dashboard gives the character up with what happened to it", async ({ page }) => {

@@ -61,7 +61,7 @@ export async function shareStage<Extra>(label: string, stage: Stage, page: Page<
 }
 
 /** The overlay window's own part: layout by the screen's edges, click-through, dragging and the menu. */
-export async function bindOverlay(stage: Stage) {
+export async function bindOverlay(stage: Stage, picker: () => Record<string, unknown>) {
   const root = document.documentElement;
   let last: Room | null = null;
   const apply = (r: Room) => {
@@ -91,7 +91,7 @@ export async function bindOverlay(stage: Stage) {
   stage.onDrag = (on) => void invoke("overlay_drag", { on });
   addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    void invoke("overlay_menu");
+    void invoke("overlay_menu", picker());
   });
 
   await listen<Room>("overlay-room", ({ payload }) => apply(payload));

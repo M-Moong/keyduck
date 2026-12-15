@@ -381,6 +381,10 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         "settings" => show_main(app, Some("settings")),
         "quit" => app.exit(0),
         id => {
+            if let Some(tool) = id.strip_prefix("tool-") {
+                let _ = app.emit("tool", tool);
+                return;
+            }
             let changed = match id.strip_prefix("size-") {
                 Some(size) => change_overlay(app, |s| s.overlay_size = size.into()),
                 None if id == "overlay" => change_overlay(app, |s| s.overlay = !s.overlay),
