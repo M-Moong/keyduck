@@ -2022,6 +2022,10 @@ number-flow {
   right: calc(var(--cut-right, 0px) + 6px);
   bottom: calc(50% + var(--box, 190px) / 2);
   margin: 0;
+  transition: opacity 0.4s;
+}
+:root[data-overlay] .say.gone {
+  opacity: 0;
 }
 :root[data-overlay][data-below] .say {
   top: calc(50% + var(--box, 190px) / 2 + 6px);

@@ -169,3 +169,19 @@ test("it dozes with far fewer frames, and a key wakes it", async ({ page }) => {
   expect(await motion(page)).not.toBe("sleep");
   expect(await frames(500)).toBeGreaterThan(15);
 });
+
+test("the line goes away after a few seconds and a new one brings it back", async ({ page }) => {
+  await overlay(page);
+  const bubble = page.locator(".say");
+  await emit(page, "milestone", { keys: 10000 });
+  await expect(bubble).toHaveCSS("opacity", "1");
+  await expect(bubble).toHaveCSS("opacity", "0", { timeout: 7000 });
+  await emit(page, "milestone", { keys: 20000 });
+  await expect(bubble).toHaveCSS("opacity", "1");
+});
+
+test("the dashboard's line stays", async ({ page }) => {
+  await open(page);
+  await page.waitForTimeout(5000);
+  await expect(page.locator(".say")).toHaveCSS("opacity", "1");
+});

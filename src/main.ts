@@ -126,6 +126,8 @@ let pendingMilestone: number | null = null; // milestone that arrived while hidd
 let idleTimer = 0;
 let lastSay = 0;
 let currentSay: { line: Line; goal: number } | null = null;
+const OVERLAY_SAY_MS = 4000; // over other apps a line does not stay up
+let sayTimer = 0;
 const bags: Partial<Record<Say, Bag<Line>>> = {};
 const hitBags: Record<string, Bag<Line>> = {};
 let hitStats: HitStats = { today: {}, total: {} };
@@ -188,6 +190,12 @@ function bubble(said: { line: Line; goal: number }) {
   currentSay = said;
   const el = $("say");
   const next = sayText(currentSay);
+  if (overlay) {
+    const box = el.parentElement!;
+    clearTimeout(sayTimer);
+    box.classList.remove("gone");
+    sayTimer = window.setTimeout(() => box.classList.add("gone"), OVERLAY_SAY_MS);
+  }
   if (el.textContent === next) return;
   el.textContent = next;
   anim(
