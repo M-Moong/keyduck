@@ -74,6 +74,7 @@ pub fn float_beside_apps(window: &tauri::WebviewWindow) {
     );
     // Hiding the app (⌘H, "Hide Others") would take the character with it, and it is nowhere else then.
     ns_window.setCanHide(false);
+    allow_over_the_top(ns_window);
     // What an NSPanel's non-activating style sets. Not public API: without it, a click activates Keyduck.
     unsafe {
         let object = &*(ptr as *const AnyObject);
@@ -81,6 +82,42 @@ pub fn float_beside_apps(window: &tauri::WebviewWindow) {
         if can.as_bool() {
             let _: () = msg_send![object, _setPreventsActivation: true];
         }
+    }
+}
+
+/// macOS pushes a window that reaches over the menu bar down under it. The character's window must reach over the top
+/// of the screen for the character to hang from it, so this one window is left where it is put.
+#[cfg(target_os = "macos")]
+fn allow_over_the_top(window: &objc2_app_kit::NSWindow) {
+    use objc2::runtime::{AnyClass, AnyObject, Imp, Sel};
+    use objc2::{class, ffi, msg_send, sel};
+    use objc2_foundation::NSRect;
+    use std::sync::atomic::{AtomicPtr, Ordering};
+
+    static FREE: AtomicPtr<AnyObject> = AtomicPtr::new(std::ptr::null_mut());
+
+    extern "C-unwind" fn constrain(this: &AnyObject, _: Sel, frame: NSRect, screen: *mut AnyObject) -> NSRect {
+        if std::ptr::eq(this, FREE.load(Ordering::Relaxed)) {
+            return frame;
+        }
+        // What AppKit does anyway, for the other windows of tao's class.
+        unsafe { msg_send![super(this, class!(NSWindow)), constrainFrameRect: frame, toScreen: screen] }
+    }
+
+    let object: &AnyObject = window;
+    FREE.store(object as *const AnyObject as *mut AnyObject, Ordering::Relaxed);
+    // Added to tao's class: giving this one window a class of its own makes AppKit abort when it is shown.
+    // The function has the signature AppKit declares, and the encoding says the same.
+    unsafe {
+        let class: &AnyClass = msg_send![object, class];
+        ffi::class_addMethod(
+            class as *const AnyClass as *mut AnyClass,
+            sel!(constrainFrameRect:toScreen:),
+            std::mem::transmute::<extern "C-unwind" fn(&AnyObject, Sel, NSRect, *mut AnyObject) -> NSRect, Imp>(
+                constrain,
+            ),
+            c"{CGRect={CGPoint=dd}{CGSize=dd}}@:{CGRect={CGPoint=dd}{CGSize=dd}}@".as_ptr(),
+        );
     }
 }
 

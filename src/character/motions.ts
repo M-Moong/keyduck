@@ -292,15 +292,16 @@ const defs = {
     afloat: true,
     fn(p, c) {
       const t = c.calm ? 0 : c.clock;
-      // Hands on the edge, the rest of it dangling under them.
-      stand(p, 0.9 + (c.walls.top ?? 1.55) - 2.05);
+      // Hands stay on the edge, the rest of it dangling under them, the head too.
+      const edge = 0.9 + (c.walls.top ?? 1.55);
+      stand(p, edge - 2.4);
       const sway = sin(t * 2.1);
       p.roll = sway * 0.12;
       p.x = sway * 0.1;
       p.sq = 0.09 + sin(t * 4.2) * 0.02;
       for (const s of ["L", "R"] as const) {
         const m = s === "L" ? -1 : 1;
-        hand(p, s, m * 0.95 - p.x, 2.05, 0.35, 1);
+        hand(p, s, m * 0.95, edge, 0.35);
         p[`f${s}x`] += p.x * 1.8;
         p[`f${s}y`] += 0.04 + max(0, sin(t * 3.1 + m * 1.4)) * 0.14;
       }

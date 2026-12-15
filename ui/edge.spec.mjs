@@ -95,3 +95,22 @@ test("the smallest character's bubble stays on screen with its tail on the chara
     }
   }
 });
+
+test("hanging from the top, its hands hold the edge and its head is under it", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 285 });
+  await at(page, { size: 105, top: 47 });
+  await expect.poll(() => motion(page)).toBe("hang");
+  await page.waitForTimeout(1200);
+  for (let i = 0; i < 6; i++) {
+    const [left, right, head] = await page.evaluate(() => {
+      const { ch, c } = window.__stage.show;
+      const edge = 0.9 + c.walls.top;
+      const tip = (l) => l.t.clone().applyMatrix4(ch.bones[l.i]).y - edge;
+      return [tip(ch.limbs.armL), tip(ch.limbs.armR), ch.headTop().y - edge];
+    });
+    expect(Math.abs(left)).toBeLessThan(0.1);
+    expect(Math.abs(right)).toBeLessThan(0.1);
+    expect(head).toBeLessThan(0);
+    await page.waitForTimeout(300);
+  }
+});
