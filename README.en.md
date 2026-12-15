@@ -151,7 +151,7 @@ Smart App Control or a company policy can block unsigned apps entirely. ([Micros
 | How do I uninstall? | **Quit** from the menu, delete the app (on Windows, uninstall it from Settings), then delete the data folder. |
 | I closed the window. Where is it? | Click the keyboard icon in the menu bar or tray, or open Keyduck again. On Windows it may hide behind **^**. |
 | How do I turn off the character on screen? | Turn off **Character on screen** in the menu bar or tray menu or in Settings, or right-click the character and choose **Hide overlay**. |
-| I closed the dashboard and a character appeared | That is expected. The character is in the dashboard while it is open, and on your screen once you close or minimize it. It is on by default. |
+| The dashboard is open and a character is on my screen too | That is expected. The character is both in the dashboard and over your apps, and they share one state (marks, exhaustion and so on). It is on by default. |
 | It disappears when I switch virtual desktops | (Windows) It may not follow you to other virtual desktops. On macOS it follows you to every Space. |
 | Can I see yesterday? | No, only today (hit totals are the exception). |
 | Which keys are counted? | Holding a key counts once. Modifier keys such as Shift, Control, Option, Command, Caps Lock and Fn are counted too. On Windows, Fn never reaches the computer, so it cannot be counted. |

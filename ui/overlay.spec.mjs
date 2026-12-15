@@ -259,3 +259,58 @@ test("the backend hears when the character is down or being treated", async ({ p
   await expect.poll(() => sent(page, "overlay_resting")).toEqual([{ on: true }]);
   await expect.poll(() => sent(page, "overlay_resting"), { timeout: 20000 }).toEqual([{ on: true }, { on: false }]);
 });
+
+test("both windows show the character: the one that does not keep the record still reacts to keys", async ({
+  page,
+}) => {
+  await overlay(page);
+  await emit(page, "tracking-changed", true);
+  await emit(page, "holder", "main"); // the dashboard keeps the record
+  await page.waitForTimeout(100);
+  expect(await page.evaluate(() => window.__stage.show.elsewhere)).toBe(true);
+  await page.evaluate(() => window.__mock.type(3));
+  expect(await motion(page)).not.toBe("idle");
+  // It records nothing: a blow-up leaves no mark here.
+  await page.evaluate(() => window.__mock.rage(100, { boom: true, care: 0 }));
+  expect(await page.evaluate(() => window.__stage.show.marked.length)).toBe(0);
+});
+
+test("what happens in one window is told to the other, and what the other tells is shown", async ({ page }) => {
+  await overlay(page);
+  await page.waitForTimeout(600); // what it started with is not told
+  expect(await sent(page, "sync")).toEqual([]);
+  const marks = ["head", "forehead", "temple", "belly", "hip"].map((spot) => ({ spot, kind: "plaster" }));
+  await page.evaluate((m) => {
+    localStorage.setItem("wounds.duck", JSON.stringify(m));
+    window.__stage.show.reload();
+  }, marks);
+  await expect.poll(() => sent(page, "sync")).toHaveLength(1);
+  expect((await sent(page, "sync"))[0]).toMatchObject({ to: "main", stage: { show: { marked: marks } } });
+  // A treatment started here is told.
+  await page.evaluate(() => window.__stage.treat(1, false, 5.2));
+  await expect.poll(async () => (await sent(page, "sync")).length).toBe(2);
+  expect((await sent(page, "sync"))[1].stage.cure).toMatchObject({ care: 1, hospital: false });
+  // And one told from there is taken, without being told back.
+  const before = (await sent(page, "sync")).length;
+  const state = await page.evaluate(() => window.__stage.snapshot());
+  state.show.marked = [{ spot: "belly", kind: "plaster" }];
+  state.cure = null;
+  await emit(page, "sync", { to: "overlay", stage: state });
+  expect(await page.evaluate(() => window.__stage.show.marked)).toEqual(state.show.marked);
+  await page.waitForTimeout(600);
+  expect(await sent(page, "sync")).toHaveLength(before);
+  // Meant for the other window: left alone.
+  await emit(page, "sync", { to: "main", stage: { ...state, show: { ...state.show, marked: [] } } });
+  expect(await page.evaluate(() => window.__stage.show.marked)).toHaveLength(1);
+});
+
+test("a weapon picked here is told to the other window; one told from there is taken without an echo", async ({
+  page,
+}) => {
+  await open(page);
+  await page.locator('#weapons [data-weapon="fish"]').click();
+  expect(await sent(page, "tool")).toEqual(["fish"]);
+  await emit(page, "tool", "plunger");
+  await expect(page.locator('#weapons [data-weapon="plunger"]')).toHaveAttribute("aria-pressed", "true");
+  expect(await sent(page, "tool")).toEqual(["fish"]);
+});

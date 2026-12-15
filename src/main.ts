@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
-import { listen } from "@tauri-apps/api/event";
+import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Key, Lang } from "./i18n";
 import {
@@ -436,8 +436,10 @@ function showTab(hits: boolean) {
 
 const WEAPON_KEY = "weapon"; // remembered in this window only
 const TOOLS = [...WEAPONS, "pet"] as const;
-function chooseWeapon(w: (typeof TOOLS)[number]) {
+function chooseWeapon(w: (typeof TOOLS)[number], tell = true) {
+  const changed = stage.tool !== w;
   stage.tool = w;
+  if (changed && tell) void emit("tool", w); // the other window has the same picker
   document
     .querySelectorAll<HTMLElement>("#weapons button")
     .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.weapon === w)));
@@ -1214,7 +1216,7 @@ async function init() {
     // Picked from the menu over the desktop: both windows with a character take it.
     await listen<string>("tool", ({ payload }) => {
       const tool = TOOLS.find((w) => w === payload);
-      if (tool) chooseWeapon(tool);
+      if (tool) chooseWeapon(tool, false);
     });
     if (overlay)
       await bindOverlay(stage, () => ({

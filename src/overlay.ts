@@ -8,6 +8,7 @@ import type { Stage } from "./character/stage";
 export const OVERLAY = "overlay";
 const BUBBLE = 90; // as in overlay.rs
 const SIDE = 60;
+const SYNC_MS = 250;
 const PROBE_MS = 150; // the character moves under a pointer that does not
 
 /** From the character's middle to the edges of the work area, and the side of its box. */
@@ -47,8 +48,24 @@ export let holding = true;
 export async function shareStage<Extra>(label: string, stage: Stage, page: Page<Extra>) {
   const take = (holder: string) => {
     holding = holder === label;
-    stage.setAway(!holding);
+    stage.setMirror(!holding);
   };
+  // Both windows show the character. What happens to it in one (a blow, a treatment, a mark) is told to the other.
+  const other = label === OVERLAY ? "main" : OVERLAY;
+  let told = "";
+  setInterval(() => {
+    const now = stage.syncKey;
+    if (now === told) return;
+    const first = !told; // what it started with is not news
+    told = now;
+    if (first || !now) return;
+    void emit("sync", { to: other, stage: stage.snapshot() });
+  }, SYNC_MS);
+  await listen<{ to: string; stage: ReturnType<Stage["snapshot"]> }>("sync", ({ payload }) => {
+    if (payload.to !== label) return;
+    stage.restore(payload.stage);
+    told = stage.syncKey;
+  });
   await listen<string>("holder", ({ payload }) => {
     if ((payload === label) === holding) return;
     if (holding) void emit("handoff", { to: payload, stage: stage.snapshot(), page: page.pack() });

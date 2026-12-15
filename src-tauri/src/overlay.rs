@@ -1,6 +1,7 @@
 //! The character over the desktop: a see-through window that never takes the keyboard. This file decides
 //! where it is and whether it shows; the page (src/overlay.ts) draws it and says where the pointer hits it.
-//! The character is on one window at a time: the dashboard's while that is open, this one otherwise.
+//! The character is on both windows when both are up; the state (marks, blows, treatment) is the holder's: the
+//! dashboard's while that is open, this one otherwise.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -480,7 +481,7 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
         let _ = app.emit("holder", holder);
     }
 
-    if holder == LABEL && (at.read.is_none_or(|t| t.elapsed() >= DISPLAYS_EVERY) || !at.shown) {
+    if enabled && (at.read.is_none_or(|t| t.elapsed() >= DISPLAYS_EVERY) || !at.shown) {
         let (displays, _) = panel::desktop(app)?;
         let signature = signature(&displays);
         if signature != at.signature {
@@ -499,7 +500,7 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
         at.read = Some(Instant::now());
     }
 
-    let visible = holder == LABEL && !at.centre.is_some_and(covered_by_fullscreen);
+    let visible = enabled && !at.centre.is_some_and(covered_by_fullscreen);
     if !visible {
         if std::mem::take(&mut at.shown) {
             os::hide(&window).map_err(|e| e.to_string())?;

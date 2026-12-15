@@ -428,9 +428,13 @@ export class Show {
 
   restore(s: ReturnType<Show["snapshot"]>) {
     if (s.who !== this.ch.id) return this.reload();
+    // One more mark while it rests: it shows when the care sticks it on, as it does where it was made.
+    const grew = this.resting && s.marked.length === this.marked.length + 1 ? s.marked[s.marked.length - 1].spot : null;
     this.marked = s.marked;
     wounds.save(storage(), this.ch.id, s.marked);
-    this.marks.set(s.marked);
+    this.fresh = grew;
+    this.mended = 0;
+    this.marks.set(s.marked, grew);
     this.patient = s.patient;
     this.brawl.restore(s.brawl);
     if (s.hurt) {

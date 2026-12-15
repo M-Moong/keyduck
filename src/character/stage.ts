@@ -55,7 +55,9 @@ export class Stage {
   private previewing: Blown | null = null;
   private lastCare = Math.floor(Math.random() * CARES);
   private marked = -1; // how many marks the character on the stage has, as last told
-  private away = false;
+  /** Another window keeps the record (marks, treatment); this one only shows it. */
+  private mirror = false;
+  private hitSeq = 0;
   private dozing = 0; // the timer to the next frame of a doze
   /** The pointer is down on the character. */
   pressed = false;
@@ -185,7 +187,7 @@ export class Stage {
   }
 
   keys(n: number) {
-    if (document.hidden || this.away) return;
+    if (document.hidden) return;
     if (this.show) {
       this.show.keys(Math.min(n, MAX_KEYS), KEY_SPAN);
       if (!calm.matches && !this.blown && !this.show.brawl.hits.down) {
@@ -202,19 +204,26 @@ export class Stage {
     this.wake();
   }
 
-  /** The character left for the other window, or is back. */
-  setAway(away: boolean) {
-    this.away = away;
-    if (this.show) this.show.elsewhere = away;
-    if (!away) {
-      this.show?.reload();
-    } else if (this.previewing) {
-      // A treatment goes with it.
-      this.previewing = null;
-      this.show?.rage(this.heat, this.blown);
-    }
+  /** This window keeps the record, or the other one does. */
+  setMirror(mirror: boolean) {
+    this.mirror = mirror;
+    if (this.show) this.show.elsewhere = mirror;
+    if (!mirror) this.show?.reload();
     this.marked = -1; // told anew
     this.wake();
+  }
+
+  /** What the other window has to be told about: it changes when something was recorded, hit or treated here. */
+  get syncKey() {
+    const show = this.show;
+    if (!show) return "";
+    return JSON.stringify([
+      show.marked,
+      show.patient,
+      this.previewing?.cure ? this.previewing.care : -1,
+      show.brawl.hits.down,
+      this.hitSeq,
+    ]);
   }
 
   /** What the other window needs to carry on; null before the character is there. */
@@ -309,7 +318,7 @@ export class Stage {
       this.bindPointer(canvas);
       show.brawl.onReport = (r) => this.report(r);
       show.setRunning(this.running);
-      show.elsewhere = this.away;
+      show.elsewhere = this.mirror;
       if (this.dozeAfter) show.sleepAfter = this.dozeAfter;
       await this.dress(show);
     } catch (e) {
@@ -533,6 +542,7 @@ export class Stage {
       if (!calm.matches) this.shake = r.boom ? [22, -18, 7] : [9, 12, -3];
     }
     if (r.type === "hit") {
+      this.hitSeq++;
       const c = this.canvas!.getBoundingClientRect();
       const h = this.host.getBoundingClientRect();
       // Kept off the edges, so the word is not cut off.
