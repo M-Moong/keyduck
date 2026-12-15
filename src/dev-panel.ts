@@ -44,6 +44,7 @@ type Act = [id: string, label: string, run: () => void];
 
 const NAMES: Record<MotionId, string> = {
   blown: "", // the care scenes drive this one
+  held: "들려서 버둥",
   idle: "대기",
   sleep: "잠",
   rest: "귀엽게 앉기",
@@ -421,7 +422,7 @@ export function mountDevPanel(h: DevHooks) {
     [
       "대기 · 쉬기",
       [
-        ...motions("idle", "greet"),
+        ...motions("idle", "greet", "held"),
         ...(Object.keys(FIDGETS) as (keyof typeof FIDGETS)[]).map((k): Act => [
           `fidget:${k}`,
           FIDGET_NAMES[k],

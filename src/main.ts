@@ -1,6 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Key, Lang } from "./i18n";
 import {
   $,
@@ -35,6 +36,7 @@ import { AMBULANCE_AT, KIT_AT, SPOTS, VISIT_FROM } from "./character/wounds";
 import { Stage } from "./character/stage";
 import { STILLS } from "./character/still";
 import { PictureError, savePicture } from "./picture";
+import { bindOverlay, holding, OVERLAY, shareStage } from "./overlay";
 import {
   greetings,
   HEAL_LINES,
@@ -142,6 +144,10 @@ let trackingSeq = 0;
 
 // The "모션 보기" panel: `pnpm dev`, and builds made with VITE_DEV_PANEL=1 (the e2e build). Never in a release.
 const DEV_PANEL = import.meta.env.DEV || !!import.meta.env.VITE_DEV_PANEL;
+
+// This page is also the character over the desktop (overlay.ts), with everything else hidden.
+let overlay = false;
+const DOZE_AFTER = 120; // seconds without input
 
 const clicksOf = (c: Counts) => c.left + c.right + c.middle;
 
@@ -432,17 +438,21 @@ function chooseWeapon(w: (typeof TOOLS)[number]) {
   }
 }
 
-function bindHits() {
-  document
-    .querySelectorAll<HTMLButtonElement>("#weapons button")
-    .forEach((b) => b.addEventListener("click", () => chooseWeapon(b.dataset.weapon as (typeof TOOLS)[number])));
+function savedWeapon() {
   let saved: string | null = null;
   try {
     saved = localStorage.getItem(WEAPON_KEY);
   } catch {
     // keep the palm
   }
-  chooseWeapon(TOOLS.find((w) => w === saved) ?? "hand");
+  return TOOLS.find((w) => w === saved) ?? "hand";
+}
+
+function bindHits() {
+  document
+    .querySelectorAll<HTMLButtonElement>("#weapons button")
+    .forEach((b) => b.addEventListener("click", () => chooseWeapon(b.dataset.weapon as (typeof TOOLS)[number])));
+  chooseWeapon(savedWeapon());
   $("tab-typing").addEventListener("click", () => showTab(false));
   $("tab-hits").addEventListener("click", () => showTab(true));
 }
@@ -454,8 +464,13 @@ function clock() {
 const greet = () => greetings(clock());
 
 function renderNumbers(animate = false) {
+  const cycle = Math.floor(counts.keys / MILESTONE);
+  if (counts.keys % MILESTONE >= 8000 && cycle !== nearCycle) {
+    nearCycle = cycle;
+    say("near", true);
+  }
+  if (overlay) return; // the numbers are not shown there
   const clicks = clicksOf(counts);
-  const into = counts.keys % MILESTONE;
   roll("keys", counts.keys, count(counts.keys), animate);
   const stats: [string, number, Shown][] = [
     ["clicks", clicks, count(clicks)],
@@ -468,11 +483,6 @@ function renderNumbers(animate = false) {
   roll("clk-m", counts.middle, count(counts.middle), animate);
   setText("compare", compare(counts.distance_m));
   renderProgress(counts.keys);
-  const cycle = Math.floor(counts.keys / MILESTONE);
-  if (into >= 8000 && cycle !== nearCycle) {
-    nearCycle = cycle;
-    say("near", true);
-  }
   renderSince();
   renderTop();
 }
@@ -516,6 +526,7 @@ function renderTop() {
 }
 
 function renderChart() {
+  if (overlay) return;
   const max = Math.max(1, ...hourly);
   const now = new Date().getHours();
   cols.forEach((col, h) => {
@@ -625,6 +636,7 @@ function renderSettings() {
     b.setAttribute("aria-pressed", String(b.dataset.lang === settings.language));
   });
   ($("milestones") as HTMLInputElement).checked = settings.milestone_notifications;
+  ($("overlay-on") as HTMLInputElement).checked = settings.overlay;
   document.querySelectorAll<HTMLButtonElement>(".tile").forEach((b) => {
     const on = b.dataset.char === settings.character;
     b.setAttribute("aria-checked", String(on));
@@ -905,13 +917,14 @@ function playMilestone(keys: number) {
 
 // A milestone seen while hidden or unfocused plays once, on the next focus.
 function flushMilestone() {
-  if (pendingMilestone === null || document.hidden) return;
+  if (pendingMilestone === null || document.hidden || !holding) return;
   const keys = pendingMilestone;
   pendingMilestone = null;
   playMilestone(keys);
 }
 
 function applyPermission(p: Permission) {
+  if (overlay) return;
   if (p === "denied") {
     if (view !== "onboarding") {
       $("open-perm").dataset.i18n = "openSettings";
@@ -1017,6 +1030,9 @@ function bindUi() {
     $("tab-hours").setAttribute("aria-expanded", String(open));
     root.toggleAttribute("data-hours", open);
   });
+  $("overlay-on").addEventListener("change", (e) => {
+    void saveSettings({ ...settings, overlay: (e.target as HTMLInputElement).checked });
+  });
   $("milestones").addEventListener("change", (e) => {
     void saveSettings({
       ...settings,
@@ -1050,7 +1066,11 @@ function bindUi() {
 async function init() {
   if (import.meta.env.DEV && !("__TAURI_INTERNALS__" in window))
     (await import("./dev-mock")).installMock(new URLSearchParams(location.search));
+  const label = getCurrentWindow().label;
+  overlay = label === OVERLAY;
+  if (overlay) root.dataset.overlay = "";
   stage = new Stage($("stage"));
+  if (overlay) stage.dozeAfter = DOZE_AFTER;
   if (DEV_PANEL) Object.assign(window, { __stage: stage, __spots: SPOTS }); // for looking at motions from a test page and from pnpm e2e
   stage.onReport = onReport;
   stage.onPoke = () => (blown ? sayResting("patient") : running ? sayHit("hit") : say("stopped", true));
@@ -1067,7 +1087,7 @@ async function init() {
   $("kit").addEventListener("click", treat);
   buildTiles();
   bindHits();
-  if (DEV_PANEL)
+  if (DEV_PANEL && !overlay)
     (await import("./dev-panel")).mountDevPanel({
       stage,
       care: playCare,
@@ -1089,7 +1109,9 @@ async function init() {
       listen<Rage>("rage", (e) => onRage(e.payload)),
       listen<string>("last-key", (e) => showLastKey(e.payload)),
       listen<{ keys: number }>("milestone", (e) => {
-        if (document.hidden || !document.hasFocus()) pendingMilestone = e.payload.keys;
+        // The window the character is on celebrates. The overlay is never focused.
+        if (!holding) pendingMilestone = null;
+        else if (document.hidden || (!overlay && !document.hasFocus())) pendingMilestone = e.payload.keys;
         else playMilestone(e.payload.keys);
       }),
       listen<string>("tracking-error", () => {
@@ -1098,7 +1120,14 @@ async function init() {
       }),
       listen<boolean>("tracking-changed", (e) => setRunning(e.payload)),
       listen<Permission>("permission-changed", (e) => applyPermission(e.payload)),
+      listen<Settings>("settings-changed", (e) => {
+        settings = e.payload;
+        applyLang(settings.language);
+        applyLayout();
+        void applyLook();
+      }),
       listen<string>("navigate", (e) => {
+        if (overlay) return;
         if (e.payload === "settings") {
           showView("settings");
           say("settings", true);
@@ -1130,7 +1159,7 @@ async function init() {
   } catch {
     // assume granted when the status command is unavailable
   }
-  if (perm === "denied") {
+  if (perm === "denied" && !overlay) {
     showView("onboarding");
   } else {
     await loadDashboard();
@@ -1138,6 +1167,29 @@ async function init() {
   }
   // A rest may be under way: the window can be opened at any time.
   await invoke<Rage>("get_rage").then(onRage, () => {});
+
+  try {
+    await shareStage(label, stage, {
+      // Timers of the doctor's talk stop here and start again there.
+      pack: () => {
+        visit.forEach(clearTimeout);
+        const milestone = pendingMilestone;
+        pendingMilestone = null;
+        return { milestone };
+      },
+      unpack: ({ milestone }) => {
+        chooseWeapon(savedWeapon()); // chosen in the dashboard
+        if (stage.visiting !== null) startVisit(stage.visiting);
+        updateKit();
+        if (!overlay) void loadHits();
+        pendingMilestone ??= milestone;
+        flushMilestone();
+      },
+    });
+    if (overlay) await bindOverlay(stage);
+  } catch (e) {
+    showError(String(e));
+  }
 }
 
 void init();

@@ -1,5 +1,14 @@
 // Director: turns key presses into motions and blends between them.
-import { Matrix4, Mesh, MeshPhysicalMaterial, MeshStandardMaterial, PlaneGeometry, Vector3, type Light } from "three";
+import {
+  Matrix4,
+  Mesh,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  PlaneGeometry,
+  Vector3,
+  WebGLRenderTarget,
+  type Light,
+} from "three";
 import { PetHand } from "./pethand";
 import { Brawl } from "./brawl";
 import { Change } from "./change";
@@ -72,6 +81,10 @@ export class Show {
   /** Percent of the rage gauge. */
   heat = 0;
   private resting: Blown | null = null;
+  /** The character is on the other window: what happens to it is that window's to keep. */
+  elsewhere = false;
+  /** Seconds without input before it dozes off. */
+  sleepAfter = SLEEP_AFTER;
   private held = false;
   private running = true;
   private pause: Pause = "rest";
@@ -219,7 +232,7 @@ export class Show {
       if (was) this.rest.hide();
       this.patient = null;
       // Not when the window was opened in the middle of one: that mark is already there.
-      if (!resting.preview && this.rest.elapsed(resting) < 2) this.mark(resting.care);
+      if (!this.elsewhere && !resting.preview && this.rest.elapsed(resting) < 2) this.mark(resting.care);
       this.brawl.reset();
       this.due = [];
       this.held = false;
@@ -255,7 +268,7 @@ export class Show {
 
   /** The treatment takes everything off, once, if the one on the stage is the one it was for. */
   cure() {
-    if (this.patient !== this.ch.id) return;
+    if (this.elsewhere || this.patient !== this.ch.id) return;
     this.patient = null;
     this.marked = [];
     wounds.save(storage(), this.ch.id, this.marked);
@@ -283,6 +296,79 @@ export class Show {
       this.brawl.busy ||
       this.pet.shown
     );
+  }
+
+  /** Nothing but slow breathing left to draw, and no input for a while. */
+  get dozing() {
+    const { group } = MOTIONS[this.id];
+    const still =
+      this.id === "sleep" || ((group === "paused" || group === "idle") && this.now - this.lastStir > this.sleepAfter);
+    return still && !this.fid && !this.face && this.change.phase === "done" && !this.airborne && !this.pet.shown;
+  }
+
+  /** Picked up over the desktop, or put down again. A resting one is carried as it is. */
+  lift(on: boolean) {
+    if (on) {
+      if (!this.resting && !this.away) this.play("held");
+    } else if (this.id === "held") {
+      if (this.brawl.hits.down) this.play("down");
+      else this.home();
+      this.ch.kick("s", 5);
+    }
+  }
+
+  /** Where `px`, `py` of the canvas is on the character itself or its keyboard. Draws one pixel aside to see. */
+  solid(px: number, py: number) {
+    const { r, cam } = this.st;
+    const { width, height } = this.frame;
+    if (px < 0 || py < 0 || px >= width || py >= height) return false;
+    const view = { ...cam.view! };
+    const target = r.getRenderTarget();
+    const clear = r.autoClear;
+    cam.setViewOffset(view.fullWidth, view.fullHeight, view.offsetX + px, view.offsetY + py, 1, 1);
+    r.setRenderTarget((this.probe ??= new WebGLRenderTarget(1, 1)));
+    r.clear();
+    r.autoClear = false;
+    r.render(this.ch.root, cam);
+    r.render(this.kb.group, cam);
+    const at = new Uint8Array(4);
+    r.readRenderTargetPixels(this.probe, 0, 0, 1, 1, at);
+    r.autoClear = clear;
+    r.setRenderTarget(target);
+    cam.setViewOffset(view.fullWidth, view.fullHeight, view.offsetX, view.offsetY, view.width, view.height);
+    return at[3] > 127;
+  }
+  private probe?: WebGLRenderTarget;
+
+  /** What another window needs to carry on with this character. */
+  snapshot() {
+    return {
+      who: this.ch.id,
+      marked: this.marked,
+      patient: this.patient,
+      // Lying, sulking or crying goes on where it was.
+      hurt: MOTIONS[this.id].group === "hurt" ? { id: this.id, age: this.c.t } : null,
+      brawl: this.brawl.snapshot(),
+    };
+  }
+
+  restore(s: ReturnType<Show["snapshot"]>) {
+    if (s.who !== this.ch.id) return this.reload();
+    this.marked = s.marked;
+    wounds.save(storage(), this.ch.id, s.marked);
+    this.marks.set(s.marked);
+    this.patient = s.patient;
+    this.brawl.restore(s.brawl);
+    if (s.hurt) {
+      this.play(s.hurt.id);
+      this.c.t = s.hurt.age;
+    } else if (MOTIONS[this.id].group === "hurt") this.home();
+  }
+
+  /** The marks as last saved: another window may have added or taken off some. */
+  reload() {
+    this.marked = wounds.load(storage(), this.ch.id);
+    this.marks.set(this.marked);
   }
 
   /** Back to what it does when left alone. */
@@ -400,7 +486,13 @@ export class Show {
     this.hopCap = 0;
     // The keycap just hops; the work goes on with the next key after the change.
     const beaten = this.brawl.typed();
-    if (!beaten && !this.away && group !== "party" && (!WORKING.includes(group) || tier !== group || this.dwell > 7))
+    if (
+      !beaten &&
+      !this.away &&
+      group !== "party" &&
+      group !== "held" &&
+      (!WORKING.includes(group) || tier !== group || this.dwell > 7)
+    )
       this.play(this.calm ? (tier === "slow" ? "hold" : "drum") : this.pick(tier));
     c.side = -c.side;
     c.hits++;
@@ -462,13 +554,14 @@ export class Show {
     const next = this.mood.step(this.now, this.heat);
     this.dwell += dt;
     // Whatever else happened (another character, a pause), the rest goes on.
-    if (this.resting && (this.running || this.resting.cure) && this.id !== "blown" && !this.away) this.play("blown");
+    if (this.resting && (this.running || this.resting.cure) && this.id !== "blown" && this.id !== "held" && !this.away)
+      this.play("blown");
     if (m.dur && this.c.t > m.dur) {
       this.home();
     } else if (WORKING.includes(m.group) && next) {
       if (next === "idle") this.mood.tier = null;
       this.play(next === "idle" ? "idle" : this.calm ? "pant" : this.pick("pant"));
-    } else if (this.id === "idle" && this.now - this.lastStir > SLEEP_AFTER) this.play("sleep");
+    } else if (this.id === "idle" && this.now - this.lastStir > this.sleepAfter) this.play("sleep");
     if (this.now > this.lookNext) {
       this.lookTo =
         Math.random() < 0.4 ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.4) * 1.1 };

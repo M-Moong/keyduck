@@ -1,0 +1,171 @@
+// The character over the desktop: the page of the "overlay" window, and the hand-over with the dashboard.
+import { expect, test } from "@playwright/test";
+import { open, rectOf } from "./helpers.mjs";
+
+const SIZE = { width: 320, height: 370 }; // the window at the medium size (overlay.rs)
+const MID = { x: 160, y: 185 };
+const roomy = { size: 190, left: 700, right: 700, top: 500, bottom: 500 };
+
+const emit = (page, event, payload) => page.evaluate(([e, p]) => window.__mock.emit(e, p), [event, payload]);
+const sent = (page, cmd) => page.evaluate((c) => window.__mock.sent.filter(([x]) => x === c).map(([, a]) => a), cmd);
+const motion = (page) => page.evaluate(() => window.__stage.show.id);
+
+async function overlay(page, query = "") {
+  await page.setViewportSize(SIZE);
+  await open(page, `&window=overlay${query}`);
+  // Its listeners are up once it follows a room.
+  await expect(async () => {
+    await emit(page, "overlay-room", roomy);
+    expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--box"))).toBe("190px");
+  }).toPass();
+  await emit(page, "holder", "overlay");
+}
+
+test("only the character, its bubble and the first-aid button are there", async ({ page }) => {
+  await overlay(page);
+  for (const sel of [".topbar", ".controls", ".sheet", "#weapons"]) await expect(page.locator(sel)).toBeHidden();
+  await expect(page.locator("#say")).toBeVisible();
+  expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
+});
+
+test("clicks are caught on the character only", async ({ page }) => {
+  await overlay(page);
+  await emit(page, "overlay-cursor", [6, 6]);
+  expect(await sent(page, "overlay_hit")).toEqual([]);
+  await emit(page, "overlay-cursor", [MID.x, MID.y]);
+  expect(await sent(page, "overlay_hit")).toEqual([{ solid: true }]);
+  await emit(page, "overlay-cursor", [300, 355]);
+  expect(await sent(page, "overlay_hit")).toEqual([{ solid: true }, { solid: false }]);
+});
+
+test("the bubble and the button turn to the side with room, and the character stays", async ({ page }) => {
+  await overlay(page);
+  const stage = await rectOf(page, "#stage");
+  const layout = async (room) => {
+    await emit(page, "overlay-room", { ...roomy, ...room });
+    return {
+      say: await rectOf(page, ".say span"),
+      kit: await rectOf(page, "#kit"),
+      stage: await rectOf(page, "#stage"),
+    };
+  };
+  // Five marks, and the first-aid kit shows up.
+  await page.evaluate(() => {
+    const marks = ["head", "forehead", "temple", "belly", "hip"].map((spot) => ({ spot, kind: "plaster" }));
+    localStorage.setItem("wounds.duck", JSON.stringify(marks));
+    window.__stage.show.reload();
+  });
+  await expect(page.locator("#kit")).toBeVisible();
+
+  const usual = await layout({});
+  expect(usual.say.b).toBeLessThanOrEqual(stage.t);
+  expect(usual.kit.l).toBeGreaterThanOrEqual(stage.r);
+
+  const top = await layout({ top: 95 });
+  expect(top.say.t).toBeGreaterThanOrEqual(stage.b);
+  expect(top.stage).toEqual(stage);
+
+  // 95 pt from the right edge: the window's last 65 px are off the screen.
+  const right = await layout({ right: 95 });
+  expect(right.say.r).toBeLessThanOrEqual(SIZE.width - 65);
+  expect(right.kit.r).toBeLessThanOrEqual(stage.l);
+  expect(right.stage).toEqual(stage);
+
+  const left = await layout({ left: 95 });
+  expect(left.say.l).toBeGreaterThanOrEqual(65);
+  expect(left.kit.l).toBeGreaterThanOrEqual(stage.r);
+});
+
+test("the three sizes frame the character in a smaller or larger box", async ({ page }) => {
+  await overlay(page);
+  for (const [size, window] of [
+    [140, { width: 320, height: 320 }],
+    [260, { width: 380, height: 440 }],
+  ]) {
+    await page.setViewportSize(window);
+    await emit(page, "overlay-room", { ...roomy, size });
+    expect((await rectOf(page, "#stage")).w).toBe(size);
+    const canvas = await rectOf(page, "#stage > canvas");
+    expect([canvas.l, canvas.t, canvas.w, canvas.h]).toEqual([0, 0, window.width, window.height]);
+  }
+});
+
+test("a short press hits, a drag picks it up", async ({ page }) => {
+  await overlay(page);
+  await page.mouse.click(MID.x, MID.y);
+  await expect.poll(async () => (await page.evaluate(() => window.__stage.show.brawl.busy)) || false).toBe(true);
+  expect(await sent(page, "overlay_drag")).toEqual([]);
+
+  await page.mouse.move(MID.x, MID.y);
+  await page.mouse.down();
+  await page.mouse.move(MID.x + 3, MID.y);
+  expect(await sent(page, "overlay_drag")).toEqual([]);
+  await page.mouse.move(MID.x + 30, MID.y + 10);
+  await expect.poll(() => motion(page)).toBe("held");
+  await page.evaluate(() => window.__mock.type(5));
+  expect(await motion(page)).toBe("held");
+  await page.mouse.up();
+  expect(await sent(page, "overlay_drag")).toEqual([{ on: true }, { on: false }]);
+  expect(await motion(page)).not.toBe("held");
+});
+
+test("a right click opens the menu", async ({ page }) => {
+  await overlay(page);
+  await page.mouse.click(MID.x, MID.y, { button: "right" });
+  expect(await sent(page, "overlay_menu")).toHaveLength(1);
+});
+
+test("the dashboard gives the character up with what happened to it", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    localStorage.setItem("wounds.duck", JSON.stringify([{ spot: "head", kind: "plaster" }]));
+    const { show } = window.__stage;
+    show.reload();
+    show.brawl.hits.daze = 1000;
+    show.brawl.strike("hand", 0, 0, 0, 0);
+  });
+  await emit(page, "holder", "overlay");
+  const [handed] = await sent(page, "handoff");
+  expect(handed.to).toBe("overlay");
+  expect(handed.stage.show.marked).toHaveLength(1);
+
+  // Away, a blow-up leaves no mark here: that is for the window the character is on.
+  await page.evaluate(() => window.__mock.rage(100, { boom: true, care: 0 }));
+  expect(await page.evaluate(() => window.__stage.show.marked.length)).toBe(1);
+});
+
+test("the overlay carries on with what was handed to it", async ({ page }) => {
+  await overlay(page);
+  await emit(page, "holder", "main");
+  await emit(page, "holder", "overlay");
+  const state = await page.evaluate(() => window.__stage.snapshot());
+  state.show.marked = [{ spot: "belly", kind: "plaster" }];
+  state.show.brawl.hits = { ...state.show.brawl.hits, down: 8, grudge: 15 };
+  state.show.hurt = { id: "down", age: 2 };
+  await emit(page, "handoff", { to: "overlay", stage: state, page: { milestone: null } });
+  expect(await motion(page)).toBe("down");
+  expect(await page.evaluate(() => window.__stage.show.brawl.hits.down)).toBe(true);
+  expect(await page.evaluate(() => window.__stage.show.marked)).toEqual(state.show.marked);
+});
+
+test("it dozes with far fewer frames, and a key wakes it", async ({ page }) => {
+  await overlay(page);
+  await page.evaluate(() => {
+    const { show } = window.__stage;
+    show.sleepAfter = 0.3;
+    const draw = show.draw.bind(show);
+    window.__frames = 0;
+    show.draw = () => (window.__frames++, draw());
+  });
+  await expect.poll(() => page.evaluate(() => window.__stage.show.dozing), { timeout: 20_000 }).toBe(true);
+  const frames = async (ms) => {
+    await page.evaluate(() => (window.__frames = 0));
+    await page.waitForTimeout(ms);
+    return page.evaluate(() => window.__frames);
+  };
+  await page.waitForTimeout(800);
+  expect(await frames(1000)).toBeLessThanOrEqual(7);
+  await page.evaluate(() => window.__mock.type(3));
+  expect(await motion(page)).not.toBe("sleep");
+  expect(await frames(500)).toBeGreaterThan(15);
+});

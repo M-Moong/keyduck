@@ -6,6 +6,7 @@
 // char=duck|dog|cat, pic (an own picture is set),
 // update=latest|available (otherwise the check fails, as with no readable release),
 // demo (a plausible working day for the README pictures; window.__mock.type(n) then presses n keys),
+// window=overlay (the page of the character over the desktop; window.__mock.holder, room and cursor drive it),
 // race (paused at launch; tracking-changed(true) arrives while the first get_dashboard is still in flight).
 type Handler = (event: { event: string; id: number; payload: unknown }) => void;
 
@@ -93,7 +94,13 @@ export function installMock(params: URLSearchParams) {
     character: params.get("char") ?? "duck",
     layout: params.get("layout") === "hud" ? "hud" : "default",
     picture: params.has("pic") ? { id: 1, zoom: 1, x: 0, y: 0 } : null,
+    overlay: true,
+    overlay_size: "medium",
   };
+  const label = params.get("window") ?? "main";
+  // What the page told the backend about the character over the desktop, for the tests to read.
+  const sent: [string, unknown][] = [];
+  const note = (cmd: string) => (args: unknown) => void sent.push([cmd, args]);
   let picture = params.has("pic") ? samplePicture() : new Uint8Array();
 
   const emit = (event: string, payload: unknown) =>
@@ -182,6 +189,10 @@ export function installMock(params: URLSearchParams) {
     stop_tracking: () => setRunning(false),
     open_permission_settings: () => undefined,
     open_main: () => undefined,
+    get_overlay: () => ({ holder: "main", room: null }),
+    overlay_hit: note("overlay_hit"),
+    overlay_drag: note("overlay_drag"),
+    overlay_menu: note("overlay_menu"),
     hide_panel: () => undefined,
     send_test_notification: () =>
       params.has("testfail") ? Promise.reject("mock: notification not allowed") : undefined,
@@ -201,7 +212,7 @@ export function installMock(params: URLSearchParams) {
 
   Object.assign(window, {
     __TAURI_INTERNALS__: {
-      metadata: { currentWindow: { label: "main" }, currentWebview: { label: "main", windowLabel: "main" } },
+      metadata: { currentWindow: { label }, currentWebview: { label, windowLabel: label } },
       transformCallback(cb: Handler) {
         const id = nextId++;
         handlers.set(id, cb);
@@ -216,6 +227,10 @@ export function installMock(params: URLSearchParams) {
           return Promise.resolve(args.handler);
         }
         if (cmd === "plugin:event|unlisten") return Promise.resolve();
+        if (cmd === "plugin:event|emit") {
+          note(args.event)(args.payload);
+          return Promise.resolve(emit(args.event, args.payload));
+        }
         const fn = commands[cmd];
         if (!fn) return Promise.reject(`mock: unknown command ${cmd}`);
         // Race: the read answers 150ms late with the snapshot it took at call time (running false).
@@ -230,6 +245,8 @@ export function installMock(params: URLSearchParams) {
 
   Object.assign(window, {
     __mock: {
+      sent,
+      emit,
       rage(heat: number, rest: { boom: boolean; care: number } | null = null, left = 20_000) {
         emit("rage", { heat, rest, left });
       },

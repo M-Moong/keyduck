@@ -123,6 +123,18 @@ export class Brawl {
     this.tears = this.freeze = this.gloved = this.lumpLeft = this.patchLeft = 0;
   }
 
+  /** What a blow has left behind, for another window to carry on from. */
+  snapshot() {
+    const { tears, gloved, lumpLeft, lumpX, patchLeft, patchAt } = this;
+    return { hits: this.hits.save(this.now), tears, gloved, lumpLeft, lumpX, patchLeft, patchAt };
+  }
+
+  restore({ hits, ...left }: ReturnType<Brawl["snapshot"]>) {
+    this.reset();
+    this.hits.load(this.now, hits);
+    Object.assign(this, left);
+  }
+
   /** `x`, `y` as in Show.locate; `px`, `py` are only handed back for the words on screen. `only`: this style. */
   strike(weapon: Weapon, x: number, y: number, px: number, py: number, only?: string) {
     const { show } = this;

@@ -53,6 +53,35 @@ pub fn float_over_fullscreen(window: &tauri::WebviewWindow) {
     ns_window.setLevel(NSStatusWindowLevel);
 }
 
+/// The character over the desktop: on every Space but not over another app's full screen one, out of the window
+/// switcher, and a click on it must not bring Keyduck forward, or the keyboard would leave the app being typed in.
+#[cfg(target_os = "macos")]
+pub fn float_beside_apps(window: &tauri::WebviewWindow) {
+    use objc2::runtime::{AnyObject, Bool};
+    use objc2::{msg_send, sel};
+    use objc2_app_kit::{NSWindow, NSWindowCollectionBehavior};
+
+    let Ok(ptr) = window.ns_window() else {
+        return;
+    };
+    // The pointer is the NSWindow of a window Tauri created on the main thread (setup).
+    let ns_window: &NSWindow = unsafe { &*(ptr as *const NSWindow) };
+    ns_window.setCollectionBehavior(
+        NSWindowCollectionBehavior::CanJoinAllSpaces
+            | NSWindowCollectionBehavior::Stationary
+            | NSWindowCollectionBehavior::IgnoresCycle
+            | NSWindowCollectionBehavior::FullScreenNone,
+    );
+    // What an NSPanel's non-activating style sets. Not public API: without it, a click activates Keyduck.
+    unsafe {
+        let object = &*(ptr as *const AnyObject);
+        let can: Bool = msg_send![object, respondsToSelector: sel!(_setPreventsActivation:)];
+        if can.as_bool() {
+            let _: () = msg_send![object, _setPreventsActivation: true];
+        }
+    }
+}
+
 /// e2e build only: the window is shown (so the page renders and animates) but fully transparent and click-through,
 /// above every other window (so none of them counts as covering it and WebKit keeps animating).
 #[cfg(all(feature = "e2e", target_os = "macos"))]

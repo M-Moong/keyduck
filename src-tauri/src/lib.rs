@@ -1,6 +1,7 @@
 mod db;
 mod input;
 mod native;
+mod overlay;
 mod panel;
 mod picture;
 mod placement;
@@ -47,13 +48,14 @@ pub struct TrayItems {
     dist: MenuItem<tauri::Wry>,
     wheel: MenuItem<tauri::Wry>,
     toggle: CheckMenuItem<tauri::Wry>,
+    overlay: CheckMenuItem<tauri::Wry>,
     dashboard: MenuItem<tauri::Wry>,
     settings: MenuItem<tauri::Wry>,
     quit: MenuItem<tauri::Wry>,
 }
 
 /// The tray menu texts, top to bottom. The wording follows src/i18n.ts.
-fn menu_labels(language: &str, total: &Delta, running: bool) -> [String; 8] {
+fn menu_labels(language: &str, total: &Delta, running: bool) -> [String; 9] {
     let keys = group_thousands(total.keys);
     let clicks = group_thousands(total.left + total.right + total.middle);
     let meters = px_to_meters(total.move_px);
@@ -65,6 +67,7 @@ fn menu_labels(language: &str, total: &Delta, running: bool) -> [String; 8] {
             format!("마우스 이동: {meters:.1} m"),
             format!("휠: {turns:.1}바퀴"),
             if running { "지켜보는 중 👀" } else { "딴짓 중" }.into(),
+            "화면에 캐릭터 띄우기".into(),
             "대시보드 열기".into(),
             "설정".into(),
             "종료".into(),
@@ -76,6 +79,7 @@ fn menu_labels(language: &str, total: &Delta, running: bool) -> [String; 8] {
             format!("Mouse: {meters:.1} m"),
             format!("Wheel: {turns:.1} turns"),
             if running { "Watching 👀" } else { "Slacking off" }.into(),
+            "Character on screen".into(),
             "Open dashboard".into(),
             "Settings".into(),
             "Quit".into(),
@@ -85,7 +89,7 @@ fn menu_labels(language: &str, total: &Delta, running: bool) -> [String; 8] {
 
 fn show_menu(app: &AppHandle, language: &str, total: &Delta, running: bool) {
     let Some(m) = app.try_state::<TrayItems>() else { return };
-    let [keys, clicks, dist, wheel, toggle, dashboard, settings, quit] = menu_labels(language, total, running);
+    let [keys, clicks, dist, wheel, toggle, over, dashboard, settings, quit] = menu_labels(language, total, running);
     let items = [
         (&m.keys, keys),
         (&m.clicks, clicks),
@@ -100,6 +104,9 @@ fn show_menu(app: &AppHandle, language: &str, total: &Delta, running: bool) {
     }
     let _ = m.toggle.set_text(toggle);
     let _ = m.toggle.set_checked(running);
+    let _ = m.overlay.set_text(over);
+    let shown = app.try_state::<overlay::Overlay>().is_some_and(|o| o.enabled());
+    let _ = m.overlay.set_checked(shown);
 }
 
 /// Reads today's counts and writes the whole menu: at launch and when the language changes.
@@ -154,6 +161,9 @@ pub struct Settings {
     layout: String,
     /// The user's own face picture, if one is saved.
     picture: Option<picture::Placed>,
+    /// The character over the desktop: on or off, and "small", "medium" or "large".
+    overlay: bool,
+    overlay_size: String,
 }
 
 struct Today {
@@ -273,6 +283,11 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
             .map_err(err)?
             .unwrap_or_else(|| "default".into()),
         picture: picture::load(conn).map_err(err)?,
+        // On until turned off.
+        overlay: db::get_setting(conn, "overlay").map_err(err)?.is_none_or(|v| v == "1"),
+        overlay_size: db::get_setting(conn, "overlay_size")
+            .map_err(err)?
+            .unwrap_or_else(|| "medium".into()),
     })
 }
 
@@ -286,6 +301,30 @@ fn show_main(app: &AppHandle, navigate: Option<&str>) {
     if let Some(page) = navigate {
         let _ = app.emit("navigate", page);
     }
+}
+
+/// A change from the tray or the character's own menu: saved, and told to the windows.
+fn change_overlay(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let mut settings = load_settings(&state.db.lock().unwrap())?;
+    change(&mut settings);
+    save_overlay(&state.db.lock().unwrap(), &settings)?;
+    apply_settings(app, &settings);
+    Ok(())
+}
+
+fn save_overlay(conn: &Connection, settings: &Settings) -> Result<(), String> {
+    let on = if settings.overlay { "1" } else { "0" };
+    db::set_setting(conn, "overlay", on).map_err(|e| e.to_string())?;
+    db::set_setting(conn, "overlay_size", &settings.overlay_size).map_err(|e| e.to_string())
+}
+
+fn apply_settings(app: &AppHandle, settings: &Settings) {
+    app.state::<overlay::Overlay>()
+        .set(settings.overlay, &settings.overlay_size);
+    show_name(app, &settings.language);
+    refresh_menu(app, &settings.language);
+    let _ = app.emit("settings-changed", settings);
 }
 
 fn on_menu(app: &AppHandle, event: MenuEvent) {
@@ -303,7 +342,17 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         "dashboard" => show_main(app, Some("dashboard")),
         "settings" => show_main(app, Some("settings")),
         "quit" => app.exit(0),
-        _ => {}
+        id => {
+            let changed = match id.strip_prefix("size-") {
+                Some(size) => change_overlay(app, |s| s.overlay_size = size.into()),
+                None if id == "overlay" => change_overlay(app, |s| s.overlay = !s.overlay),
+                None if id == "overlay-hide" => change_overlay(app, |s| s.overlay = false),
+                None => Ok(()),
+            };
+            if let Err(e) = changed {
+                eprintln!("failed to change the character on screen: {e}");
+            }
+        }
     }
 }
 
@@ -432,6 +481,9 @@ fn counts_on_screen(app: &AppHandle) -> bool {
     ["main", panel::LABEL].iter().any(|label| on_screen(app, label))
 }
 
+/// The character over the desktop dozes after this long without input; until then it reacts as fast as a window.
+const OVERLAY_AWAKE: Duration = Duration::from_secs(120);
+
 fn on_screen(app: &AppHandle, label: &str) -> bool {
     app.get_webview_window(label)
         .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
@@ -459,6 +511,7 @@ fn spawn_ticker(app: AppHandle) {
         let mut visible = false;
         let mut seen_date = db::local_now().0;
         let mut last_sent: Option<(u32, CountsPayload)> = None;
+        let mut typed = (state.pending.typed(), Instant::now());
         loop {
             let until_beat = next_beat.saturating_duration_since(Instant::now());
             std::thread::sleep(if visible {
@@ -469,7 +522,12 @@ fn spawn_ticker(app: AppHandle) {
             let beat = Instant::now() >= next_beat;
             if beat {
                 next_beat = (next_beat + BEAT).max(Instant::now());
-                visible = counts_on_screen(&app);
+                let keys = state.pending.typed();
+                if keys != typed.0 {
+                    typed = (keys, Instant::now());
+                }
+                visible =
+                    counts_on_screen(&app) || (typed.1.elapsed() < OVERLAY_AWAKE && on_screen(&app, overlay::LABEL));
             }
 
             let running = state.tracker.lock().unwrap().is_some();
@@ -721,6 +779,9 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
     if !["default", "hud"].contains(&settings.layout.as_str()) {
         return Err(format!("unknown layout: {}", settings.layout));
     }
+    if !overlay::SIZES.contains(&settings.overlay_size.as_str()) {
+        return Err(format!("unknown size: {}", settings.overlay_size));
+    }
     let settings = {
         let conn = state.db.lock().unwrap();
         db::set_setting(&conn, "layout", &settings.layout).map_err(|e| e.to_string())?;
@@ -731,11 +792,10 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
         if let Some(p) = &settings.picture {
             picture::place(&conn, p).map_err(|e| e.to_string())?;
         }
+        save_overlay(&conn, &settings)?;
         load_settings(&conn)?
     };
-    show_name(&app, &settings.language);
-    refresh_menu(&app, &settings.language);
-    let _ = app.emit("settings-changed", &settings);
+    apply_settings(&app, &settings);
     Ok(())
 }
 
@@ -810,7 +870,13 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let conn = db::open(dir.join("desktrace.sqlite"))?;
-            let language = load_settings(&conn)?.language;
+            let Settings {
+                language,
+                overlay: over,
+                overlay_size,
+                ..
+            } = load_settings(&conn)?;
+            app.manage(overlay::Overlay::new(over, overlay_size));
             app.manage(AppState {
                 app: app.handle().clone(),
                 db: Arc::new(Mutex::new(conn)),
@@ -828,6 +894,7 @@ pub fn run() {
             let dist = item("dist", false)?;
             let wheel = item("wheel", false)?;
             let toggle = CheckMenuItem::with_id(app, "toggle", "", true, false, None::<&str>)?;
+            let over = CheckMenuItem::with_id(app, "overlay", "", true, false, None::<&str>)?;
             let dashboard = item("dashboard", true)?;
             let settings = item("settings", true)?;
             let quit = item("quit", true)?;
@@ -838,6 +905,7 @@ pub fn run() {
                 .item(&wheel)
                 .separator()
                 .item(&toggle)
+                .item(&over)
                 .item(&dashboard)
                 .item(&settings)
                 .separator()
@@ -867,6 +935,7 @@ pub fn run() {
                 dist,
                 wheel,
                 toggle,
+                overlay: over,
                 dashboard,
                 settings,
                 quit,
@@ -895,6 +964,11 @@ pub fn run() {
             update::spawn_check(app.handle().clone());
             panel::create(app.handle())?;
             app.manage(panel::PanelState::default());
+            // Not under e2e, which must not put anything on the screen.
+            if !cfg!(feature = "e2e") {
+                overlay::create(app.handle())?;
+                overlay::spawn(app.handle().clone());
+            }
             spawn_ticker(app.handle().clone());
             spawn_tray(app.handle().clone());
             Ok(())
@@ -920,7 +994,11 @@ pub fn run() {
             get_hits,
             add_hit,
             get_rage,
-            clear_records
+            clear_records,
+            overlay::get_overlay,
+            overlay::overlay_hit,
+            overlay::overlay_drag,
+            overlay::overlay_menu
         ])
         .build(tauri::generate_context!())
         .expect("error while running Keyduck")
@@ -969,6 +1047,7 @@ mod tests {
                 "마우스 이동: 0.0 m",
                 "휠: 4.2바퀴",
                 "지켜보는 중 👀",
+                "화면에 캐릭터 띄우기",
                 "대시보드 열기",
                 "설정",
                 "종료"
@@ -982,6 +1061,7 @@ mod tests {
                 "Mouse: 0.0 m",
                 "Wheel: 4.2 turns",
                 "Slacking off",
+                "Character on screen",
                 "Open dashboard",
                 "Settings",
                 "Quit"

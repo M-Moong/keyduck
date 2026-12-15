@@ -1970,3 +1970,76 @@ number-flow {
     opacity: 0.8;
   }
 }
+
+/* The character over the desktop (overlay.ts): the window is see-through and holds only the character, its bubble
+   and the first-aid button. The character's box stays in the middle; --cut-* is the window's part off screen. */
+:root[data-overlay],
+:root[data-overlay] body {
+  background: transparent;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+:root[data-overlay] :is(.topbar, .controls, .sheet, .weapons, #error, #toast, .confirm) {
+  display: none !important;
+}
+:root[data-overlay] :is(.app, .scene) {
+  display: block;
+  position: static;
+  width: 100vw;
+  height: 100vh;
+  padding: 0;
+  overflow: visible;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+:root[data-overlay] .scene::before,
+:root[data-overlay] .scene::after {
+  content: none;
+}
+:root[data-overlay] .arena {
+  position: static;
+}
+:root[data-overlay] .stage {
+  position: absolute;
+  left: calc(50% - var(--box, 190px) / 2);
+  top: calc(50% - var(--box, 190px) / 2);
+  width: var(--box, 190px);
+  height: var(--box, 190px);
+}
+/* The whole window, so that confetti and dust have room. */
+:root[data-overlay] .stage canvas:not(.still canvas) {
+  inset: auto;
+  left: calc(var(--box, 190px) / 2 - 50vw);
+  top: calc(var(--box, 190px) / 2 - 50vh);
+  width: 100vw;
+  height: 100vh;
+}
+:root[data-overlay] .say {
+  position: absolute;
+  left: calc(var(--cut-left, 0px) + 6px);
+  right: calc(var(--cut-right, 0px) + 6px);
+  bottom: calc(50% + var(--box, 190px) / 2);
+  margin: 0;
+}
+:root[data-overlay][data-below] .say {
+  top: calc(50% + var(--box, 190px) / 2 + 6px);
+  bottom: auto;
+}
+:root[data-overlay][data-below] .say span::after {
+  top: -6px;
+  bottom: auto;
+}
+:root[data-overlay] .say:has(#say:empty) {
+  visibility: hidden;
+}
+:root[data-overlay] .kit {
+  left: calc(50% + var(--box, 190px) / 2 + 6px);
+  right: auto;
+  bottom: calc(50% - var(--box, 190px) / 2);
+}
+:root[data-overlay][data-kit-left] .kit {
+  left: auto;
+  right: calc(50% + var(--box, 190px) / 2 + 6px);
+}

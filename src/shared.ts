@@ -14,6 +14,9 @@ export interface Settings {
   layout: "default" | "hud";
   /** The user's own face picture and how it is placed; null shows the normal face. */
   picture: { id: number; zoom: number; x: number; y: number } | null;
+  /** The character over the desktop, and its size. */
+  overlay: boolean;
+  overlay_size: "small" | "medium" | "large";
 }
 export const DEFAULTS: Settings = {
   language: "en",
@@ -21,6 +24,8 @@ export const DEFAULTS: Settings = {
   character: "duck",
   layout: "default",
   picture: null,
+  overlay: true,
+  overlay_size: "medium",
 };
 
 export const MILESTONE = 10_000;

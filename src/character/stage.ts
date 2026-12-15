@@ -25,6 +25,8 @@ const QUIET_GAP_MS = 10.5;
 
 type Shapes = Record<string, Shape>;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
+const DOZE_MS = 200; // between frames while it dozes over the desktop
+const DRAG_PX = 5;
 
 export class Stage {
   private still: Still;
@@ -49,6 +51,14 @@ export class Stage {
   private previewing: Blown | null = null;
   private lastCare = Math.floor(Math.random() * CARES);
   private marked = -1; // how many marks the character on the stage has, as last told
+  private away = false;
+  private dozing = 0; // the timer to the next frame of a doze
+  /** The pointer is down on the character. */
+  pressed = false;
+  /** Seconds without input before it dozes, and frames are far apart from then on. Only over the desktop. */
+  dozeAfter = 0;
+  /** A drag picks the character up instead of turning the stage. */
+  onDrag?: (on: boolean) => void;
 
   constructor(private host: HTMLElement) {
     this.still = new Still(host);
@@ -166,7 +176,7 @@ export class Stage {
   }
 
   keys(n: number) {
-    if (document.hidden) return;
+    if (document.hidden || this.away) return;
     if (this.show) {
       this.show.keys(Math.min(n, MAX_KEYS), KEY_SPAN);
       if (!calm.matches && !this.blown && !this.show.brawl.hits.down) {
@@ -180,6 +190,68 @@ export class Stage {
         this.shake = this.shake.map((v, i) => Math.max(-SHAKE[i] * w, Math.min(SHAKE[i] * w, v + kick[i] * w)));
       }
     } else this.still.squash();
+    this.wake();
+  }
+
+  /** The character left for the other window, or is back. */
+  setAway(away: boolean) {
+    this.away = away;
+    if (this.show) this.show.elsewhere = away;
+    if (!away) {
+      this.show?.reload();
+    } else if (this.previewing) {
+      // A treatment goes with it.
+      this.previewing = null;
+      this.show?.rage(this.heat, this.blown);
+    }
+    this.marked = -1; // told anew
+    this.wake();
+  }
+
+  /** What the other window needs to carry on; null before the character is there. */
+  snapshot() {
+    const cure = this.previewing?.cure ? this.previewing : null;
+    return {
+      lastCare: this.lastCare,
+      show: this.show?.snapshot() ?? null,
+      cure: cure && { care: cure.care, hospital: cure.hospital, left: cure.until - performance.now() },
+    };
+  }
+
+  restore({ lastCare, show, cure }: ReturnType<Stage["snapshot"]>) {
+    this.lastCare = lastCare;
+    if (!this.show || !show) return;
+    this.show.restore(show);
+    if (cure && cure.left > 0 && !this.blown) {
+      const { left, ...rest } = cure;
+      this.previewing = { boom: false, ...rest, preview: true, cure: true, until: performance.now() + left };
+      this.rage(this.heat, this.previewing);
+      this.show.patient = show.patient;
+    }
+    this.wake();
+  }
+
+  /** Seconds into the rest a doctor's treatment is, or null when there is none. */
+  get visiting() {
+    const cure = this.previewing;
+    return cure?.cure && cure.hospital ? 20 - (cure.until - performance.now()) / 1000 : null;
+  }
+
+  /** Whether the point of the window is on the character. */
+  solid(x: number, y: number) {
+    if (this.show && this.canvas) {
+      const c = this.canvas.getBoundingClientRect();
+      return this.show.solid(x - c.x, y - c.y);
+    }
+    const h = this.still.el.getBoundingClientRect();
+    return x >= h.left && x < h.right && y >= h.top && y < h.bottom;
+  }
+
+  /** Where the pointer is, for the petting hand: a window that is never focused does not hear it move. */
+  point(x: number, y: number, on: boolean) {
+    if (!this.show || !this.canvas || this.chosen !== "pet") return;
+    const c = this.canvas.getBoundingClientRect();
+    this.show.pet.point(x - c.x, y - c.y, on);
     this.wake();
   }
 
@@ -228,6 +300,8 @@ export class Stage {
       this.bindPointer(canvas);
       show.brawl.onReport = (r) => this.report(r);
       show.setRunning(this.running);
+      show.elsewhere = this.away;
+      if (this.dozeAfter) show.sleepAfter = this.dozeAfter;
       await this.dress(show);
     } catch (e) {
       console.warn("3D stage unavailable, showing the still picture", e);
@@ -366,6 +440,8 @@ export class Stage {
   private bindPointer(canvas: HTMLCanvasElement) {
     let from: number | null = null;
     let moved = false;
+    let start = [0, 0]; // on the screen: the window itself moves under the pointer
+    let held = false;
     const where = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
       return { px: e.clientX - r.x, py: e.clientY - r.y };
@@ -390,6 +466,8 @@ export class Stage {
       if (e.button !== 0) return;
       from = e.clientX;
       moved = false;
+      start = [e.screenX, e.screenY];
+      this.pressed = true;
       canvas.setPointerCapture(e.pointerId);
       if (this.chosen === "pet") {
         track(e);
@@ -397,6 +475,14 @@ export class Stage {
       }
     });
     canvas.addEventListener("pointermove", (e) => {
+      if (this.onDrag) {
+        if (held || from === null || Math.hypot(e.screenX - start[0], e.screenY - start[1]) <= DRAG_PX) return;
+        held = moved = true;
+        if (this.show) this.show.pet.down = false;
+        this.show?.lift(true);
+        this.onDrag(true);
+        return this.wake();
+      }
       if (this.chosen === "pet") return;
       if (from === null || !this.show) return;
       moved ||= Math.abs(e.clientX - from) > 5;
@@ -412,11 +498,18 @@ export class Stage {
         else this.stir(2.4);
       }
       from = null;
+      this.pressed = false;
+      if (held) {
+        held = false;
+        this.show?.lift(false);
+        this.onDrag?.(false);
+      }
       if (this.show) this.show.orbitTo = 0;
       this.wake();
     };
     canvas.addEventListener("pointerup", end);
     canvas.addEventListener("pointercancel", end);
+    canvas.addEventListener("lostpointercapture", end);
   }
 
   // The words over the stage and the shake of a critical; the rest is up to the page.
@@ -460,7 +553,7 @@ export class Stage {
     window.setTimeout(() => el.remove(), kind === "healed" ? 1700 : 1100);
   }
 
-  private resize() {
+  resize() {
     if (!this.show || !this.canvas) return;
     const c = this.canvas.getBoundingClientRect();
     const h = this.host.getBoundingClientRect();
@@ -495,22 +588,31 @@ export class Stage {
   // One frame for each refresh of the screen, about 60 a second while only waiting. The motions go by the time
   // that passed, whatever the rate.
   private next() {
-    if (!document.hidden && !this.raf) this.raf = requestAnimationFrame(this.tick);
+    if (document.hidden || this.raf || this.dozing) return;
+    if (this.dozeAfter && this.show?.dozing)
+      this.dozing = window.setTimeout(() => {
+        this.dozing = 0;
+        this.raf = requestAnimationFrame(this.tick);
+      }, DOZE_MS);
+    else this.raf = requestAnimationFrame(this.tick);
   }
 
   private sleep() {
     cancelAnimationFrame(this.raf);
-    this.raf = 0;
+    clearTimeout(this.dozing);
+    this.raf = this.dozing = 0;
   }
 
   // Something the user can see happens: from the next refresh on, one frame for each.
   private wake() {
     this.fastUntil = performance.now() + FAST_MS;
+    clearTimeout(this.dozing);
+    this.dozing = 0;
     this.start();
   }
 
   private start() {
-    if (!this.show || this.raf || document.hidden) return;
+    if (!this.show || this.raf || this.dozing || document.hidden) return;
     // After a pause the clock starts anew instead of jumping.
     this.last = Math.max(this.last, performance.now() - 50);
     this.next();

@@ -10,7 +10,7 @@ import { clamp, lerp, smooth } from "./sdf";
 import { BOILING, HOT, WARM } from "./mood";
 
 export type Group =
-  "idle" | "paused" | "slow" | "normal" | "fast" | "pant" | "collapse" | "party" | "greet" | "hurt" | "blown";
+  "idle" | "paused" | "slow" | "normal" | "fast" | "pant" | "collapse" | "party" | "greet" | "hurt" | "blown" | "held";
 export interface Cue {
   ch: Character;
   kb: Keyboard;
@@ -225,6 +225,34 @@ export function wear(p: Pose, c: Cue, heat: number) {
 const defs = {
   // The gauge filled: rest.ts moves the character while this one stands.
   blown: { group: "blown", deaf: true, tall: 0.5, fn() {} },
+
+  // Picked up over the desktop: off the ground and the keyboard, legs kicking and arms flailing.
+  held: {
+    group: "held",
+    deaf: true,
+    tall: 0.4,
+    fn(p, c) {
+      const k = smooth(0, 0.2, c.t);
+      const t = c.calm ? 0 : c.t;
+      p.y += 0.42 * k;
+      p.sq -= 0.06 * k; // stretched out by its own weight
+      p.roll = sin(t * 6) * 0.12;
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        const kick = sin(t * 15 + (m * PI) / 2);
+        p[`f${s}y`] += (0.34 + kick * 0.16) * k;
+        p[`f${s}z`] += kick * 0.22 * k;
+        hand(p, s, m * 1.15, 1.05 + sin(t * 18 + m) * 0.28, 0.45, 1);
+      }
+      p.brow = 1;
+      p.browA = -1;
+      p.open = 1.15;
+      p.mouth = 0.65;
+      p.earL = p.earR = -0.6;
+      p.tailUp = -0.5;
+      p.wag = sin(t * 12) * 0.7;
+    },
+  },
 
   // ───────── waiting
   idle: {

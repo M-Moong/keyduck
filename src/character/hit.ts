@@ -101,6 +101,27 @@ export class Hits {
     return null;
   }
 
+  /** For another window to carry on from: the times as they stand from `now`. */
+  save(now: number) {
+    const left = (until: number) => (until > 0 ? until - now : 0);
+    return {
+      combo: this.combo,
+      daze: this.daze,
+      koAt: this.koAt,
+      last: this.last - now,
+      down: left(this.downUntil),
+      grudge: left(this.grudgeUntil),
+    };
+  }
+  load(now: number, s: ReturnType<Hits["save"]>) {
+    this.combo = s.combo;
+    this.daze = s.daze;
+    this.koAt = s.koAt;
+    this.last = now + s.last;
+    this.downUntil = s.down && now + s.down;
+    this.grudgeUntil = s.grudge && now + s.grudge;
+  }
+
   /** Petting makes up at once; so does another character. */
   reset() {
     if (this.down) this.koAt = this.draw(); // petted up from a KO
