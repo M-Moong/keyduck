@@ -148,3 +148,19 @@ test("hud: the hits tab shows its records inside the window", async ({ page }) =
   await page.click("#tab-typing");
   await expect(page.locator("#page-typing > .hero")).toBeVisible();
 });
+
+test("settings: scrolled to the end, the last card keeps the sheet's bottom padding", async ({ page }) => {
+  await resize(page, 800, 700);
+  await open(page);
+  await page.evaluate(() => document.querySelector("#devpanel")?.remove()); // as it ships
+  await page.click("#open-settings");
+  await settled(page);
+  const end = await page.evaluate(() => {
+    const sheet = document.querySelector(".sheet");
+    sheet.scrollTop = sheet.scrollHeight;
+    const card = document.querySelector("#update").closest(".row-set").getBoundingClientRect();
+    return { card: card.bottom, sheet: sheet.getBoundingClientRect().bottom, view: innerHeight };
+  });
+  expect(end.sheet).toBe(end.view);
+  expect(end.sheet - end.card).toBeGreaterThanOrEqual(20);
+});

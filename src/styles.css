@@ -698,6 +698,8 @@ button:focus-visible,
 }
 #settings {
   margin: 0;
+  /* Not shrunk to the sheet: its cards would overflow it, and the sheet's bottom padding is not counted for what overflows. */
+  flex: none;
 }
 .page-title {
   flex: none;
