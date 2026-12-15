@@ -86,6 +86,27 @@ function heartGeometry() {
   });
 }
 
+/** A rounded cross, about 1 across: the sign of getting better. */
+function plusGeometry() {
+  const c = new Outline();
+  const a = 0.32;
+  [
+    [-a, 1],
+    [a, 1],
+    [a, a],
+    [1, a],
+    [1, -a],
+    [a, -a],
+    [a, -1],
+    [-a, -1],
+    [-a, -a],
+    [-1, -a],
+    [-1, a],
+    [-a, a],
+  ].forEach(([x, y], i) => c[i ? "lineTo" : "moveTo"](x, y));
+  return new ExtrudeGeometry(c, { depth: 0.2, bevelSize: 0.12, bevelThickness: 0.14, bevelSegments: 6 });
+}
+
 class Pool {
   private m: InstancedMesh;
   private a: Particle[];
@@ -157,6 +178,7 @@ export class Fx {
   private conf: Pool;
   private zz: Pool;
   private heart: Pool;
+  private plus: Pool;
   /** Everything the particles are drawn with. */
   readonly group = new Group();
   private soul = new Group();
@@ -205,6 +227,12 @@ export class Fx {
       heartGeometry(),
       soft("#ff5d84", { roughness: 0.3, clearcoat: 1, emissive: "#ff2d62", emissiveIntensity: 0.2 }),
       16,
+    );
+    this.plus = new Pool(
+      g,
+      plusGeometry(),
+      soft("#35c977", { roughness: 0.3, emissive: "#17a356", emissiveIntensity: 0.35 }),
+      24,
     );
     const ink = new MeshStandardMaterial({ color: "#3b4a5c", roughness: 0.5 });
     const add = (geo: BufferGeometry, m: Material, x = 0, y = 0, z = 0, sx = 1, sy = 1) => {
@@ -365,6 +393,18 @@ export class Fx {
     });
   }
 
+  /** Green crosses rising off whatever is getting better; gentle, so reduced motion keeps them. */
+  heal(p: Vector3, n = 1) {
+    for (let i = 0; i < n; i++)
+      this.plus.add({
+        p: V(p.x + rnd(0.3), p.y + rnd(0.2), p.z + 0.2),
+        v: V(rnd(0.25), 0.55 + Math.random() * 0.45, 0),
+        life: 1.2,
+        s: 0.09 + Math.random() * 0.05,
+        sway: 0.2,
+      });
+  }
+
   party(n: number) {
     if (this.calm) return;
     const c = ["#f0622f", "#ffc63c", "#39b27c", "#8fdcbb", "#ffffff", "#ff8fb0"];
@@ -393,6 +433,8 @@ export class Fx {
     this.soul.visible = this.haunted;
     this.haunted = false;
     this.zz.step(dt);
-    return [this.puff, this.drop, this.star, this.conf, this.heart].reduce((n, pool) => n + pool.step(dt), 0) > 0;
+    return (
+      [this.puff, this.drop, this.star, this.conf, this.heart, this.plus].reduce((n, pool) => n + pool.step(dt), 0) > 0
+    );
   }
 }

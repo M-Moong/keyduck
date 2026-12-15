@@ -295,6 +295,12 @@ export class Rest {
     return !!b.cure && this.elapsed(b) >= (b.hospital ? VISIT_FROM + CURE_AT : BACK);
   }
 
+  /** How far a treatment has got with the marks, 0 to 1: the doctor's pats, or the middle of one's own care. */
+  healed(b: Blown) {
+    const u = this.elapsed(b) - careFrom(b);
+    return b.hospital ? clamp((u - 8.8) / (CURE_AT - 8.8)) : clamp((u - 2) / 10.5);
+  }
+
   elapsed(b: Blown) {
     return clamp(LONG - (b.until - performance.now()) / 1000, 0, LONG);
   }
@@ -444,7 +450,8 @@ export class Rest {
       const press = n < 3 ? bump((t % 3.4) / 1.4) : 0;
       if (n % 2) hand(p, "L", lerp(-1.18, -0.7, press), lerp(0.14, 0.9, press), lerp(0.45, 1, press), 1);
       else hand(p, "R", lerp(1.18, 0.7, press), lerp(0.14, 1.1, press), lerp(0.45, 0.9, press), 1);
-      p.happy = t > 10.5 ? 1 : 0;
+      p.sq -= press * 0.09;
+      p.happy = t > 10.5 || press > 0.6 ? 1 : 0;
       p.brow = t > 10.5 ? 0 : 1;
       p.browA = -1;
       p.mouth = 0.15 + press * 0.3;
@@ -453,6 +460,13 @@ export class Rest {
       p.mouth = 0.2 + b * 0.05;
       p.bx = sin(c.clock * 1.1) * 0.05;
       p.earL = p.earR = -0.8;
+      // Every so often the cold gets to it.
+      const shiver = bump((t % 2.6) / 0.8);
+      p.x += c.calm ? 0 : sin(c.clock * 38) * 0.05 * shiver;
+      p.squint = shiver > 0.3 ? 1 : 0;
+      p.happy = shiver > 0.3 ? 0 : 1;
+      p.sq -= shiver * 0.07;
+      if (every(0.3)) this.fx.steam(headPoint(c, (Math.random() - 0.5) * 1.1), 0.7, 0, "#bfe8ff");
     } else if (id === 2) {
       // Winds the bandage round its wrist.
       const wind = smooth(0.5, 1, t) * smooth(11, 10, t);
@@ -521,6 +535,11 @@ export class Rest {
       p.kz = 2;
       hand(p, "L", -1.3, 0.62, 0.55, 1);
       hand(p, "R", 1.3, 0.62, 0.55, 1);
+      const slap = bump((t % 2.4) / 0.6);
+      p.hRy += slap * 0.55;
+      p.roll = sin(c.clock * 1.3) * 0.07;
+      if (t > 1 && Math.floor((t - 0.45) / 2.4) !== Math.floor((t - 0.45 - c.dt) / 2.4))
+        this.fx.spray(1.15, 0.8, 0.5, 1);
       if (every(0.22)) this.fx.steam(new Vector3((Math.random() - 0.5) * 2.4, 0.75, (Math.random() - 0.2) * 1.2), 0.8);
     } else if (id === 8) {
       const u = (t % 2.6) / 2.6;
@@ -561,6 +580,8 @@ export class Rest {
     const caring = !!b && t >= from && t <= BACK;
     const { props } = this;
     this.visiting = !!b && b.hospital && t >= from;
+    if (caring && b!.cure && !b!.hospital && Math.floor(t / 0.6) !== Math.floor((t - dt) / 0.6))
+      this.fx.heal(ch.bodyPoint((Math.random() - 0.5) * 1.8, 0.4 + Math.random() * 0.9, 0.9));
     if (this.visiting) this.visit.place(dt, ch, now, t - from);
     else this.visit.hide();
     ch.root.updateMatrix();
@@ -592,8 +613,8 @@ export class Rest {
       o.matrix.multiply(M.makeTranslation(0, 0, 0.05)).multiply(M.makeRotationZ(tilt));
       o.matrixWorldNeedsUpdate = true;
     };
-    const place = (o: { matrix: Matrix4 }, at: number) => {
-      const k = max(1e-3, smooth(at, at + 0.2, u)) * 1.35;
+    const place = (o: { matrix: Matrix4 }, at: number, size = 1.35) => {
+      const k = max(1e-3, smooth(at, at + 0.2, u)) * size;
       o.matrix.multiply(M.makeScale(k, k, k));
     };
     if (id === 0)
@@ -605,7 +626,7 @@ export class Rest {
         const o = props.plasters.children[i] as Group;
         o.visible = u > 0.7 + i * 3.4;
         stick(o, x, y, a);
-        place(o, 0.7 + i * 3.4);
+        place(o, 0.7 + i * 3.4, 2.1);
       });
     else if (id === 1) {
       props.ice.position.set(top.x, top.y - 0.12 + bump(u / 0.5) * 0.5, top.z);
@@ -616,7 +637,8 @@ export class Rest {
       const inward = ch.bodyPoint(-0.8, 0.74, 0.05).sub(wrist).normalize();
       props.bandage.children.forEach((o, i) => {
         o.visible = u > 1.5 + i * 1.7;
-        o.position.copy(wrist).addScaledVector(inward, 0.1 + i * 0.075);
+        o.position.copy(wrist).addScaledVector(inward, 0.1 + i * 0.09);
+        o.scale.setScalar(1.3);
         o.lookAt(o.position.clone().add(inward).applyMatrix4(ch.root.matrix));
       });
     } else if (id === 3) {

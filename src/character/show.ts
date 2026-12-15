@@ -78,6 +78,7 @@ export class Show {
   private fresh: wounds.Spot | null = null;
   /** Who is being treated and still has the marks on. */
   patient: string | null = null;
+  private mended = 0; // marks the running treatment has taken off the picture
   /** Percent of the rage gauge. */
   heat = 0;
   private resting: Blown | null = null;
@@ -227,6 +228,11 @@ export class Show {
     this.heat = heat;
     const was = this.resting;
     this.resting = resting;
+    // A treatment given up half way leaves every mark where it was.
+    if (this.mended && (!resting || resting !== was)) {
+      this.mended = 0;
+      this.marks.set(this.marked);
+    }
     // A real blow-up in the middle of a preview starts over.
     if (resting && (!was || (was.preview && !resting.preview))) {
       if (was) this.rest.hide();
@@ -264,6 +270,17 @@ export class Show {
     wounds.save(storage(), this.ch.id, next);
     this.fresh = next[next.length - 1].spot;
     this.marks.set(next, this.fresh);
+  }
+
+  // The marks go one by one as the treatment works; the record is cleared only when it is done.
+  private mend(b: Blown) {
+    if (!b.cure || this.elsewhere || this.patient !== this.ch.id) return;
+    const n = Math.floor(this.rest.healed(b) * this.marked.length);
+    if (n <= this.mended) return;
+    this.mended = n;
+    this.marks.set(this.marked.slice(n));
+    this.ch.kick("s", 2.2);
+    this.fx.heal(this.ch.headTop(), 4);
   }
 
   /** The treatment takes everything off, once, if the one on the stage is the one it was for. */
@@ -641,7 +658,10 @@ export class Show {
     }
     this.marks.after(this.ch, dt, !this.away && this.ch.root.visible);
     this.pauseProps.after(this.away ? null : this.id, this.ch, c.t);
-    if (this.resting && this.id === "blown" && this.rest.cured(this.resting)) this.cure();
+    if (this.resting && this.id === "blown") {
+      this.mend(this.resting);
+      if (this.rest.cured(this.resting)) this.cure();
+    }
     this.airborne = this.fx.step(dt);
     this.shadows(p);
     this.tall += ((MOTIONS[this.id].tall ?? 0) - this.tall) * ease(dt, 7);
