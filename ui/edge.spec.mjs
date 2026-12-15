@@ -1,6 +1,6 @@
 // The character put against an edge of the screen (over the desktop).
 import { expect, test } from "@playwright/test";
-import { open } from "./helpers.mjs";
+import { open, shots } from "./helpers.mjs";
 
 const far = { size: 190, left: 700, right: 700, top: 500, bottom: 500, walls: [true, true, true, true] };
 const emit = (page, event, payload) => page.evaluate(([e, p]) => window.__mock.emit(e, p), [event, payload]);
@@ -66,4 +66,32 @@ test("thrown keycaps come back off the edge of the screen", async ({ page }) => 
     return { most, wall: kb.walls.right };
   });
   expect(far.most).toBeLessThanOrEqual(far.wall + 0.01);
+});
+
+test("the smallest character's bubble stays on screen with its tail on the character", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 285 });
+  const texts = ["네?", "깃털 하나 안 빠졌거든요?", "오늘은 어제보다 훨씬 더 많이 두드렸네요, 조금 쉬어도 괜찮아요!"];
+  for (const [name, edges] of [
+    ["right", { right: 44, bottom: 46 }],
+    ["left", { left: 44, bottom: 46 }],
+    ["top-right", { right: 44, top: 47 }],
+    ["middle", {}],
+  ]) {
+    await at(page, { size: 105, ...edges });
+    for (const [i, text] of texts.entries()) {
+      const b = await page.evaluate((t) => {
+        const say = document.querySelector("#say");
+        say.textContent = t;
+        const r = say.getBoundingClientRect();
+        const tail = r.left + parseFloat(getComputedStyle(say, "::after").left);
+        return { l: r.left, r: r.right, tail };
+      }, text);
+      const label = `${name} ${text}`;
+      expect(b.l, label).toBeGreaterThanOrEqual(160 - (edges.left ?? 160) + 5.9);
+      expect(b.r, label).toBeLessThanOrEqual(160 + (edges.right ?? 160) - 5.9);
+      expect(Math.abs(b.tail - 160), label).toBeLessThan(1);
+      if (name === "middle") expect(Math.abs((b.l + b.r) / 2 - 160), label).toBeLessThan(1);
+      if (process.env.E2E_SHOT) await page.screenshot({ path: `${shots}/bubble-${name}-${i}.png` });
+    }
+  }
 });

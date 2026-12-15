@@ -2033,7 +2033,19 @@ number-flow {
   right: calc(var(--cut-right, 0px) + 6px);
   bottom: calc(50% + var(--box, 190px) / 2);
   margin: 0;
+  justify-content: flex-start;
   transition: opacity 0.4s;
+  /* Over the character's middle, moved only as far as the edge of the screen makes it. 50% and 100% are of the bubble. */
+  --middle: calc(50vw - var(--cut-left, 0px) - 6px);
+  --shift: clamp(0px, var(--middle) - 50%, 100vw - var(--cut-left, 0px) - var(--cut-right, 0px) - 12px - 100%);
+}
+:root[data-overlay] .say span {
+  translate: var(--shift);
+}
+/* The tail stays on the character, short of the round corners. */
+:root[data-overlay] .say span::after {
+  left: clamp(24px, var(--middle) - var(--shift), 100% - 24px);
+  z-index: -1; /* behind the words */
 }
 :root[data-overlay] .say.gone {
   opacity: 0;
