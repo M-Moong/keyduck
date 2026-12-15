@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 추가
+
+- macOS에서 `brew install --cask m-moong/keyduck/keyduck`로 설치할 수 있어요. 새 버전을 릴리스하면 Homebrew와 winget에도 자동으로 올려요.
+
 ## [1.4.0] — 2026-12-11
 
 ### 추가

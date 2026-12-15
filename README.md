@@ -68,6 +68,12 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 
 위의 버튼이나 [최신 릴리스](https://github.com/M-Moong/keyduck/releases/latest)에서 내려받아요.
 
+macOS는 [Homebrew](https://brew.sh/ko/)로도 설치할 수 있어요. 처음 열 때의 경고는 똑같이 뜨니, 아래 2번부터 따라 해 주세요.
+
+```sh
+brew install --cask m-moong/keyduck/keyduck
+```
+
 **왜 경고가 뜨나요?** 개인 개발자라 유료 인증서 서명이 없어서예요. 소스는 이 저장소에 모두 공개돼 있어요. **이 저장소에서 받은 파일일 때만** 계속해 주세요.
 
 ### macOS: 경고 넘기고 권한 켜기

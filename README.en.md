@@ -68,6 +68,12 @@ macOS (Apple Silicon · Intel) · Windows (64-bit)
 
 Use the buttons above or the [latest release](https://github.com/M-Moong/keyduck/releases/latest).
 
+On macOS you can also install with [Homebrew](https://brew.sh). The first-launch warning is the same, so continue from step 2 below.
+
+```sh
+brew install --cask m-moong/keyduck/keyduck
+```
+
 **Why the warning?** This is made by an individual developer and is not signed with a paid certificate. All the source is public in this repository. Continue **only if you downloaded it from here**.
 
 ### macOS: get past the warning and grant permission
