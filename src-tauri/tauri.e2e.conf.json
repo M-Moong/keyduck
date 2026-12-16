@@ -7,7 +7,7 @@
     "security": {
       "capabilities": [
         "default",
-        { "identifier": "e2e", "windows": ["main"], "permissions": ["wdio-webdriver:default"] }
+        { "identifier": "e2e", "windows": ["main"], "permissions": ["wdio-webdriver:default", "core:window:allow-set-position", "core:window:allow-set-size"] }
       ]
     }
   },
