@@ -28,6 +28,15 @@ test("only the character, its bubble and the first-aid button are there", async 
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
 });
 
+test("the game HUD layout does not move the character on screen", async ({ page }) => {
+  await overlay(page, "&layout=hud");
+  const stage = await rectOf(page, "#stage");
+  expect(stage.l + stage.w / 2).toBe(MID.x);
+  expect(stage.t + stage.h / 2).toBe(MID.y);
+  expect(await rectOf(page, "#stage canvas")).toMatchObject({ l: 0, t: 0, w: SIZE.width, h: SIZE.height });
+  await expect(page.locator("#stage")).toHaveClass(/live/);
+});
+
 test("clicks are caught on the character only", async ({ page }) => {
   await overlay(page);
   await emit(page, "overlay-cursor", [6, 6]);

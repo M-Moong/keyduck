@@ -760,9 +760,10 @@ function renderAll() {
   renderHits();
 }
 
-// The layout is a plain attribute on the page; the stylesheet does the rest.
+// The layout is a plain attribute on the page; the stylesheet does the rest. The window over the desktop has none:
+// the "hud" rules would place its character by the dashboard's window and push it out of its own.
 function applyLayout() {
-  root.dataset.layout = settings.layout;
+  if (!overlay) root.dataset.layout = settings.layout;
   root.toggleAttribute("data-quiet", !settings.overlay_bubble);
   document
     .querySelectorAll<HTMLButtonElement>("[data-set-layout]")
