@@ -23,6 +23,8 @@ test("each edge has its pose, and typing answers at once", async ({ page }) => {
     [{ right: 80 }, "wall"],
     [{ top: 86 }, "hang"],
     [{ bottom: 84 }, "perch"],
+    [{ bottom: 84, left: 80 }, "corner"],
+    [{ bottom: 84, right: 80 }, "corner"],
   ]) {
     await at(page, edges);
     await expect.poll(() => motion(page)).toBe(pose);
@@ -113,4 +115,18 @@ test("hanging from the top, its hands hold the edge and its head is under it", a
     expect(head).toBeLessThan(0);
     await page.waitForTimeout(300);
   }
+});
+
+test("squeezed into a corner it dozes there instead of getting up to sleep", async ({ page }) => {
+  await at(page, { bottom: 84, right: 80 });
+  await expect.poll(() => motion(page)).toBe("corner");
+  const after = await page.evaluate(() => {
+    const { show } = window.__stage;
+    for (let i = 0; i < (show.sleepAfter + 5) * 30; i++) show.step(1 / 30);
+    return { id: show.id, eyes: show.pose.open };
+  });
+  expect(after.id).toBe("corner");
+  expect(after.eyes).toBeLessThan(0.05);
+  await page.evaluate(() => window.__stage.show.keys(1, 1));
+  expect(await motion(page)).not.toBe("corner");
 });

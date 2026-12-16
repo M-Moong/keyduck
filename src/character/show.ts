@@ -92,6 +92,7 @@ export class Show {
   private walls: Walls = {};
   private wasHanging = false;
   private perched: MotionId | null = null;
+  private sink = 0; // how far the ground is brought down to the bottom edge of the screen
   /** Percent of the rage gauge. */
   heat = 0;
   private resting: Blown | null = null;
@@ -348,7 +349,7 @@ export class Show {
   private get edge(): { id: MotionId; side?: number } | null {
     const { top = 9, bottom = 9 } = this.walls;
     if (top < 1.73) return { id: "hang" };
-    if (bottom < 1.7) return { id: "perch" };
+    if (bottom < 1.7) return this.side ? { id: "corner", side: this.side } : { id: "perch" };
     return this.side ? { id: "wall", side: this.side } : null;
   }
 
@@ -602,7 +603,7 @@ export class Show {
   stir(k: number) {
     if (this.brawl.hits.down) return;
     this.lastStir = this.now;
-    if (this.id === "sleep") this.play("idle");
+    if (this.id === "sleep" || this.id === "corner") this.play("idle");
     if (k) this.ch.kick("belly", k);
   }
 
@@ -643,7 +644,12 @@ export class Show {
     } else if (WORKING.includes(m.group) && next) {
       if (next === "idle") this.mood.tier = null;
       this.play(next === "idle" ? "idle" : this.calm ? "pant" : this.pick("pant"));
-    } else if (m.group === "idle" && this.id !== "sleep" && this.now - this.lastStir > this.sleepAfter)
+    } else if (
+      m.group === "idle" &&
+      this.id !== "sleep" &&
+      this.id !== "corner" &&
+      this.now - this.lastStir > this.sleepAfter
+    )
       this.play("sleep");
     this.settle();
     if (this.now > this.lookNext) {
@@ -732,6 +738,9 @@ export class Show {
     this.airborne = this.fx.step(dt);
     this.shadows(p);
     this.tall += ((MOTIONS[this.id].tall ?? 0) - this.tall) * ease(dt, 7);
+    const { sunk } = MOTIONS[this.id];
+    // 1.54 is where the edge is when the character is all the way down (overlay.rs REACH).
+    this.sink += ((sunk === undefined ? 0 : sunk + (this.walls.bottom ?? 1.54) - 1.54) - this.sink) * ease(dt, 7);
     this.quake *= Math.exp(-dt * 9);
     this.orbit += (this.orbitTo - this.orbit) * ease(dt, 9);
   }
@@ -874,7 +883,7 @@ export class Show {
     const d = Math.max(tallest, widest) / t + 1;
     const a = 0.13 + this.orbit;
     const e = 0.25;
-    const y = 0.9 + this.tall * 0.36 + Math.sin(this.now * 90) * this.quake;
+    const y = 0.9 + this.sink + this.tall * 0.36 + Math.sin(this.now * 90) * this.quake;
     this.st.look(
       [Math.sin(a) * Math.cos(e) * d, y + Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d + 0.3],
       [Math.cos(this.now * 70) * this.quake * 0.4, y, 0.3],

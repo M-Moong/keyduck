@@ -38,6 +38,7 @@ export interface Cue {
 export interface Motion {
   bare?: boolean; // no keyboard in front of it
   afloat?: boolean; // off the ground: no shadow under it
+  sunk?: number; // the ground is brought down to the bottom edge of the screen, and this much further
   group: Group;
   on?: boolean; // stands on the keyboard
   tall?: number; // needs more headroom in the picture
@@ -266,24 +267,72 @@ const defs = {
     fn(p, c) {
       const d = c.m.v ?? 1;
       const wall = (d < 0 ? c.walls.left : c.walls.right) ?? 1.5;
-      // Leans on it for a while, then slips half out of sight and peeps back in.
+      // Sits with its back against it, legs stretched out, then slips half out of sight and peeps back in.
       const u = c.calm ? 0 : c.t % 16;
       const hide = smooth(8, 9, u) * smooth(15.4, 14.6, u);
       const out = bump((u - 10.4) / 1.5) + bump((u - 12.8) / 1.5);
-      p.x = d * (wall - 1 + hide * (1.3 - out * 0.75));
-      p.roll = -d * (0.2 * (1 - hide) - 0.3 * hide * (0.4 + out));
-      p.sq = sin(c.clock * 2) * 0.02;
-      hand(p, "L", lerp(-0.2, -1.1, hide), 0.62, lerp(1.3, 0.6, hide), 1);
-      hand(p, "R", lerp(0.2, 1.1, hide), 0.52, lerp(1.36, 0.6, hide), 1);
-      p.fLx = lerp(p.fLx, d < 0 ? -0.5 : 0.25, 1 - hide);
-      p.fRx = lerp(p.fRx, d < 0 ? -0.25 : 0.5, 1 - hide);
-      p.fLx += p.x;
-      p.fRx += p.x;
-      p.lid = 0.45 * (1 - hide);
-      p.lx = -d * 0.9 * hide;
-      p.yaw = -d * 0.35 * hide;
+      const rest = 1 - hide;
+      const t = c.calm ? 0 : c.clock;
+      sit(p, rest);
+      p.x = d * (wall - 1.02 + hide * (1.32 - out * 0.75));
+      p.yaw = -d * lerp(0.75, 0.35, hide);
+      p.roll = d * (0.13 * rest + 0.3 * hide * (0.4 + out));
+      p.sq = sin(t * 1.6) * 0.025 - 0.05 * rest;
+      p.bx = sin(t * 0.8) * 0.03 * rest;
+      hand(p, "L", lerp(-0.95, -1.1, hide), lerp(0.12, 0.6, hide), lerp(0.5, 0.6, hide), 1);
+      hand(p, "R", lerp(0.95, 1.1, hide), lerp(0.12, 0.6, hide), lerp(0.5, 0.6, hide), 1);
+      // The feet lie where the body faces, one tapping now and then.
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        p[`f${s}x`] = p.x + lerp(m * 0.42, -d * 0.62 + m * 0.4, rest);
+        p[`f${s}z`] = lerp(0.05, 0.75 + m * d * 0.25, rest);
+        p[`f${s}y`] -= 0.08 * rest;
+        p[`f${s}p`] += 0.35 * rest;
+        p[`f${s}w`] -= d * 0.75 * rest;
+      }
+      p[d < 0 ? "fRp" : "fLp"] += max(0, sin(t * 4)) * 0.3 * rest * smooth(0.2, 0.5, sin(t * 0.6));
+      p.lid = 0.2 * rest;
+      p.lx = -d * 0.9 * hide + c.look.x * 0.6 * rest;
+      p.ly = c.look.y * 0.5 * rest;
       p.open = 1 + out * 0.15;
-      p.mouth = 0.12 + out * 0.3;
+      p.mouth = 0.14 + out * 0.3;
+    },
+  },
+  // Wedged into a lower corner, squeezed out of shape, and soon asleep there.
+  corner: {
+    group: "idle",
+    bare: true,
+    sunk: 0.45,
+    fn(p, c) {
+      const d = c.m.v ?? 1;
+      const t = c.t;
+      const k = c.calm ? 1 : smooth(0, 0.9, t);
+      const asleep = smooth(3, 4.5, t);
+      const b = c.calm ? 0 : sin(t * 1.35);
+      // Wriggles in deeper before it dozes off.
+      const wriggle = c.calm ? 0 : sin(t * 13) * bump((t - 1.3) / 0.9);
+      sit(p, k);
+      p.x = d * ((d < 0 ? c.walls.left : c.walls.right) ?? 1.5) - d * 1.02;
+      p.roll = d * (0.2 * k + wriggle * 0.06);
+      p.yaw = -d * 0.3 * k;
+      p.sq = -0.24 * k + b * 0.035 + wriggle * 0.04;
+      p.bx = d * 0.28 * k;
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        p[`f${s}x`] = p.x + m * 0.5 - d * 0.3;
+        p[`f${s}y`] -= 0.09 * k;
+        p[`f${s}z`] += 0.3 * k;
+        p[`f${s}p`] += 0.5 * k;
+        hand(p, s, m * 0.8, 0.35, 0.85, 1);
+      }
+      p.lid = 0.45 * k + 0.25 * asleep;
+      p.open = t > 4.2 ? 0 : 1;
+      p.squint = t < 2.3 && t > 1.3 ? 1 : 0;
+      p.blush = 0.4 * k;
+      p.mouth = 0.12 + 0.1 * b * asleep;
+      p.earL = p.earR = -0.35 * k;
+      p.tailUp = -0.4;
+      if (t > 4.6 && c.every(1.5)) c.fx.snore(c.ch.bodyPoint(-d * 0.5, 1.4, 0.4));
     },
   },
   hang: {
@@ -316,11 +365,11 @@ const defs = {
   perch: {
     group: "idle",
     bare: true,
+    sunk: 0.2,
     fn(p, c) {
       const t = c.calm ? 0 : c.clock;
       sit(p, 1);
-      // The seat on the edge, the feet swinging in front of it.
-      stand(p, 0.9 - (c.walls.bottom ?? 1.54) + 0.62);
+      // The feet swing in front of the edge.
       for (const s of ["L", "R"] as const) {
         const swing = sin(t * 3.2 + (s === "L" ? 0 : PI));
         p[`f${s}y`] -= 0.3 - swing * 0.14;
