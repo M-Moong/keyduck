@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 use serde::Serialize;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::placement::{Area, Display};
@@ -143,7 +143,6 @@ pub fn overlay_menu(
     window: WebviewWindow,
     state: State<'_, AppState>,
     overlay: State<'_, Overlay>,
-    title: String,
     tools: Vec<(String, String)>,
     tool: String,
 ) -> Result<(), String> {
@@ -179,9 +178,8 @@ pub fn overlay_menu(
         menu.append(&PredefinedMenuItem::separator(&app)?)?;
         menu.append(&PredefinedMenuItem::section_header(&app, items)?)?;
         // The page names what is in the dashboard's picker, and says which one is chosen.
-        let picker = Submenu::new(&app, &title, true)?;
         for (id, name) in &tools {
-            picker.append(&CheckMenuItem::with_id(
+            menu.append(&CheckMenuItem::with_id(
                 &app,
                 format!("tool-{id}"),
                 name,
@@ -190,7 +188,6 @@ pub fn overlay_menu(
                 None::<&str>,
             )?)?;
         }
-        menu.append(&picker)?;
         menu.append(&PredefinedMenuItem::separator(&app)?)?;
         menu.append(&PredefinedMenuItem::section_header(&app, screen)?)?;
         let open = if ko { "대시보드 열기" } else { "Open dashboard" };

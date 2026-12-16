@@ -1225,7 +1225,6 @@ async function init() {
     });
     if (overlay)
       await bindOverlay(stage, () => ({
-        title: t("weapons"),
         tools: TOOLS.map((w) => [w, t(w === "pet" ? "petHand" : w)]),
         tool: savedWeapon(),
       }));
