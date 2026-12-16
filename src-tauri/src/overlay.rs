@@ -142,40 +142,20 @@ pub fn overlay_menu(
     app: AppHandle,
     window: WebviewWindow,
     state: State<'_, AppState>,
-    overlay: State<'_, Overlay>,
     tools: Vec<(String, String)>,
     tool: String,
 ) -> Result<(), String> {
-    let language = crate::load_settings(&state.db.lock().unwrap())?.language;
-    let size = overlay.0.lock().unwrap().size.clone();
-    let bubble = crate::load_settings(&state.db.lock().unwrap())?.overlay_bubble;
-    let ko = language == "ko";
+    let settings = crate::load_settings(&state.db.lock().unwrap())?;
+    let ko = settings.language == "ko";
+    // Only what is changed often; the size and the rest are in the settings.
     let menu = || -> tauri::Result<Menu<tauri::Wry>> {
-        let names = if ko {
-            ["아주 작게", "작게", "보통", "크게", "아주 크게"]
-        } else {
-            ["Extra small", "Small", "Medium", "Large", "Extra large"]
-        };
         // Small grey titles over each group of choices.
-        let [sizes, items, screen] = if ko {
-            ["크기", "아이템", "화면"]
+        let [items, screen] = if ko {
+            ["아이템", "화면"]
         } else {
-            ["Size", "Items", "Screen"]
+            ["Items", "Screen"]
         };
         let menu = Menu::new(&app)?;
-        menu.append(&PredefinedMenuItem::section_header(&app, sizes)?)?;
-        for (id, name) in SIZES.iter().zip(names) {
-            let on = *id == size;
-            menu.append(&CheckMenuItem::with_id(
-                &app,
-                format!("size-{id}"),
-                name,
-                true,
-                on,
-                None::<&str>,
-            )?)?;
-        }
-        menu.append(&PredefinedMenuItem::separator(&app)?)?;
         menu.append(&PredefinedMenuItem::section_header(&app, items)?)?;
         // The page names what is in the dashboard's picker, and says which one is chosen.
         for (id, name) in &tools {
@@ -190,7 +170,7 @@ pub fn overlay_menu(
         }
         menu.append(&PredefinedMenuItem::separator(&app)?)?;
         menu.append(&PredefinedMenuItem::section_header(&app, screen)?)?;
-        let open = if ko { "대시보드 열기" } else { "Open dashboard" };
+        let open = if ko { "설정 열기" } else { "Open settings" };
         let hide = if ko { "오버레이 숨기기" } else { "Hide overlay" };
         let talk = if ko { "말풍선 보이기" } else { "Speech bubble" };
         menu.append(&CheckMenuItem::with_id(
@@ -198,10 +178,10 @@ pub fn overlay_menu(
             "overlay-bubble",
             talk,
             true,
-            bubble,
+            settings.overlay_bubble,
             None::<&str>,
         )?)?;
-        menu.append(&MenuItem::with_id(&app, "dashboard", open, true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(&app, "settings", open, true, None::<&str>)?)?;
         menu.append(&MenuItem::with_id(&app, "overlay-hide", hide, true, None::<&str>)?)?;
         Ok(menu)
     };
