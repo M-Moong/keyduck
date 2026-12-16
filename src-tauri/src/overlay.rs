@@ -181,7 +181,7 @@ pub fn overlay_menu(
             settings.overlay_bubble,
             None::<&str>,
         )?)?;
-        menu.append(&MenuItem::with_id(&app, "settings", open, true, None::<&str>)?)?;
+        menu.append(&MenuItem::with_id(&app, "overlay-settings", open, true, None::<&str>)?)?;
         menu.append(&MenuItem::with_id(&app, "overlay-hide", hide, true, None::<&str>)?)?;
         Ok(menu)
     };

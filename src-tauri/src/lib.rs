@@ -1,4 +1,5 @@
 mod db;
+mod drawer;
 mod input;
 mod native;
 mod overlay;
@@ -386,6 +387,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         }
         "dashboard" => show_main(app, Some("dashboard")),
         "settings" => show_main(app, Some("settings")),
+        "overlay-settings" => show_main(app, Some("overlay-settings")),
         "quit" => app.exit(0),
         id => {
             if let Some(tool) = id.strip_prefix("tool-") {
@@ -1009,6 +1011,7 @@ pub fn run() {
 
             toast::create(app.handle())?;
             app.manage(toast::Generation::default());
+            app.manage(drawer::Drawer::default());
             app.manage(update::Pending::default());
             update::spawn_check(app.handle().clone());
             panel::create(app.handle())?;
@@ -1039,6 +1042,7 @@ pub fn run() {
             update::check_update,
             update::install_update,
             open_main,
+            drawer::set_side_panel,
             hide_panel,
             get_hits,
             add_hit,

@@ -1,0 +1,125 @@
+// The settings panel on the right of the window: opens and closes, three tabs, and what is changed shows at once.
+import { expect, test } from "@playwright/test";
+import { open, rectOf, resize, settled } from "./helpers.mjs";
+
+const sent = (page, cmd) => page.evaluate((c) => window.__mock.sent.filter(([x]) => x === c).map(([, a]) => a), cmd);
+const html = (page) => page.locator("html");
+const TABS = {
+  look: ["[data-set-layout]", "#tiles", "#pic-choose"],
+  overlay: ["#overlay-on + span", "[data-set-size]", "#overlay-bubble + span"],
+  general: ["[data-lang]", "#milestones + span", "#test-notif", "#clear-today", "#update"],
+};
+
+test("the gear opens the panel, the gear and the close button shut it, and the window is asked to follow", async ({
+  page,
+}) => {
+  await open(page);
+  const side = page.locator("#settings");
+  await expect(side).toBeHidden();
+  await page.click("#open-settings");
+  await expect(side).toBeVisible();
+  await expect(page.locator("#open-settings")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("#dashboard")).toBeVisible(); // the screen is not changed
+  expect(await sent(page, "set_side_panel")).toEqual([{ open: true, width: 360 }]);
+  await page.click("#open-settings");
+  await expect(side).toBeHidden();
+  await page.click("#open-settings");
+  await expect(side).toBeVisible();
+  await page.click("#close-settings");
+  await expect(side).toBeHidden();
+  expect((await sent(page, "set_side_panel")).map((c) => c.open)).toEqual([true, false, true, false]);
+});
+
+test("three tabs, one at a time, with their own settings", async ({ page }) => {
+  await open(page);
+  await page.click("#open-settings");
+  const tabs = page.locator('[role="tab"][data-stab]');
+  await expect(tabs).toHaveText(["꾸미기", "화면 위 캐릭터", "일반"]);
+  await expect(tabs.nth(0)).toHaveAttribute("aria-selected", "true");
+  for (const [name, wanted] of Object.entries(TABS)) {
+    await page.click(`#stab-${name}`);
+    await expect(page.locator(`#spage-${name}`)).toBeVisible();
+    await expect(page.locator(".side-page:visible")).toHaveCount(1);
+    for (const sel of wanted) await expect(page.locator(`#spage-${name} ${sel}`).first()).toBeVisible();
+    // Everything fits the panel without a sideways scroll.
+    const body = await page.evaluate(() => {
+      const b = document.querySelector(".side-body");
+      return b.scrollWidth <= b.clientWidth;
+    });
+    expect(body).toBe(true);
+  }
+  // Arrow keys move between the tabs.
+  await page.focus("#stab-general");
+  await page.keyboard.press("ArrowRight");
+  await expect(page.locator("#stab-look")).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator("#stab-look")).toBeFocused();
+});
+
+test("a layout or a character picked in the panel shows at once, behind it", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => document.querySelector("#devpanel")?.remove());
+  await page.click("#open-settings");
+  await page.click('[data-set-layout="hud"]');
+  await expect(html(page)).toHaveAttribute("data-layout", "hud");
+  await expect(page.locator("#settings")).toBeVisible();
+  await expect(page.locator("#stage")).toHaveClass(/live/);
+  await page.click('[data-set-layout="default"]');
+  await expect(html(page)).toHaveAttribute("data-layout", "default");
+  await page.click('.tile[data-char="cat"]');
+  await expect(page.locator('.tile[data-char="cat"]')).toHaveAttribute("aria-checked", "true");
+  await expect.poll(() => page.evaluate(() => window.__stage.show.ch.id)).toBe("cat");
+});
+
+test("the dashboard keeps its size next to the panel; with no room the panel covers part of it", async ({ page }) => {
+  await resize(page, 880, 740);
+  await open(page);
+  const app = () => rectOf(page, ".app");
+  const before = await app();
+  await page.click("#open-settings");
+  // The window is made wider (here: the page is, by hand).
+  await page.setViewportSize({ width: 880 + 360, height: 712 });
+  await settled(page);
+  expect(await app()).toEqual(before);
+  const side = await rectOf(page, "#settings");
+  expect(side.l).toBe(before.r);
+  expect(side.r).toBe(880 + 360);
+  // No room: the window stays as it is, and the panel is over the dashboard.
+  await page.setViewportSize({ width: 880, height: 712 });
+  const covered = await rectOf(page, "#settings");
+  expect(covered.r).toBe(880);
+  expect(covered.l).toBe(880 - 360);
+  expect(await app()).toEqual(before);
+  await page.click("#close-settings");
+  await expect(page.locator("#settings")).toBeHidden();
+  await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--base-w"))).toBe("");
+});
+
+test("the game HUD uses the same panel", async ({ page }) => {
+  await open(page, "&layout=hud");
+  await page.evaluate(() => document.querySelector("#devpanel")?.remove());
+  await page.click("#open-settings");
+  await expect(page.locator("#settings")).toBeVisible();
+  await expect(page.locator("#spage-look")).toBeVisible();
+  await page.click('[data-set-layout="default"]');
+  await expect(html(page)).toHaveAttribute("data-layout", "default");
+});
+
+test("'Open settings' on the character over the desktop opens the on-screen tab", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => window.__mock.emit("navigate", "overlay-settings"));
+  await expect(page.locator("#settings")).toBeVisible();
+  await expect(page.locator("#spage-overlay")).toBeVisible();
+  await expect(page.locator("#stab-overlay")).toHaveAttribute("aria-selected", "true");
+  // Asked again from the tray, it stays open where it was; the dashboard shuts it.
+  await page.evaluate(() => window.__mock.emit("navigate", "settings"));
+  await expect(page.locator("#spage-overlay")).toBeVisible();
+  await page.evaluate(() => window.__mock.emit("navigate", "dashboard"));
+  await expect(page.locator("#settings")).toBeHidden();
+});
+
+test("English texts for the tabs", async ({ page }) => {
+  await page.goto("/?lang=en");
+  await page.waitForFunction(() => !!window.__stage?.show?.ch);
+  await page.click("#open-settings");
+  await expect(page.locator('[role="tab"][data-stab]')).toHaveText(["Style", "On screen", "General"]);
+});

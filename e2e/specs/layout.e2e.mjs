@@ -3,7 +3,7 @@ const pick = async (layout) => {
   await $("#open-settings").click();
   await $(`[data-set-layout="${layout}"]`).click();
   await expect($(`[data-set-layout="${layout}"]`)).toHaveAttribute("aria-pressed", "true");
-  await $("#back").click();
+  await $("#close-settings").click();
 };
 
 describe("Layouts", () => {

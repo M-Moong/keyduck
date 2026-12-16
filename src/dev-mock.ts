@@ -190,6 +190,7 @@ export function installMock(params: URLSearchParams) {
     stop_tracking: () => setRunning(false),
     open_permission_settings: () => undefined,
     open_main: () => undefined,
+    set_side_panel: note("set_side_panel"),
     get_overlay: () => ({ holder: "main", room: null }),
     overlay_hit: note("overlay_hit"),
     overlay_drag: note("overlay_drag"),

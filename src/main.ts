@@ -83,7 +83,8 @@ interface CountsPayload {
   catch_up?: boolean;
 }
 type Permission = "granted" | "denied";
-type View = "onboarding" | "dashboard" | "settings";
+type View = "onboarding" | "dashboard";
+type SideTab = "look" | "overlay" | "general";
 interface Counts {
   keys: number;
   left: number;
@@ -107,7 +108,9 @@ interface HitStats {
 }
 
 const root = document.documentElement;
-const VIEWS: View[] = ["onboarding", "dashboard", "settings"];
+const VIEWS: View[] = ["onboarding", "dashboard"];
+const SIDE_TABS: SideTab[] = ["look", "overlay", "general"];
+const PANEL_W = 360; // the settings panel, in CSS pixels
 const IDLE_MS = 6000;
 const AWAY_MS = 300_000; // a pause this long is a real break
 const SAY_GAP = 45_000; // minimum gap between any two bubble lines
@@ -117,6 +120,8 @@ let settings = DEFAULTS;
 let stage: Stage;
 let picNote: Key = "pictureHint";
 let view: View = "dashboard";
+let sideOpen = false;
+let sideCall = 0;
 let running = false;
 let shownRunning: boolean | null = null;
 let loaded = false;
@@ -169,6 +174,39 @@ function showView(v: View) {
   root.dataset.view = v;
   for (const name of VIEWS) $(name).hidden = name !== v;
   syncStage();
+}
+
+function showSideTab(tab: SideTab) {
+  for (const name of SIDE_TABS) {
+    const on = name === tab;
+    $(`stab-${name}`).setAttribute("aria-selected", String(on));
+    $(`stab-${name}`).tabIndex = on ? 0 : -1;
+    $(`spage-${name}`).hidden = !on;
+  }
+}
+
+// The settings panel grows the window to the right by its width (drawer.rs). The dashboard keeps its width meanwhile.
+async function setSide(open: boolean, tab?: SideTab) {
+  if (tab) showSideTab(tab);
+  if (open === sideOpen) return;
+  sideOpen = open;
+  const call = ++sideCall;
+  if (open && !root.style.getPropertyValue("--base-w")) {
+    root.style.setProperty("--base-w", `${innerWidth}px`);
+    root.style.setProperty("--vw", `${innerWidth / 100}px`);
+  }
+  root.toggleAttribute("data-side", open);
+  $("open-settings").setAttribute("aria-expanded", String(open));
+  try {
+    await invoke("set_side_panel", { open, width: PANEL_W });
+  } catch (e) {
+    showError(String(e));
+  }
+  // The dashboard follows the window again only once it is back to its size.
+  if (!open && call === sideCall) {
+    root.style.removeProperty("--base-w");
+    root.style.removeProperty("--vw");
+  }
 }
 
 const sayText = ({ line, goal }: { line: Line; goal: number }) =>
@@ -993,12 +1031,20 @@ function bindUi() {
     await loadDashboard();
   });
   $("open-settings").addEventListener("click", () => {
-    showView("settings");
-    say("settings", true);
+    void setSide(!sideOpen);
+    if (sideOpen) say("settings", true);
   });
-  $("back").addEventListener("click", () => {
-    showView("dashboard");
-    say(running ? greet() : "stopped", true);
+  $("close-settings").addEventListener("click", () => void setSide(false));
+  document.querySelectorAll<HTMLButtonElement>("[data-stab]").forEach((b, i, all) => {
+    b.addEventListener("click", () => showSideTab(b.dataset.stab as SideTab));
+    b.addEventListener("keydown", (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const next = all[(i + step + all.length) % all.length];
+      showSideTab(next.dataset.stab as SideTab);
+      next.focus();
+    });
   });
   // One button: opens System Settings, then offers the restart that macOS may need to apply the grant.
   const perm = $("open-perm");
@@ -1100,6 +1146,7 @@ async function init() {
   const label = getCurrentWindow().label;
   overlay = label === OVERLAY;
   if (overlay) root.dataset.overlay = "";
+  root.style.setProperty("--panel-w", `${PANEL_W}px`);
   stage = new Stage($("stage"));
   if (overlay) stage.dozeAfter = DOZE_AFTER;
   if (DEV_PANEL) Object.assign(window, { __stage: stage, __spots: SPOTS }); // for looking at motions from a test page and from pnpm e2e
@@ -1160,12 +1207,10 @@ async function init() {
       }),
       listen<string>("navigate", (e) => {
         if (overlay) return;
-        if (e.payload === "settings") {
-          showView("settings");
+        if (e.payload === "settings" || e.payload === "overlay-settings") {
+          void setSide(true, e.payload === "overlay-settings" ? "overlay" : undefined);
           say("settings", true);
-        } else if (view === "settings") {
-          showView("dashboard");
-        }
+        } else void setSide(false);
       }),
     ]);
   } catch (e) {

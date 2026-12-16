@@ -274,6 +274,7 @@ test("counts from while it was away are not acted out", async ({ page }) => {
 test("the dashboard picks one of five sizes", async ({ page }) => {
   await open(page);
   await page.locator("#open-settings").click();
+  await page.locator("#stab-overlay").click();
   const sizes = page.locator("[data-set-size]");
   await expect(sizes).toHaveCount(5);
   await expect(page.locator('[data-set-size="medium"]')).toHaveAttribute("aria-pressed", "true");

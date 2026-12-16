@@ -13,7 +13,14 @@
         <div class="topbar">
           <span class="brand" data-i18n="appName"></span>
           <div class="bar-right">
-            <button id="open-settings" class="gear" type="button" data-i18n-label="settings">
+            <button
+              id="open-settings"
+              class="gear"
+              type="button"
+              aria-expanded="false"
+              aria-controls="settings"
+              data-i18n-label="settings"
+            >
               <svg
                 viewBox="0 0 24 24"
                 aria-hidden="true"
@@ -29,7 +36,6 @@
                 />
               </svg>
             </button>
-            <button id="back" class="chip" type="button" data-i18n="goDashboard"></button>
           </div>
         </div>
         <div class="say"><span id="say"></span></div>
@@ -283,17 +289,59 @@
           <p class="privacy" data-i18n="onbPrivacy"></p>
           <button id="open-perm" class="btn primary wide" type="button" data-i18n="openSettings"></button>
         </section>
+      </main>
+    </div>
 
-        <!-- Settings -->
-        <section id="settings" class="view form" hidden>
-          <h1 class="page-title" data-i18n="settings"></h1>
-          <div class="row-set">
-            <span data-i18n="language"></span>
-            <div class="seg">
-              <button type="button" data-lang="ko" aria-pressed="false">한국어</button>
-              <button type="button" data-lang="en" aria-pressed="false">English</button>
-            </div>
-          </div>
+    <!-- Settings: a panel on the right of the window, over any view. The window grows by its width (drawer.rs). -->
+    <aside id="settings" class="side" aria-labelledby="settings-title">
+      <header class="side-head">
+        <h1 id="settings-title" data-i18n="settings"></h1>
+        <button id="close-settings" class="gear" type="button" data-i18n-label="closeSettings">
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            stroke-linecap="round"
+          >
+            <path d="M6 6l12 12M18 6L6 18" />
+          </svg>
+        </button>
+      </header>
+      <div class="side-tabs" role="tablist">
+        <button
+          id="stab-look"
+          type="button"
+          role="tab"
+          data-stab="look"
+          aria-selected="true"
+          aria-controls="spage-look"
+          data-i18n="tabLook"
+        ></button>
+        <button
+          id="stab-overlay"
+          type="button"
+          role="tab"
+          data-stab="overlay"
+          aria-selected="false"
+          aria-controls="spage-overlay"
+          tabindex="-1"
+          data-i18n="tabOverlay"
+        ></button>
+        <button
+          id="stab-general"
+          type="button"
+          role="tab"
+          data-stab="general"
+          aria-selected="false"
+          aria-controls="spage-general"
+          tabindex="-1"
+          data-i18n="tabGeneral"
+        ></button>
+      </div>
+      <div class="side-body">
+        <section id="spage-look" class="side-page" role="tabpanel" aria-labelledby="stab-look">
           <div class="row-set">
             <span data-i18n="layout"></span>
             <div class="seg">
@@ -329,6 +377,8 @@
               /></label>
             </div>
           </div>
+        </section>
+        <section id="spage-overlay" class="side-page" role="tabpanel" aria-labelledby="stab-overlay" hidden>
           <div class="row-set">
             <div>
               <div data-i18n="overlay"></div>
@@ -358,6 +408,15 @@
               <input id="overlay-bubble" type="checkbox" data-i18n-label="overlayBubble" />
               <span></span>
             </label>
+          </div>
+        </section>
+        <section id="spage-general" class="side-page" role="tabpanel" aria-labelledby="stab-general" hidden>
+          <div class="row-set">
+            <span data-i18n="language"></span>
+            <div class="seg">
+              <button type="button" data-lang="ko" aria-pressed="false">한국어</button>
+              <button type="button" data-lang="en" aria-pressed="false">English</button>
+            </div>
           </div>
           <div class="row-set">
             <div>
@@ -394,8 +453,8 @@
             <button id="update" class="chip" type="button"></button>
           </div>
         </section>
-      </main>
-    </div>
+      </div>
+    </aside>
 
     <dialog id="confirm" class="confirm" aria-labelledby="confirm-text">
       <form method="dialog">

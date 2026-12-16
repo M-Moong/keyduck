@@ -104,6 +104,15 @@ pub fn fit_window(work: Area, inner: (i32, i32), frame: (i32, i32)) -> Option<Ar
     })
 }
 
+/// A window `win` that needs `need` more width on its right, inside `work`: how far it moves left and how much
+/// wider it gets. It moves only as far as the room on the right falls short, and never out of the work area on the
+/// left; when that is not enough, `added` is less than `need`, and what is added covers part of the window.
+pub fn widen_window(work: Area, win: Area, need: i32) -> (i32, i32) {
+    let free = work.right() - win.right();
+    let shift = (need - free).clamp(0, (win.x - work.x).max(0));
+    (shift, need.min(free + shift).max(0))
+}
+
 /// Top-right corner of the work area, below the menu bar. Used by the toast.
 pub fn top_right_origin(size_pt: (f64, f64), scale: f64, work: Area) -> (i32, i32) {
     let (w, _h) = to_px(size_pt, scale);
@@ -165,6 +174,26 @@ mod tests {
                 h: 521
             })
         );
+    }
+
+    #[test]
+    fn a_window_widens_to_the_right_and_moves_left_only_as_far_as_it_must() {
+        // Second display to the left: work area from -1920 to 0.
+        let work = Area {
+            x: -1920,
+            y: 0,
+            w: 1920,
+            h: 1032,
+        };
+        let win = |x, w| Area { x, y: 40, w, h: 740 };
+        // Room on the right: no move.
+        assert_eq!(widen_window(work, win(-1500, 880), 360), (0, 360));
+        // 220 short: moves exactly 220.
+        assert_eq!(widen_window(work, win(-1020, 880), 360), (220, 360));
+        // Close to the left edge: moves as far as it can and the panel covers the rest.
+        assert_eq!(widen_window(work, win(-1900, 1800), 360), (20, 120));
+        // Already as wide as the screen: nothing to add.
+        assert_eq!(widen_window(work, win(-1920, 1920), 360), (0, 0));
     }
 
     #[test]
