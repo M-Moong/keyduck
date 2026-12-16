@@ -41,7 +41,7 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 <table>
 <tr>
 <td width="33%" align="center" valign="top"><img src="docs/images/tired.gif" width="100%" alt="오래 몰아친 뒤 빨갛게 달아오른 오리가 키보드 다운이 됐다가 일어나요"><br><b>타자에 반응</b><br>빨리 치면 키보드 다운, 쉬면 졸아요.</td>
-<td width="33%" align="center" valign="top"><img src="docs/images/hit-ko.gif" width="100%" alt="손바닥, 뿅망치, 키캡, 대왕 생선, 뚫어뻥으로 오리를 때려요"><br><b>때리기</b><br>무기 5종, 많이 맞으면 마우스 다운.</td>
+<td width="33%" align="center" valign="top"><img src="docs/images/hit-ko.gif" width="100%" alt="손바닥, 뿅망치, 키캡, 고무 오리, 뚫어뻥으로 오리를 때려요"><br><b>때리기</b><br>무기 5종, 많이 맞으면 마우스 다운.</td>
 <td width="33%" align="center" valign="top"><img src="docs/images/pet-ko.gif" width="100%" alt="하트 손으로 오리를 쓰다듬어요"><br><b>쓰다듬기</b><br>손을 대면 녹아내려요.</td>
 </tr>
 </table>
@@ -49,7 +49,7 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 <table>
 <tr>
 <td width="50%" align="center" valign="top"><img src="docs/images/hourly-ko.png" width="100%" alt="오늘 누른 키, 클릭, 마우스 이동, 많이 누른 키, 시간대별 그래프"><br><b>오늘의 대시보드</b><br>키·클릭·마우스, 시간대별 그래프.</td>
-<td width="50%" align="center" valign="top"><img src="docs/images/hits-ko.png" width="100%" alt="때리기 기록 탭: 때린 횟수, 크리티컬, 최고 콤보, 마우스 다운, 쓰다듬기, 많이 쓴 무기"><br><b>때리기 기록</b><br>콤보, 마우스 다운, 많이 쓴 무기.</td>
+<td width="50%" align="center" valign="top"><img src="docs/images/hits-ko.png" width="100%" alt="손맛 기록 탭: 때린 횟수, 크리티컬, 최고 콤보, 마우스 다운, 쓰다듬기, 많이 쓴 무기"><br><b>손맛 기록</b><br>콤보, 마우스 다운, 많이 쓴 무기.</td>
 </tr>
 <tr>
 <td width="50%" align="center" valign="top"><img src="docs/images/picture-ko.png" width="100%" alt="계란 프라이 사진을 오리 얼굴로 쓰고 크기와 위치를 맞춰요"><br><b>내 사진을 얼굴로</b><br>JPEG·PNG·WebP·GIF, 20 MB까지.</td>
