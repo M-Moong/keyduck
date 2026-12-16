@@ -123,14 +123,17 @@ test("a right click opens the menu", async ({ page }) => {
   await page.mouse.click(MID.x, MID.y, { button: "right" });
   expect(await sent(page, "overlay_menu")).toHaveLength(1);
   const [{ tools, tool }] = await sent(page, "overlay_menu");
-  expect(tools.map(([id]) => id)).toEqual(["hand", "hammer", "cap", "fish", "plunger", "pet"]);
+  expect(tools.map(([id]) => id)).toEqual(["hand", "hammer", "cap", "rubber", "plunger", "pet"]);
   expect(tool).toBe("hand");
   // What the menu picks is what the dashboard's picker holds.
-  await emit(page, "tool", "fish");
-  await expect(page.locator('#weapons [data-weapon="fish"]')).toHaveAttribute("aria-pressed", "true");
-  expect(await page.evaluate(() => [localStorage.getItem("weapon"), window.__stage.tool])).toEqual(["fish", "fish"]);
+  await emit(page, "tool", "rubber");
+  await expect(page.locator('#weapons [data-weapon="rubber"]')).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => [localStorage.getItem("weapon"), window.__stage.tool])).toEqual([
+    "rubber",
+    "rubber",
+  ]);
   await page.mouse.click(MID.x, MID.y, { button: "right" });
-  expect((await sent(page, "overlay_menu"))[1].tool).toBe("fish");
+  expect((await sent(page, "overlay_menu"))[1].tool).toBe("rubber");
 });
 
 test("the dashboard gives the character up with what happened to it", async ({ page }) => {
@@ -342,9 +345,9 @@ test("a weapon picked here is told to the other window; one told from there is t
   page,
 }) => {
   await open(page);
-  await page.locator('#weapons [data-weapon="fish"]').click();
-  expect(await sent(page, "tool")).toEqual(["fish"]);
+  await page.locator('#weapons [data-weapon="rubber"]').click();
+  expect(await sent(page, "tool")).toEqual(["rubber"]);
   await emit(page, "tool", "plunger");
   await expect(page.locator('#weapons [data-weapon="plunger"]')).toHaveAttribute("aria-pressed", "true");
-  expect(await sent(page, "tool")).toEqual(["fish"]);
+  expect(await sent(page, "tool")).toEqual(["rubber"]);
 });

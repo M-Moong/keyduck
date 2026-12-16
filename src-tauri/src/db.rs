@@ -203,7 +203,7 @@ pub fn day_rows(conn: &Connection, date: &str) -> Result<Vec<(u32, Delta)>> {
 // "hand" is the palm: records of the bare hand carry on under it. Old "fist" rows stay, but none are added.
 // "healed" is a finished round of first aid, "hospital" a finished visit by ambulance.
 pub const HIT_KINDS: [&str; 11] = [
-    "hit", "crit", "ko", "pet", "hand", "hammer", "cap", "fish", "plunger", "healed", "hospital",
+    "hit", "crit", "ko", "pet", "hand", "hammer", "cap", "rubber", "plunger", "healed", "hospital",
 ];
 
 /// One hit or pat: every name in `kinds` goes up by one.

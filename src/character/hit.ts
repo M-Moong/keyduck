@@ -3,8 +3,10 @@
 import type { CharId } from "./chars";
 
 // "hand" is the palm; the id stays so that records of the bare hand carry on as the palm's.
-export const WEAPONS = ["hand", "hammer", "cap", "fish", "plunger"] as const;
+export const WEAPONS = ["hand", "hammer", "cap", "rubber", "plunger"] as const;
 export type Weapon = (typeof WEAPONS)[number];
+/** Let go of rather than swung: any number can be in the air at once. */
+export const THROWN: ReadonlySet<Weapon> = new Set<Weapon>(["cap", "rubber"]);
 
 export const CRIT = 0.02;
 /** A KO comes at a dizziness drawn from this range: a hit adds 1, a critical 3. */

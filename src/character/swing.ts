@@ -9,6 +9,7 @@ export interface Path {
   from: number; // -1: comes from the left
   k: number; // 0 to 1 up to the landing
   u: number; // seconds since
+  n: number; // which of a handful, 0 for the one that hits
 }
 
 const { sin, cos, abs, exp, floor, min, max, PI } = Math;
@@ -56,13 +57,6 @@ function round(g: Group, at: Vector3, from: number, a: number, L: number, flat =
   g.rotation.set(flat, from > 0 ? a : PI - a, 0, "YXZ");
 }
 
-// The fish brought down about its tail, in the picture plane.
-function fell(g: Group, at: Vector3, from: number, a: number) {
-  const L = 0.9;
-  g.position.set(at.x + from * L * (1 - cos(a)), at.y + L * sin(a), at.z + 0.3);
-  g.rotation.set(0, 0, from > 0 ? -a : PI + a, "XYZ");
-}
-
 // A thrown keycap: along an arc to the mark, then off it and down.
 function thrown(p: Path, sx: number, sy: number, sz: number, arc: number) {
   const { g, at, from, k, u } = p;
@@ -73,6 +67,20 @@ function thrown(p: Path, sx: number, sy: number, sz: number, arc: number) {
     at.z + sz * q + 0.12 + 1.1 * u,
   );
   g.rotation.set(k * 7 + u * 14, from * k * 3, u * 9, "XYZ");
+}
+
+// A rubber duck: thrown the same way but turning lazily; it squeezes flat on the mark and pops up off it.
+function squeak(p: Path, sx: number, sy: number, sz: number, arc: number) {
+  const { g, at, from, k, u } = p;
+  const q = 1 - k;
+  g.position.set(
+    at.x + from * (sx * q + 1.3 * u),
+    at.y + arc * sin(PI * k) + sy * q + 4.6 * u - 9 * u * u,
+    at.z + sz * q + 0.22 + 0.9 * u,
+  );
+  g.rotation.set(0, -from * 0.7 + u * 6, from * (q * 2.5 - u * 5), "XYZ");
+  const flat = bump(u / 0.12) * 0.45 - bump((u - 0.12) / 0.18) * 0.22;
+  g.children[0].scale.set(1 + flat * 0.7, 1 - flat, 1 + flat * 0.7);
 }
 
 // A tap that lifts and comes back, once per `every` seconds, `times` times; then it is drawn off.
@@ -109,20 +117,22 @@ export const MOVES: Record<string, (p: Path) => void> = {
     round(g, at, from, 2.1 * (1 - k * k) - (1 - exp(-u * 9)) * 0.9, 1, PI / 2);
   },
   lob: (p) => thrown(p, 1.1, -0.35, 2.6, 0.55),
+  scatter: (p) => thrown(p, 1.1 + p.n * 0.5, -0.5 + p.n * 0.45, 2.6, 0.55 + p.n * 0.2),
   fast: (p) => thrown(p, 3.2, 0.15, 0.8, 0.05),
-  swing({ g, at, from, k, u }) {
-    round(g, at, from, 1.55 * (1 - k * k) - (1 - exp(-u * 9)) * 0.7, 0.9);
+  drop: (p) => thrown(p, 0.25, 2.2, 0.2, 0),
+  skip(p) {
+    const { g, at, from, k, u } = p;
+    if (u > 0) return thrown(p, 0, 0, 0, 0);
+    // Down onto the floor in front, and up off it into the mark.
+    const mid = 0.55;
+    const y =
+      k < mid ? at.y * (1 - (k / mid) ** 2) + 0.12 : 0.12 + (at.y - 0.12) * sin((PI / 2) * ((k - mid) / (1 - mid)));
+    g.position.set(at.x + from * 2 * (1 - k), y, at.z + 1.4 * (1 - k) + 0.12);
+    g.rotation.set(k * 12, from * k * 3, 0, "XYZ");
   },
-  slap({ g, at, from, k, u }) {
-    // A quick one on this cheek and a quick one on the other.
-    const second = u > 0.1;
-    const side = second ? -from : from;
-    const a = u <= 0 ? 1.4 * (1 - k * k) : second ? abs(u - 0.2) * 9 : u * 9;
-    round(g, at.clone().setX(at.x + side * 0.4), side, min(1.5, a), 0.9);
-  },
-  slam({ g, at, from, k, u }) {
-    fell(g, at, from, 1.9 * (1 - k * k) + bump(u / 0.3) * 0.45);
-  },
+  toss: (p) => squeak(p, 1.2, -0.3, 2.4, 0.6),
+  plop: (p) => squeak(p, 0.25, 2.2, 0.3, 0),
+  flock: (p) => squeak(p, 1.2 + p.n * 0.5, -0.45 + p.n * 0.45, 2.4, 0.6 + p.n * 0.2),
   jab({ g, at, from, k, u }) {
     const d = 0.1 + 1.6 * (1 - k) + 1.2 * smooth(0.17, 0.34, u);
     stuck(g, at, new Vector3(from * 0.75, 0.15, 0.65), d, sucked(u, 0.17));

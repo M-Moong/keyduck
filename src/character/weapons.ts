@@ -112,23 +112,22 @@ function keycap(key: BufferGeometry) {
   return g;
 }
 
-// A fish as long as the character is wide, held by its tail towards +x.
-function fish() {
+// A chubby bath duck, looking towards +z, its middle at the origin.
+function rubber() {
   const g = new Group();
-  const blue = soft("#5fb4ec", 0.3),
-    pale = soft("#e8f7ff", 0.3),
+  const yellow = soft("#ffd42e", 0.3),
+    orange = soft("#ff8a2a", 0.3),
     ink = soft("#1c2a3a", 0.2),
-    pink = soft("#ff9db0");
-  add(g, ball, blue, [0.05, 0, 0], [0.62, 0.3, 0.19]);
-  add(g, ball, pale, [0, -0.08, 0], [0.55, 0.23, 0.2]);
-  add(g, ball, blue, [0.62, 0, 0], [0.2, 0.09, 0.08]);
-  for (const s of [-1, 1]) add(g, ball, blue, [0.86, s * 0.15, 0], [0.22, 0.1, 0.06], [0, 0, s * 0.65]);
-  add(g, ball, blue, [0.12, 0.31, 0], [0.18, 0.1, 0.05], [0, 0, -0.35]);
+    shine = soft("#ffffff", 0.2);
+  add(g, ball, yellow, [0, -0.09, -0.02], [0.27, 0.21, 0.32]);
+  add(g, ball, yellow, [0, 0.19, 0.11], [0.21, 0.2, 0.2]);
+  add(g, ball, yellow, [0, 0.02, -0.31], [0.11, 0.1, 0.14], [-0.7, 0, 0]);
+  add(g, ball, orange, [0, 0.14, 0.31], [0.12, 0.055, 0.11]);
   for (const s of [-1, 1]) {
-    add(g, ball, pale, [-0.32, 0.07, s * 0.15], [0.095, 0.095, 0.055]);
-    add(g, ball, ink, [-0.33, 0.07, s * 0.19], [0.05, 0.055, 0.035]);
+    add(g, ball, yellow, [s * 0.25, -0.06, -0.04], [0.07, 0.11, 0.18], [-0.3, 0, 0]);
+    add(g, ball, ink, [s * 0.095, 0.25, 0.28], [0.038, 0.048, 0.03]);
+    add(g, ball, shine, [s * 0.095 - 0.012, 0.268, 0.306], [0.013, 0.013, 0.008]);
   }
-  add(g, ball, pink, [-0.55, -0.07, 0], [0.09, 0.055, 0.11]);
   return g;
 }
 
@@ -166,8 +165,8 @@ export const makeWeapon = (id: Weapon, key: BufferGeometry): Group =>
       ? hammer()
       : id === "cap"
         ? keycap(key)
-        : id === "fish"
-          ? fish()
+        : id === "rubber"
+          ? big(rubber(), 1.15)
           : big(plunger(), 1.15);
 
 /** A boxing glove, thumb towards the middle of the body (`s` -1 left, 1 right). */

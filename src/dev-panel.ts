@@ -125,7 +125,7 @@ const WEAPON_NAMES: Record<Weapon, string> = {
   hand: "손바닥",
   hammer: "뿅망치",
   cap: "키캡",
-  fish: "생선",
+  rubber: "고무 오리",
   plunger: "뚫어뻥",
 };
 const STYLE_NAMES: Record<string, string> = {

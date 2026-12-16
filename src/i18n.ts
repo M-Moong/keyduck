@@ -127,7 +127,7 @@ const en = {
   petHand: "Petting hand",
   hammer: "Squeaky hammer",
   cap: "Keycap toss",
-  fish: "Giant fish",
+  rubber: "Rubber duck",
   plunger: "Plunger",
   petShort: "Pet",
 };
@@ -261,7 +261,7 @@ const ko: Record<Key, string> = {
   petHand: "쓰다듬기 손",
   hammer: "뿅망치",
   cap: "키캡 던지기",
-  fish: "대왕 생선",
+  rubber: "고무 오리",
   plunger: "뚫어뻥",
   petShort: "쓰담",
 };

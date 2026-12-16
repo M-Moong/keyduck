@@ -17,10 +17,10 @@ const all = (w, x, y, combo, last) => [
 ];
 
 describe("strike styles", () => {
-  it("each weapon has 2 or 3, each with a path", () => {
+  it("each weapon has a few, each with a path", () => {
     for (const w of WEAPONS) {
       expect(STYLES[w].length).toBeGreaterThanOrEqual(2);
-      expect(STYLES[w].length).toBeLessThanOrEqual(3);
+      expect(STYLES[w].length).toBeLessThanOrEqual(5);
       for (const s of STYLES[w]) expect(MOVES[s.id], s.id).toBeTypeOf("function");
     }
   });

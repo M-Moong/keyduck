@@ -65,28 +65,17 @@ export const STYLES: Record<Weapon, Style[]> = {
     },
   ],
   cap: [
-    { id: "lob", at: ["head", "body", "side"], hit: 0.22, kick: PELT },
-    { id: "fast", at: ["body", "side"], hit: 0.16, kick: { bx: 8, tw: 4, rip: 3 }, give: { side: 1.3 } },
+    { id: "lob", at: ["head", "body", "side"], hit: 0.16, kick: PELT },
+    { id: "fast", at: ["body", "side"], hit: 0.1, kick: { bx: 8, tw: 4, rip: 3 }, give: { side: 1.3 } },
+    { id: "skip", at: ["body", "side"], hit: 0.3, kick: { s: 5, bz: -3 }, give: { y: 0.18, sq: -0.08 } },
+    { id: "drop", at: ["head"], hit: 0.24, kick: { s: -6, rip: 1 }, give: { side: 0, roll: 0, yaw: 0, sq: 0.2 } },
+    // beats: when the rest of the handful is let go
+    { id: "scatter", at: ["head", "body", "side"], combo: true, hit: 0.16, beats: [0.07, 0.14], kick: PELT },
   ],
-  fish: [
-    { id: "swing", at: ["side", "body"], kick: WHACK, give: { side: 1.4, roll: 1.2 } },
-    {
-      id: "slam",
-      at: ["head", "body"],
-      hit: 0.26,
-      kick: { s: -9, belly: 3, rip: 3 },
-      give: { side: 0.2, roll: 0.2, yaw: 0, sq: 0.32 },
-    },
-    {
-      id: "slap",
-      at: ["head", "side"],
-      combo: true,
-      stay: 0.5,
-      beats: [0.2],
-      flip: true,
-      kick: SLAP,
-      give: { yaw: 2.4, roll: 0.8 },
-    },
+  rubber: [
+    { id: "toss", at: ["head", "body", "side"], hit: 0.2, stay: 0.55, kick: PELT },
+    { id: "plop", at: ["head"], hit: 0.26, stay: 0.55, kick: THUMP, give: { side: 0, roll: 0, yaw: 0, sq: 0.24 } },
+    { id: "flock", at: ["head", "body", "side"], combo: true, hit: 0.2, stay: 0.55, beats: [0.08, 0.16], kick: PELT },
   ],
   plunger: [
     { id: "jab", at: ["head", "body", "side"], hit: 0.2, pull: { after: 0.17, kick: POP }, kick: SUCK },
