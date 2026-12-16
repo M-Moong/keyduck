@@ -30,12 +30,16 @@ fn ease(t: f64) -> f64 {
 pub async fn set_side_panel(app: AppHandle, drawer: State<'_, Drawer>, open: bool, width: f64) -> Result<(), String> {
     let call = drawer.call.fetch_add(1, Ordering::SeqCst) + 1;
     let window = app.get_webview_window("main").ok_or("the window is missing")?;
+    // A window that fills its screen is left alone: the panel covers part of the dashboard.
+    if window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false) {
+        return Ok(());
+    }
     let from = window.outer_position().map_err(|e| e.to_string())?;
     let size = window.inner_size().map_err(|e| e.to_string())?;
     let grown = *drawer.grown.lock().unwrap();
     // Where the window would be without the panel.
     let base = (from.x as f64 + grown.0, size.width as f64 - grown.1);
-    let to = if open && !window.is_maximized().unwrap_or(false) && !window.is_fullscreen().unwrap_or(false) {
+    let to = if open {
         let monitor = window
             .current_monitor()
             .map_err(|e| e.to_string())?
