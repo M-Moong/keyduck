@@ -156,7 +156,14 @@ pub fn overlay_menu(
         } else {
             ["Extra small", "Small", "Medium", "Large", "Extra large"]
         };
+        // Small grey titles over each group of choices.
+        let [sizes, items, screen] = if ko {
+            ["크기", "아이템", "화면"]
+        } else {
+            ["Size", "Items", "Screen"]
+        };
         let menu = Menu::new(&app)?;
+        menu.append(&PredefinedMenuItem::section_header(&app, sizes)?)?;
         for (id, name) in SIZES.iter().zip(names) {
             let on = *id == size;
             menu.append(&CheckMenuItem::with_id(
@@ -169,6 +176,7 @@ pub fn overlay_menu(
             )?)?;
         }
         menu.append(&PredefinedMenuItem::separator(&app)?)?;
+        menu.append(&PredefinedMenuItem::section_header(&app, items)?)?;
         // The page names what is in the dashboard's picker, and says which one is chosen.
         let picker = Submenu::new(&app, &title, true)?;
         for (id, name) in &tools {
@@ -182,6 +190,8 @@ pub fn overlay_menu(
             )?)?;
         }
         menu.append(&picker)?;
+        menu.append(&PredefinedMenuItem::separator(&app)?)?;
+        menu.append(&PredefinedMenuItem::section_header(&app, screen)?)?;
         let open = if ko { "대시보드 열기" } else { "Open dashboard" };
         let hide = if ko { "오버레이 숨기기" } else { "Hide overlay" };
         menu.append(&MenuItem::with_id(&app, "dashboard", open, true, None::<&str>)?)?;
