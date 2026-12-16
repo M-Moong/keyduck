@@ -59,3 +59,12 @@ test("there is no fish, and a saved one becomes the palm", async ({ page }) => {
   await open(page);
   await expect(page.locator('#weapons [data-weapon="hand"]')).toHaveAttribute("aria-pressed", "true");
 });
+
+for (const [lang, name] of [
+  ["ko", "손맛 기록"],
+  ["en", "Smack log"],
+])
+  test(`the second tab is called ${name}`, async ({ page }) => {
+    await page.goto(`/?lang=${lang}`);
+    await expect(page.locator("#tab-hits")).toHaveText(name);
+  });
