@@ -189,6 +189,30 @@ test("the line goes away after a few seconds and a new one brings it back", asyn
   await expect(bubble).toHaveCSS("opacity", "1");
 });
 
+test("with the bubble turned off, the character on screen says nothing; turned on, it talks again", async ({
+  page,
+}) => {
+  await overlay(page, "&quiet");
+  const bubble = page.locator(".say");
+  await emit(page, "milestone", { keys: 10000 });
+  await expect(page.locator("#say")).not.toBeEmpty();
+  await expect(bubble).toBeHidden();
+  const settings = await page.evaluate(() => window.__mock.settings ?? null);
+  await emit(page, "settings-changed", {
+    ...(settings ?? {}),
+    language: "ko",
+    character: "duck",
+    layout: "default",
+    overlay: true,
+    overlay_size: "medium",
+    milestone_notifications: true,
+    picture: null,
+    overlay_bubble: true,
+  });
+  await emit(page, "milestone", { keys: 20000 });
+  await expect(bubble).toBeVisible();
+});
+
 test("the dashboard's line stays", async ({ page }) => {
   await open(page);
   await page.waitForTimeout(5000);

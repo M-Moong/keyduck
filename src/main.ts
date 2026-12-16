@@ -649,6 +649,7 @@ function renderSettings() {
   });
   ($("milestones") as HTMLInputElement).checked = settings.milestone_notifications;
   ($("overlay-on") as HTMLInputElement).checked = settings.overlay;
+  ($("overlay-bubble") as HTMLInputElement).checked = settings.overlay_bubble;
   document.querySelectorAll<HTMLButtonElement>("[data-set-size]").forEach((b) => {
     b.setAttribute("aria-pressed", String(b.dataset.setSize === settings.overlay_size));
   });
@@ -762,6 +763,7 @@ function renderAll() {
 // The layout is a plain attribute on the page; the stylesheet does the rest.
 function applyLayout() {
   root.dataset.layout = settings.layout;
+  root.toggleAttribute("data-quiet", !settings.overlay_bubble);
   document
     .querySelectorAll<HTMLButtonElement>("[data-set-layout]")
     .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.setLayout === settings.layout)));
@@ -1057,6 +1059,9 @@ function bindUi() {
   });
   $("overlay-on").addEventListener("change", (e) => {
     void saveSettings({ ...settings, overlay: (e.target as HTMLInputElement).checked });
+  });
+  $("overlay-bubble").addEventListener("change", (e) => {
+    void saveSettings({ ...settings, overlay_bubble: (e.target as HTMLInputElement).checked });
   });
   $("milestones").addEventListener("change", (e) => {
     void saveSettings({

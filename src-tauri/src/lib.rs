@@ -202,6 +202,8 @@ pub struct Settings {
     /// The character over the desktop: on or off, and one of `overlay::SIZES`.
     overlay: bool,
     overlay_size: String,
+    /// Whether the character over the desktop shows its speech bubble.
+    overlay_bubble: bool,
 }
 
 struct Today {
@@ -326,6 +328,9 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
         overlay_size: db::get_setting(conn, "overlay_size")
             .map_err(err)?
             .unwrap_or_else(|| "medium".into()),
+        overlay_bubble: db::get_setting(conn, "overlay_bubble")
+            .map_err(err)?
+            .is_none_or(|v| v == "1"),
     })
 }
 
@@ -354,7 +359,9 @@ fn change_overlay(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Result
 fn save_overlay(conn: &Connection, settings: &Settings) -> Result<(), String> {
     let on = if settings.overlay { "1" } else { "0" };
     db::set_setting(conn, "overlay", on).map_err(|e| e.to_string())?;
-    db::set_setting(conn, "overlay_size", &settings.overlay_size).map_err(|e| e.to_string())
+    db::set_setting(conn, "overlay_size", &settings.overlay_size).map_err(|e| e.to_string())?;
+    let bubble = if settings.overlay_bubble { "1" } else { "0" };
+    db::set_setting(conn, "overlay_bubble", bubble).map_err(|e| e.to_string())
 }
 
 fn apply_settings(app: &AppHandle, settings: &Settings) {
@@ -388,6 +395,7 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
             let changed = match id.strip_prefix("size-") {
                 Some(size) => change_overlay(app, |s| s.overlay_size = size.into()),
                 None if id == "overlay" => change_overlay(app, |s| s.overlay = !s.overlay),
+                None if id == "overlay-bubble" => change_overlay(app, |s| s.overlay_bubble = !s.overlay_bubble),
                 None if id == "overlay-hide" => change_overlay(app, |s| s.overlay = false),
                 None => Ok(()),
             };

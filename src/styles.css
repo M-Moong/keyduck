@@ -2058,6 +2058,7 @@ number-flow {
   top: -6px;
   bottom: auto;
 }
+:root[data-overlay][data-quiet] .say,
 :root[data-overlay] .say:has(#say:empty) {
   visibility: hidden;
 }

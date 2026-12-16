@@ -17,6 +17,7 @@ export interface Settings {
   /** The character over the desktop, and its size. */
   overlay: boolean;
   overlay_size: "xsmall" | "small" | "medium" | "large" | "xlarge";
+  overlay_bubble: boolean;
 }
 export const DEFAULTS: Settings = {
   language: "en",
@@ -26,6 +27,7 @@ export const DEFAULTS: Settings = {
   picture: null,
   overlay: true,
   overlay_size: "medium",
+  overlay_bubble: true,
 };
 
 export const MILESTONE = 10_000;

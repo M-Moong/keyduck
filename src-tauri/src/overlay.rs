@@ -149,6 +149,7 @@ pub fn overlay_menu(
 ) -> Result<(), String> {
     let language = crate::load_settings(&state.db.lock().unwrap())?.language;
     let size = overlay.0.lock().unwrap().size.clone();
+    let bubble = crate::load_settings(&state.db.lock().unwrap())?.overlay_bubble;
     let ko = language == "ko";
     let menu = || -> tauri::Result<Menu<tauri::Wry>> {
         let names = if ko {
@@ -194,6 +195,15 @@ pub fn overlay_menu(
         menu.append(&PredefinedMenuItem::section_header(&app, screen)?)?;
         let open = if ko { "대시보드 열기" } else { "Open dashboard" };
         let hide = if ko { "오버레이 숨기기" } else { "Hide overlay" };
+        let talk = if ko { "말풍선 보이기" } else { "Speech bubble" };
+        menu.append(&CheckMenuItem::with_id(
+            &app,
+            "overlay-bubble",
+            talk,
+            true,
+            bubble,
+            None::<&str>,
+        )?)?;
         menu.append(&MenuItem::with_id(&app, "dashboard", open, true, None::<&str>)?)?;
         menu.append(&MenuItem::with_id(&app, "overlay-hide", hide, true, None::<&str>)?)?;
         Ok(menu)

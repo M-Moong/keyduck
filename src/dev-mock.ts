@@ -96,6 +96,7 @@ export function installMock(params: URLSearchParams) {
     picture: params.has("pic") ? { id: 1, zoom: 1, x: 0, y: 0 } : null,
     overlay: true,
     overlay_size: "medium",
+    overlay_bubble: !params.has("quiet"),
   };
   const label = params.get("window") ?? "main";
   // What the page told the backend about the character over the desktop, for the tests to read.
