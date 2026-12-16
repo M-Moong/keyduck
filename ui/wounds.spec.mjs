@@ -259,6 +259,9 @@ async function stroke([who, at, motion]) {
   show.pet.down = false;
   show.pet.point(0, 0, false);
   show.petTool = false;
+  // A random fidget can hold a paw out of sight as the marks are counted, and its mark is then drawn elsewhere.
+  show.fid = null;
+  show.setCalm(true);
   run(4);
   return {
     all,
