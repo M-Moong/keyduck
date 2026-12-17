@@ -77,6 +77,13 @@ export async function shareStage<Extra>(label: string, stage: Stage, page: Page<
     page.unpack(payload.page);
   });
   take((await invoke<Snapshot>("get_overlay")).holder);
+  // Covered by other windows the dashboard draws nothing, and a treatment would never end there: the overlay keeps
+  // the record until the dashboard can be seen again.
+  if (label !== OVERLAY) {
+    const seen = () => void invoke("overlay_seen", { on: !document.hidden });
+    document.addEventListener("visibilitychange", seen);
+    seen();
+  }
 }
 
 /** The overlay window's own part: layout by the screen's edges, click-through, dragging and the menu. */

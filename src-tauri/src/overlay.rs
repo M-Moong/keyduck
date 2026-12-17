@@ -1,7 +1,7 @@
 //! The character over the desktop: a see-through window that never takes the keyboard. This file decides
 //! where it is and whether it shows; the page (src/overlay.ts) draws it and says where the pointer hits it.
 //! The character is on both windows when both are up; the state (marks, blows, treatment) is the holder's: the
-//! dashboard's while that is open, this one otherwise.
+//! dashboard's while that can be seen, this one otherwise.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -73,6 +73,8 @@ struct Inner {
     room: Option<Room>,
     drag: bool,
     resting: bool,
+    /// The dashboard's page is drawing: not when other windows cover it, though it is still on screen then.
+    seen: bool,
 }
 
 pub struct Overlay(Mutex<Inner>);
@@ -86,6 +88,7 @@ impl Overlay {
             room: None,
             drag: false,
             resting: false,
+            seen: true,
         }))
     }
 
@@ -122,6 +125,12 @@ pub fn overlay_hit(window: WebviewWindow, solid: bool) -> Result<(), String> {
         return Ok(());
     }
     os::click_through(&window, !solid).map_err(|e| e.to_string())
+}
+
+/// The dashboard's page is shown or covered up.
+#[tauri::command]
+pub fn overlay_seen(overlay: State<'_, Overlay>, on: bool) {
+    overlay.0.lock().unwrap().seen = on;
 }
 
 /// The character is picked up or let go; while it is held the window goes with the pointer.
@@ -465,11 +474,11 @@ pub fn spawn(app: AppHandle) {
 fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
     let overlay = app.state::<Overlay>();
     let window = app.get_webview_window(LABEL).ok_or("the window is missing")?;
-    let (enabled, size, drag, resting) = {
+    let (enabled, size, drag, resting, seen) = {
         let inner = overlay.0.lock().unwrap();
-        (inner.enabled, inner.size.clone(), inner.drag, inner.resting)
+        (inner.enabled, inner.size.clone(), inner.drag, inner.resting, inner.seen)
     };
-    let holder = if enabled && !on_screen(app, "main") {
+    let holder = if enabled && !(seen && on_screen(app, "main")) {
         LABEL
     } else {
         "main"
