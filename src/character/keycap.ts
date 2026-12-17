@@ -34,7 +34,7 @@ const WORD = 0.355;
 const EDGE = 0.55;
 const FOOT = 0.9;
 // Corners of the face picture, logged by tools/render.ts; the top is the edge where it starts to show.
-const FACE = { top: 0.566, bottom: 0.887, topLeft: 0.267, bottomLeft: 0.281 };
+const FACE = { top: 0.561, bottom: 0.917, topLeft: 0.265, bottomLeft: 0.281 };
 const FACE_ASPECT = 1.24 / 1.12;
 const TRAVEL = 0.14 * SIZE;
 const HOLD = 0.045; // how long a pressed key stays down
