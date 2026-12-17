@@ -248,7 +248,7 @@ export const HIT_LINES = {
     typing: [
       ["일하는 중이잖아요, 꽥!", "I'm working here, quack!"],
       ["우, 우는 거 아니에요…", "I'm n-not crying…"],
-      ["그만 때려요, 오타 나요!", "Stop, I'll make typos!"],
+      ["그만 콩콩해요, 오타 나요!", "Stop, I'll make typos!"],
       ["눈에 땀 난 거예요, 흑.", "It's eye sweat. Sniff."],
     ],
     kotype: [
@@ -298,7 +298,7 @@ export const HIT_LINES = {
     hint: [
       ["미안하면 손을 골라 쓰다듬어 보세요!", "Feeling sorry? Pick the hand and pet me!"],
       ["아래 하트 손으로 쓰다듬어 봐요.", "Try the heart hand below to pet me."],
-      ["때리기만 하면 서운해요, 꽥…", "All hits and no pats? Quack…"],
+      ["콩콩만 하면 서운해요, 꽥…", "All hits and no pats? Quack…"],
     ],
   },
   dog: {
@@ -339,9 +339,9 @@ export const HIT_LINES = {
     ],
     typing: [
       ["흑, 치고 있잖아요…", "Sniff, I'm typing…"],
-      ["그만 때려요, 열심히 할게요!", "Please stop, I'll work hard!"],
+      ["그만 콩콩해요, 열심히 할게요!", "Please stop, I'll work hard!"],
       ["울면서도 칠 수 있어요…", "I can type while crying…"],
-      ["때리면 오타 나요, 힝.", "Hits make typos. Whine."],
+      ["콩콩하면 오타 나요, 힝.", "Hits make typos. Whine."],
     ],
     kotype: [
       ["흑흑… 그래도 칠게요…", "Sob… I'll still type…"],
@@ -390,7 +390,7 @@ export const HIT_LINES = {
     hint: [
       ["손을 골라 쓰다듬어 보세요, 멍!", "Pick the hand and pet me, woof!"],
       ["하트 손으로 쓰담쓰담해 줘요!", "Pet me with the heart hand!"],
-      ["때리기만 말고 쓰다듬어 줘요…", "Pats too, not just hits…"],
+      ["콩콩만 말고 쓰다듬어 줘요…", "Pats too, not just hits…"],
     ],
   },
   cat: {
@@ -432,7 +432,7 @@ export const HIT_LINES = {
     typing: [
       ["일하는데 건드리지 마라냥!", "Don't touch me at work!"],
       ["눈에 털 들어간 거다냥.", "Just fur in my eye."],
-      ["그만 때려라냥, 치는 중이다!", "Stop it, I'm typing!"],
+      ["그만 콩콩해라냥, 치는 중이다!", "Stop it, I'm typing!"],
       ["훌쩍… 안 울었다냥.", "Sniff… not crying."],
     ],
     kotype: [
@@ -493,7 +493,7 @@ export const HIT_LINES = {
     hint: [
       ["…손을 골라 쓰다듬어도 된다냥.", "…You may pick the hand and pet me."],
       ["하트 손으로 달래 봐라냥.", "Try soothing me with the heart hand."],
-      ["때리기만 하냐냥. 쓰다듬기도 있다냥.", "Hitting only? There's petting too."],
+      ["콩콩만 하냐냥. 쓰다듬기도 있다냥.", "Hitting only? There's petting too."],
     ],
   },
 } satisfies Record<Day["character"], Record<string, Line[]>>;
@@ -610,7 +610,7 @@ export const REST_LINES = {
     ["눈 좀 감았다 떠요.", "Close your eyes a bit."],
   ],
   patient: [
-    ["환자를 때려요?!", "Hitting a patient?!"],
+    ["환자를 콩콩해요?!", "Hitting a patient?!"],
     ["누워 있는데 반칙이에요!", "No hits while I'm down!"],
     ["아픈 애한테 너무해요!", "I'm hurt already!"],
     ["지금은 휴전이에요!", "Truce! Truce!"],

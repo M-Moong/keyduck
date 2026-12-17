@@ -319,7 +319,7 @@ const ko: Record<Key, string> = {
   toastUpdating: "업데이트 중…",
   updateFailed: "실패! 다시 눌러 주세요",
   tabHits: "기록",
-  hitsToday: "오늘 때린 횟수",
+  hitsToday: "오늘 콩콩한 횟수",
   allTime: "누적 {n}",
   bestEver: "역대 {n}",
   today: "오늘",
