@@ -938,7 +938,8 @@ export class Character {
 
   /** Matrix on the surface of the face side at a point of the body, z pointing out of it. */
   surface(x: number, y: number, out: Matrix4) {
-    const a = this.anchor(x, y, this.plain);
+    // Higher up a ray from the front passes over the dish and meets nothing.
+    const a = this.anchor(x, Math.min(y, 1.33), this.plain);
     return this.frame(new Vector3().fromArray(a.p), out, a.n);
   }
 

@@ -128,10 +128,10 @@ const LIMBS: Partial<Record<Spot, OnLimb[]>> = {
 /** Where on the face side of the keycap the others lie, clear of the eyes, nose, bill and a hanging tongue. */
 const FACE: Partial<Record<Spot, [number, number]>> = {
   head: [-0.43, 1.22],
-  forehead: [0.02, 1.22],
-  temple: [0.62, 1.2],
+  forehead: [0.02, 1.195],
+  temple: [0.43, 1.22],
   // Between an eye and the edge of the keycap there is little room: these two are drawn smaller.
-  sideL: [-0.78, 0.93],
+  sideL: [-0.768, 0.945],
   sideR: [0.8, 0.96],
   cheekL: [-0.74, 0.48],
   cheekR: [0.74, 0.48],
@@ -151,12 +151,16 @@ const AWAY: [P3, P3][] = [
     [0.78, 0.72],
     [-0.74, 1.2],
     [0.33, 1.25],
-    [-0.55, 1.38],
-    [-0.2, 1.39],
-    [0.2, 1.39],
-    [0.52, 1.38],
+    [-0.55, 1.31],
+    [-0.2, 1.31],
+    [0.2, 1.31],
+    [0.52, 1.31],
     [-0.82, 1.18],
     [0.86, 1.18],
+    [-0.3, 1.31],
+    [0.3, 1.31],
+    [-0.62, 1.28],
+    [0.66, 1.28],
   ].map(([x, y]): [P3, P3] => [
     [x, y, 1.6],
     [x, y, 0],
@@ -330,7 +334,7 @@ export class Marks {
     });
     // A band over the forehead and two crossed over the belly.
     for (const [x, y, w, turn] of [
-      [0.05, 1.15, 1.0, 0.06],
+      [-0.1, 1.1, 0.72, 0.06],
       [0.05, 0.2, 0.95, 0.4],
       [0.05, 0.2, 0.95, -0.4],
     ]) {
@@ -577,7 +581,15 @@ export class Marks {
   }
 
   private size(it: Item, wrapping: boolean) {
-    return wrapping ? 1 : it.spot in LIMBS || it.spot.startsWith("side") ? 0.75 : 1;
+    return wrapping
+      ? 1
+      : it.spot in LIMBS
+        ? 0.75
+        : it.spot.startsWith("side")
+          ? 0.68
+          : it.spot === "forehead"
+            ? 0.8
+            : 1;
   }
 
   after(ch: Character, dt: number, visible: boolean) {
