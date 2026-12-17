@@ -80,3 +80,54 @@ test("from 10 marks the kit is an ambulance, and the doctor's visit takes everyt
   await page.waitForFunction(() => !window.__stage.show.blown);
   expect(await page.evaluate(() => localStorage.getItem(`wounds.${window.__stage.show.ch.id}`))).toBe("[]");
 });
+
+test("on the visit a foot on the ground never slides, going there or coming home", async ({ page }) => {
+  await open(page);
+  await wear(page, 12);
+  // The stage is stepped by hand on a clock of our own, so that every frame is seen.
+  const walks = await page.evaluate(async () => {
+    const stage = window.__stage,
+      { show } = stage;
+    let now = performance.now();
+    performance.now = () => now;
+    stage.sleep();
+    stage.next = () => {};
+    stage.ambulance();
+    while (!show.rest.visit.doc) await new Promise((r) => setTimeout(r, 50));
+    stage.previewing.until = now + 15_800; // the whole visit
+    const feet = () =>
+      ["legL", "legR"].map((name) => {
+        const l = show.ch.limbs[name];
+        return l.t
+          .clone()
+          .applyMatrix4(show.ch.bones[l.i + 1])
+          .applyMatrix4(show.ch.root.matrix);
+      });
+    const walk = () => ({ slid: 0, lifted: [0, 0], afloat: 0, stood: 0 });
+    const out = { there: walk(), home: walk() };
+    let was;
+    for (let u = 1 / 60; u < 15.8; u += 1 / 60) {
+      now += 1000 / 60;
+      show.step(1 / 60);
+      const at = feet();
+      const w = u > 0.3 && u < 2.6 ? out.there : u > 13.9 && u < 15.6 ? out.home : null;
+      if (w) {
+        at.forEach((f, i) => {
+          w.lifted[i] = Math.max(w.lifted[i], f.y);
+          if (f.y > 0.008 || was[i].y > 0.008) return;
+          w.stood++;
+          w.slid = Math.max(w.slid, Math.hypot(f.x - was[i].x, f.z - was[i].z));
+        });
+        if (Math.min(at[0].y, at[1].y) > 0.02) w.afloat++;
+      }
+      was = at;
+    }
+    return out;
+  });
+  for (const [name, w] of Object.entries(walks)) {
+    expect(w.stood, `${name}: feet on the ground`).toBeGreaterThan(60);
+    expect(w.slid, `${name}: a planted foot moved in one frame`).toBeLessThan(0.002);
+    expect(Math.min(...w.lifted), `${name}: each foot steps`).toBeGreaterThan(0.05);
+    expect(w.afloat, `${name}: frames with both feet in the air`).toBe(0);
+  }
+});
