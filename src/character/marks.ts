@@ -128,7 +128,7 @@ const LIMBS: Partial<Record<Spot, OnLimb[]>> = {
 /** Where on the face side of the keycap the others lie, clear of the eyes, nose, bill and a hanging tongue. */
 const FACE: Partial<Record<Spot, [number, number]>> = {
   head: [-0.43, 1.22],
-  forehead: [0.02, 1.195],
+  forehead: [0.02, 1.155],
   temple: [0.43, 1.22],
   // Between an eye and the edge of the keycap there is little room: these two are drawn smaller.
   sideL: [-0.768, 0.945],
@@ -172,6 +172,12 @@ const AWAY: [P3, P3][] = [
       [0.2, 0.8],
       [-0.3, 0.8],
       [-0.05, 1.15],
+      [0.55, 0.6],
+      [-0.65, 0.6],
+      [0.5, 1.1],
+      [-0.6, 1.05],
+      [0, 0.55],
+      [0.55, 0.25],
     ].map(([z, y]): [P3, P3] => [
       [x, y, z],
       [0, y, z],
@@ -195,6 +201,7 @@ const AWAY: [P3, P3][] = [
     [0.42, 0.15],
     [-0.4, -0.3],
     [0.4, -0.3],
+    [0, -0.65],
   ].map(([x, z]): [P3, P3] => [
     [x, 2.4, z],
     [x, 0, z],
@@ -334,7 +341,7 @@ export class Marks {
     });
     // A band over the forehead and two crossed over the belly.
     for (const [x, y, w, turn] of [
-      [-0.1, 1.1, 0.72, 0.06],
+      [-0.36, 1.1, 0.46, 0.06],
       [0.05, 0.2, 0.95, 0.4],
       [0.05, 0.2, 0.95, -0.4],
     ]) {
@@ -554,7 +561,7 @@ export class Marks {
       let best = -1;
       let score = -Infinity;
       places.forEach(({ p, n }, k) => {
-        if (k === it.away || shows[k] < 0.12) return;
+        if (k === it.away || shows[k] < 0.1) return;
         const near = Math.min(9, ...items.map((o) => (o === it ? 9 : (at(o)?.distanceTo(p) ?? 9))));
         if (near < 0.12) return;
         // Better to overlap another mark than to stay unseen.
@@ -562,7 +569,7 @@ export class Marks {
         if (s <= score) return;
         ch.pin(p, n, M).multiply(T.makeTranslation(0, 0, 0.065));
         M.premultiply(this.root.matrix).scale(C.setScalar(this.size(it, false)));
-        if (!onFace(shape, M, cam, 2)) [best, score] = [k, s];
+        if (!onFace(shape, M, cam, 3)) [best, score] = [k, s];
       });
       if (best >= 0) this.move(it, best);
     });
@@ -585,11 +592,15 @@ export class Marks {
       ? 1
       : it.spot in LIMBS
         ? 0.75
-        : it.spot.startsWith("side")
-          ? 0.68
-          : it.spot === "forehead"
-            ? 0.8
-            : 1;
+        : it.spot === "sideL"
+          ? 0.62
+          : it.spot === "sideR"
+            ? 0.78
+            : it.spot === "forehead"
+              ? this.all
+                ? 0.7
+                : 0.9
+              : 1;
   }
 
   after(ch: Character, dt: number, visible: boolean) {
