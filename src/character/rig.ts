@@ -652,7 +652,8 @@ export class Character {
     for (const s of [-1, 1]) {
       const g = piece(s * 0.5, 1.4, -0.12);
       for (let i = 0; i <= 26; i++) {
-        const u = i / 26,
+        // It stops short of a full curl: the tip would come back in and stick out through the dished top.
+        const u = ((i / 26) * 20) / 26,
           a = Math.PI / 2 - u * 5.2,
           R = 0.34 - u * 0.18,
           r = 0.15 - u * 0.095;
@@ -939,7 +940,11 @@ export class Character {
   /** Matrix on the surface of the face side at a point of the body, z pointing out of it. */
   surface(x: number, y: number, out: Matrix4) {
     // Higher up a ray from the front passes over the dish and meets nothing.
-    const a = this.anchor(x, Math.min(y, 1.33), this.plain);
+    y = Math.min(y, 1.33);
+    let a = this.anchor(x, y, this.plain);
+    // Past the outline it meets nothing either: the first place towards the middle where it does.
+    for (let k = 0.95; k > 0 && !(Math.abs(a.p[2]) < 2); k -= 0.05)
+      a = this.anchor(x * k, 0.75 + (y - 0.75) * k, this.plain);
     return this.frame(new Vector3().fromArray(a.p), out, a.n);
   }
 
