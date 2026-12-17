@@ -50,25 +50,97 @@ export interface CharSpec {
 
 export const H = 1.5;
 const TILT = 0.36,
-  TN = Math.hypot(1, TILT),
-  DR = 0.95,
-  DD = 0.17;
+  TN = Math.hypot(1, TILT);
+
+// 시안: VITE_CAP=a (약하게) | b (강하게). Without it, the body as it is.
+// flare: wider at the bottom. taper: 1 = straight sides. corner: of the width. lip, blend, foot: roundness of the
+// top edge, the dish's edge and the bottom edge. R, dish: the dish. inset, round: the lighter top face.
+const NOW = {
+  flare: 0,
+  narrow: 0,
+  belly: 1,
+  taper: 1.3,
+  corner: 0.56,
+  lip: 0.24,
+  R: 0.95,
+  dish: 0.17,
+  blend: 0.1,
+  foot: 0.2,
+  skirt: 0,
+  inset: 0.13,
+  round: 0.5,
+  shade: 0,
+  ear: 0,
+};
+const LOOKS: Record<string, typeof NOW> = {
+  a: {
+    ...NOW,
+    flare: 0.07,
+    belly: 0.75,
+    taper: 1.15,
+    corner: 0.5,
+    lip: 0.13,
+    R: 1.25,
+    dish: 0.22,
+    blend: 0.05,
+    foot: 0.14,
+    inset: 0.13,
+    round: 0.42,
+    shade: 0.22,
+    ear: 0.07,
+  },
+  b: {
+    ...NOW,
+    flare: 0.13,
+    narrow: 0.01,
+    belly: 0.3,
+    taper: 1,
+    corner: 0.38,
+    lip: 0.13,
+    R: 1.1,
+    dish: 0.27,
+    blend: 0.07,
+    foot: 0.11,
+    skirt: 0.045,
+    inset: 0.13,
+    round: 0.32,
+    shade: 0.32,
+    ear: 0.11,
+  },
+};
+const K = LOOKS[import.meta.env?.VITE_CAP as string] ?? NOW;
+
+const dished = (p: P3, k: typeof NOW) => -sphere(p, [0, H + (k.R - k.dish) / TN, ((k.R - k.dish) * TILT) / TN], k.R);
 
 function cap(p: P3, o: Cap) {
   const [x, y, z] = p,
     t = clamp(y / H, -0.1, 1.1);
-  const w = lerp(o.base, o.top, Math.max(t, 0) ** 1.3) + o.belly * Math.sin(Math.PI * clamp(t * 0.85 + 0.1));
-  const side = rbox2(x, z, w, w * 0.92, w * 0.56) * 0.94;
-  let d = smax(side, (y - H + z * TILT) / TN, 0.24);
+  const w =
+    lerp(o.base + K.flare, o.top - K.narrow, Math.max(t, 0) ** K.taper) +
+    o.belly * K.belly * Math.sin(Math.PI * clamp(t * 0.85 + 0.1)) +
+    // The skirt: a low step around the bottom edge.
+    K.skirt * smooth(0.31, 0.19, y);
+  const side = rbox2(x, z, w, w * 0.92, w * K.corner) * 0.94;
+  let d = smax(side, (y - H + z * TILT) / TN, K.lip);
   // Dish on the top, leaning towards the viewer as on a real keyboard row.
-  d = smax(d, -sphere(p, [0, H + (DR - DD) / TN, ((DR - DD) * TILT) / TN], DR), 0.1);
-  d = smax(d, -y, 0.2);
+  d = smax(d, dished(p, K), K.blend);
+  d = smax(d, -y, K.foot);
   // Hollow underneath, as on a real keycap.
   const hole = Math.max(rbox2(x, z, o.base - 0.17, o.base * 0.92 - 0.17, 0.4), y - 0.16);
   return smax(d, -hole, 0.1);
 }
 const topFace = (p: P3, o: Cap) =>
-  Math.max(rbox2(p[0], p[2] - 0.03, o.top - 0.13, o.top * 0.92 - 0.13, o.top * 0.5), 1.0 - p[1]);
+  Math.max(rbox2(p[0], p[2] - 0.03, o.top - K.inset, o.top * 0.92 - K.inset, o.top * K.round), 1.0 - p[1]);
+// A soft shadow in the bowl, so that the dish reads from the front too.
+const bowl = ([x, y, z]: P3) =>
+  Math.abs(dished([x, y, z], K)) < 0.03 ? K.shade * clamp(-(y - H + z * TILT) / TN / K.dish) : 0;
+// How much lower than now the middle of the dish lies, so that what stands in it stays on it.
+const floorOf = (k: typeof NOW, z: number) => {
+  let y = H + 0.3;
+  while (Math.max((y - H + z * TILT) / TN, dished([0, y, z], k)) > 0) y -= 0.002;
+  return y;
+};
+const SINK = floorOf(NOW, -0.2) - floorOf(K, -0.2);
 
 const mirror = (p: P3, s: number) => (s < 0 ? [-p[0], p[1], p[2]] : p);
 const pair = (name: string, l: Limb) =>
@@ -182,15 +254,15 @@ export const CHARS: Record<BodyId, CharSpec> = {
       // Three plump feathers standing in the dish.
       {
         name: "tuft",
-        root: [0, 1.44, -0.2],
-        mid: [0, 1.66, -0.24],
-        tip: [0, 2.0, -0.16],
+        root: [0, 1.44 - SINK, -0.2],
+        mid: [0, 1.66 - SINK, -0.24],
+        tip: [0, 2.0 - SINK, -0.16],
         k: 0.1,
         sdf: (p) => {
           const leaf = (a: number, len: number, w: number) => {
             // teardrop that leans by a and nods forward at the tip
             const x = p[0],
-              y = p[1] - 1.42,
+              y = p[1] - 1.42 + SINK,
               c = Math.cos(a),
               k = Math.sin(a),
               v = c * y + k * x,
@@ -237,14 +309,14 @@ export const CHARS: Record<BodyId, CharSpec> = {
       },
       // Big floppy ears; modelled sideways, gravity is added by the rig.
       ...pair("ear", {
-        root: [0.6, 1.36, -0.12],
-        mid: [0.98, 1.42, -0.08],
-        tip: [1.52, 1.38, 0.0],
+        root: [0.6, 1.36 - K.ear, -0.12],
+        mid: [0.98, 1.42 - K.ear, -0.08],
+        tip: [1.52, 1.38 - K.ear, 0.0],
         k: 0.14,
-        sdf: (p) =>
+        sdf: ([x, y, z]) =>
           smin(
-            ellip(p, [0.84, 1.4, -0.1], [0.34, 0.15, 0.24]),
-            ellip(p, [1.22, 1.39, -0.02], [0.42, 0.16, 0.34]),
+            ellip([x, y + K.ear, z], [0.84, 1.4, -0.1], [0.34, 0.15, 0.24]),
+            ellip([x, y + K.ear, z], [1.22, 1.39, -0.02], [0.42, 0.16, 0.34]),
             0.18,
           ),
       }),
@@ -394,7 +466,7 @@ function buildBody(c: CharSpec, h: number) {
           : 0;
       return {
         aLimb: [best * 2 + 1, w, w2],
-        aMask: [side(c.maskA), side(c.maskB), Math.max(bl, inner), clamp(1 - ao * 4.2)],
+        aMask: [side(c.maskA), side(c.maskB), Math.max(bl, inner), clamp(1 - ao * 4.2 - (on ? 0 : bowl(p)))],
         aBump: [c.bumps && !on ? Math.max(cap(p, c.cap), 0) * 1.15 : 0],
         aTop: [Math.max(topFace(p, c.cap), (w - 0.3) * 0.3)],
       };
