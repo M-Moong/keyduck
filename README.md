@@ -52,7 +52,7 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 <td width="50%" align="center" valign="top"><img src="docs/images/hits-ko.png" width="100%" alt="기록 탭: 때린 횟수, 크리티컬, 최고 콤보, 마우스 다운, 쓰다듬기, 많이 쓴 무기"><br><b>기록</b><br>콤보, 마우스 다운, 많이 쓴 무기.</td>
 </tr>
 <tr>
-<td width="50%" align="center" valign="top"><img src="docs/images/picture-ko.png" width="100%" alt="계란 프라이 사진을 오리 얼굴로 쓰고 크기와 위치를 맞춰요"><br><b>나만의 키캡 캐릭터</b><br>사진을 오려 스티커로 붙여요. JPEG·PNG·WebP·GIF, 20 MB까지.</td>
+<td width="50%" align="center" valign="top"><img src="docs/images/picture-ko.png" width="100%" alt="고양이 사진에서 얼굴을 오려 스티커로 붙인 키캡 캐릭터와 설정의 꾸미기 탭"><br><b>나만의 키캡 캐릭터</b><br>사진을 오려 스티커로 붙여요. JPEG·PNG·WebP·GIF, 20 MB까지.</td>
 <td width="50%" align="center" valign="top"><img src="docs/images/menubar.gif" width="80%" alt="메뉴 막대 키보드가 숨 쉬고, 타자 치고, 헐떡이고, 키보드 다운이 돼요"><br><img src="docs/images/panel-ko.gif" width="80%" alt="요약 패널"><br><img src="docs/images/toast-ko.png" width="80%" alt="키보드 1만 타 돌파 팝업"><br><b>메뉴 막대·트레이</b><br><b>창을 닫아도 계속 세요.</b></td>
 </tr>
 </table>

@@ -52,7 +52,7 @@ macOS (Apple Silicon · Intel) · Windows (64-bit)
 <td width="50%" align="center" valign="top"><img src="docs/images/hits-en.png" width="100%" alt="The Records tab: hits, criticals, best combo, mouse downs, pets and favorite weapons"><br><b>Records</b><br>Combos, mouse downs, favorite weapons.</td>
 </tr>
 <tr>
-<td width="50%" align="center" valign="top"><img src="docs/images/picture-en.png" width="100%" alt="A fried egg picture used as the duck's face, with size and position sliders"><br><b>Your own keycap character</b><br>Cut out of a photo and worn as a sticker. JPEG, PNG, WebP or GIF, up to 20 MB.</td>
+<td width="50%" align="center" valign="top"><img src="docs/images/picture-en.png" width="100%" alt="A keycap character wearing a cat's face cut out of a photo as a sticker, next to the Style tab of the settings"><br><b>Your own keycap character</b><br>Cut out of a photo and worn as a sticker. JPEG, PNG, WebP or GIF, up to 20 MB.</td>
 <td width="50%" align="center" valign="top"><img src="docs/images/menubar.gif" width="80%" alt="The menu bar keyboard breathing, typing, panting and going Keyboard down"><br><img src="docs/images/panel-en.gif" width="80%" alt="The summary panel"><br><img src="docs/images/toast-en.png" width="80%" alt="The 10,000 keystrokes popup"><br><b>Menu bar or tray</b><br><b>Keeps counting when closed.</b></td>
 </tr>
 </table>
