@@ -97,6 +97,7 @@ p {
 
 /* Shell: scene on the left, sheet on the right. Nothing scrolls at 800x700 and up. */
 .app {
+  position: relative;
   width: var(--base-w, auto); /* kept while the settings panel widens the window (main.ts) */
   height: 100vh;
   height: 100dvh;
@@ -127,10 +128,19 @@ p {
   font-weight: 800;
   letter-spacing: -0.01em;
 }
-.bar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* Top right of the sheet; in the HUD, top right of the window. Where the panel covers the dashboard, left of the panel. */
+#open-settings {
+  position: absolute;
+  z-index: 4;
+  top: 19px;
+  right: 24px;
+}
+:root[data-layout="hud"][data-view="dashboard"] #open-settings {
+  top: 16px;
+  right: 16px;
+}
+:root[data-side] #open-settings {
+  right: calc(max(0px, 100% + var(--panel-w) - 100vw) + 24px);
 }
 .pill {
   font-size: 12px;
@@ -1388,10 +1398,7 @@ number-flow {
   left: 16px;
   right: 16px;
   top: 16px;
-  pointer-events: none; /* it spans the window over the tabs: only its buttons take the pointer */
-}
-:root[data-layout="hud"][data-view="dashboard"] .bar-right {
-  pointer-events: auto;
+  pointer-events: none; /* it spans the window over the tabs */
 }
 :root[data-layout="hud"][data-view="dashboard"] .controls {
   position: absolute;

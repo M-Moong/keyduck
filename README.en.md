@@ -49,7 +49,7 @@ macOS (Apple Silicon · Intel) · Windows (64-bit)
 <table>
 <tr>
 <td width="50%" align="center" valign="top"><img src="docs/images/hourly-en.png" width="100%" alt="Today's key presses, clicks, mouse distance, top keys and the hourly chart"><br><b>Today's dashboard</b><br>Keys, clicks, mouse, hourly chart.</td>
-<td width="50%" align="center" valign="top"><img src="docs/images/hits-en.png" width="100%" alt="The Smack log tab: hits, criticals, best combo, mouse downs, pets and favorite weapons"><br><b>Smack log</b><br>Combos, mouse downs, favorite weapons.</td>
+<td width="50%" align="center" valign="top"><img src="docs/images/hits-en.png" width="100%" alt="The Records tab: hits, criticals, best combo, mouse downs, pets and favorite weapons"><br><b>Records</b><br>Combos, mouse downs, favorite weapons.</td>
 </tr>
 <tr>
 <td width="50%" align="center" valign="top"><img src="docs/images/picture-en.png" width="100%" alt="A fried egg picture used as the duck's face, with size and position sliders"><br><b>Your picture as the face</b><br>JPEG, PNG, WebP or GIF, up to 20 MB.</td>
