@@ -1,4 +1,4 @@
-//! The rage gauge: fills with keys, drains with time, and ends in a blow-up or a collapse followed by a rest.
+//! The rage gauge: fills with keys, drains with time, and ends in a blow-up or a collapse: lying down for a rest.
 //! The only place that decides this; the dashboard and the menu bar both show what it says.
 
 use std::collections::VecDeque;
@@ -8,12 +8,12 @@ use serde::Serialize;
 
 pub const FULL: f64 = 500.0;
 const DRAIN: f64 = 1.0; // a second
-pub const REST: Duration = Duration::from_secs(20);
+pub const REST: Duration = Duration::from_secs(10);
 /// Filled at this many keys a second or more over the last `WINDOW`: a blow-up. Slower: worn out.
 const BURST: f64 = 6.0;
 const WINDOW: Duration = Duration::from_secs(20);
-/// Ways of looking after itself.
-pub const CARES: u8 = 10;
+/// Ways of going down (`care` picks one; rest.ts COLLAPSES).
+pub const WAYS: u8 = 6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct Rest {
@@ -68,10 +68,10 @@ impl Rage {
             return false;
         }
         let rate = self.recent.iter().map(|(_, n)| n).sum::<u64>() as f64 / WINDOW.as_secs_f64();
-        // Any care but the last one.
+        // Any way but the last one.
         let care = match self.care {
-            Some(last) => (last + 1 + (typed % u64::from(CARES - 1)) as u8) % CARES,
-            None => (typed % u64::from(CARES)) as u8,
+            Some(last) => (last + 1 + (typed % u64::from(WAYS - 1)) as u8) % WAYS,
+            None => (typed % u64::from(WAYS)) as u8,
         };
         self.care = Some(care);
         self.rest = Some(Rest {
@@ -147,18 +147,18 @@ mod tests {
     }
 
     #[test]
-    fn rests_twenty_seconds_without_filling_then_starts_from_zero() {
+    fn rests_ten_seconds_without_filling_then_starts_from_zero() {
         let mut r = Rage::default();
         let mut typed = 0;
         let at = type_at(&mut r, &mut typed, 0, 600_000, 10).unwrap();
-        assert!(!r.step(ms(at + 19_900), typed + 900, true));
-        let v = r.view(ms(at + 19_900));
+        assert!(!r.step(ms(at + 9_900), typed + 900, true));
+        let v = r.view(ms(at + 9_900));
         assert_eq!((v.heat, v.left), (0, 100));
-        r.step(ms(at + 20_000), typed + 900, true);
+        r.step(ms(at + 10_000), typed + 900, true);
         assert!(!r.resting());
-        assert_eq!(r.view(ms(at + 20_000)).heat, 0);
-        r.step(ms(at + 20_000), typed + 950, true);
-        assert_eq!(r.view(ms(at + 20_000)).heat, 10);
+        assert_eq!(r.view(ms(at + 10_000)).heat, 0);
+        r.step(ms(at + 10_000), typed + 950, true);
+        assert_eq!(r.view(ms(at + 10_000)).heat, 10);
     }
 
     #[test]
@@ -176,7 +176,7 @@ mod tests {
     fn the_same_care_never_comes_twice_in_a_row() {
         let mut r = Rage::default();
         r.step(ms(0), 0, true);
-        let (mut typed, mut last, mut seen) = (0, None, [false; CARES as usize]);
+        let (mut typed, mut last, mut seen) = (0, None, [false; WAYS as usize]);
         for i in 0..200u64 {
             let t = i * 30_000;
             r.step(ms(t), typed, true);
@@ -187,6 +187,6 @@ mod tests {
             seen[care as usize] = true;
             last = Some(care);
         }
-        assert_eq!(seen, [true; CARES as usize]);
+        assert_eq!(seen, [true; WAYS as usize]);
     }
 }

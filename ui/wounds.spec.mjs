@@ -10,7 +10,7 @@ const POSES = {
   "glancing left": { motion: "idle", gaze: { x: -1, y: 0.6 } }, // brings the left eye towards the marks there
   knockout: { motion: "down" },
   "exhausted lying": { rest: { care: 2 }, at: 4 }, // the "timber" collapse
-  "resting lying": { rest: { care: 3 }, at: 9 }, // the drip, on its side
+  "resting lying": { rest: { care: 3, cure: true }, at: 9 }, // the drip, on its side
 };
 
 // Runs in the page: puts the character in a pose and measures every spot with every kind of mark.
@@ -43,10 +43,11 @@ async function measure([who, pose, spots, kinds, shot]) {
       hospital: false,
       preview: true,
       ...pose.rest,
-      until: performance.now() + (20 - pose.at) * 1000,
+      until: performance.now() + ((pose.rest.cure ? 20 : 10) - pose.at) * 1000,
     });
   else show.play(pose.motion);
   run(2);
+  show.fx.group.visible = false; // the crosses that rise off a treatment are not what is measured
   show.draw();
 
   const { r, scene, cam } = show.st;

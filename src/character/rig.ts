@@ -95,6 +95,9 @@ export const REST = {
   kp: 0,
   kw: 0,
   kr: 0,
+  ks: 1, // the keyboard's size
+  kd: 1, // and its depth on top of that: squeezed flat it fits over a pair of eyes
+  size: 1, // the character's size, about the bottom of its body
 };
 export const LEG = 0.36;
 

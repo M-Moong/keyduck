@@ -430,7 +430,7 @@ button:focus-visible,
   display: none;
 }
 /* First aid: the kit in the lower right corner, opposite the weapons. From 5 marks it shows up; from 10 it is an
-   ambulance and jumps; with the whole body wrapped its siren turns. */
+   ambulance and jumps; with the whole body wrapped it is golden wings, to revive it. */
 .kit {
   position: absolute;
   z-index: 6;
@@ -495,40 +495,31 @@ button:focus-visible,
   animation: kit-jump 1.4s ease-in-out infinite;
 }
 .kit .van,
+.kit .wings,
 .kit.loud .aid,
-.kit:not(.siren) .beams {
+.kit.revive .aid {
   display: none;
 }
 .kit.loud .van {
   display: block;
   overflow: visible;
 }
-.kit.siren .beams {
-  transform-origin: 13px 6px;
-  animation: siren-turn 0.8s linear infinite;
+.kit.revive .wings {
+  display: block;
 }
-.kit.siren .shine {
-  animation: siren-shine 0.8s linear infinite;
+.kit.revive,
+.kit.revive:hover {
+  box-shadow:
+    0 0 0 2.5px #f0a91c,
+    0 0 14px 3px #ffd24a,
+    var(--shadow);
 }
-/* A lamp turning, seen from the side: its two beams swing out, pass behind and come round. */
-@keyframes siren-turn {
-  0%,
-  50%,
-  100% {
-    transform: scaleX(1);
-  }
-  25%,
-  75% {
-    transform: scaleX(0.25);
-    opacity: 0.55;
-  }
+.kit.revive {
+  animation: kit-float 2.2s ease-in-out infinite;
 }
-@keyframes siren-shine {
-  from {
-    transform: translateX(-3px);
-  }
-  to {
-    transform: translateX(2px);
+@keyframes kit-float {
+  50% {
+    transform: translateY(-5px) scale(1.04);
   }
 }
 @keyframes kit-jump {

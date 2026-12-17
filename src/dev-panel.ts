@@ -7,7 +7,7 @@ import { Hits, WEAPONS, type Outcome, type Weapon } from "./character/hit";
 import { Mood, type Tier } from "./character/mood";
 import { FIDGETS, MOTIONS, type MotionId } from "./character/motions";
 import type { Marks } from "./character/marks";
-import type { Blown } from "./character/rest";
+import { COLLAPSES, type Blown } from "./character/rest";
 import type { Show } from "./character/show";
 import type { Stage } from "./character/stage";
 import { STYLES } from "./character/strikes";
@@ -15,8 +15,8 @@ import * as wounds from "./character/wounds";
 
 export interface DevHooks {
   stage: Stage;
-  /** One care scene with its talk; false when the stage is not ready for it. */
-  care(care: number, boom: boolean): boolean;
+  /** One keyboard down with its talk; false when the stage is not ready for it. */
+  fall(care: number, boom: boolean): boolean;
   /** Stops the doctor's talk. */
   hush(): void;
   milestone(): void;
@@ -49,6 +49,14 @@ const NAMES: Record<MotionId, string> = {
   hang: "매달리기",
   perch: "걸터앉기",
   corner: "구석에 찌그러지기",
+  nook: "아래 구석 ㄴ자",
+  ceil: "위 구석 ㄱ자",
+  balance: "키보드 머리에 이고 균형",
+  slot: "키보드 속 키캡 되기",
+  slide: "키보드 미끄럼틀",
+  pluck: "키캡 만지작",
+  mask: "키보드 안대 잠",
+  pillow: "키보드 베개 잠",
   drop: "떨어지기",
   wallslam: "벽에 키보드 치기",
   idle: "대기",
@@ -102,6 +110,7 @@ const NAMES: Record<MotionId, string> = {
   balloon: "풍선",
   greet: "인사",
   down: "뻗음",
+  gone: "다 뻗음 (부활 대기)",
   getup: "일어나기",
   cry: "울며 치기 (강아지)",
   strike: "파업 (오리)",
@@ -119,6 +128,10 @@ const FIDGET_NAMES: Record<keyof typeof FIDGETS, string> = {
   shake: "부르르",
   wash: "세수",
   peek: "엿보기",
+  profile: "옆모습으로 먼 산",
+  back: "뒤돌았다 흘끔",
+  angle: "비스듬히 구경",
+  squirm: "꼼지락",
 };
 const CARE_NAMES = ["반창고", "얼음주머니", "붕대", "링거", "알약", "충전", "파스", "목욕", "죽", "공중 스트레칭"];
 const WEAPON_NAMES: Record<Weapon, string> = {
@@ -144,6 +157,8 @@ const STYLE_NAMES: Record<string, string> = {
   face: "얼굴에 뻑",
   yank: "붙여서 잡아끌기",
 };
+// Seconds that a motion without an end of its own is shown for, where five are not enough to see all of it.
+const LONG: Partial<Record<MotionId, number>> = { nook: 26, ceil: 13, mask: 10, pillow: 8 };
 // Keys a second that look like each kind of work.
 const PACE: Record<Tier, number> = { slow: 500, normal: 200, fast: 100 };
 
@@ -229,6 +244,18 @@ export function mountDevPanel(h: DevHooks) {
     badge.textContent = b && `재생 중: ${b.textContent}`;
   }
 
+  // What a knock-out would add to the marks is taken back.
+  const keep = (show: Show) => {
+    const before = saved(show);
+    const worn = show.marked;
+    const id = show.ch.id;
+    aid = () => {
+      aid = null;
+      wounds.save(localStorage, id, before);
+      wear(show, worn);
+    };
+  };
+
   // Drops whatever is being shown, so the next one starts at once. False during a real rest or before the 3D stage.
   function reset() {
     lock(null);
@@ -281,7 +308,7 @@ export function mountDevPanel(h: DevHooks) {
 
   function motion(id: MotionId, variant?: number) {
     const m = MOTIONS[id];
-    play((m.dur ?? 5) * 1000, (show) => {
+    play((m.dur ?? LONG[id] ?? 5) * 1000, (show) => {
       const tier = m.group as Tier;
       if (!(tier in PACE)) return show.play(id, variant);
       // Working motions only last while keys come in, and the pace must not pick another one.
@@ -317,6 +344,7 @@ export function mountDevPanel(h: DevHooks) {
     play(ms, (show) => blow(show, weapon, outcome, opts));
   const knockOut = (then?: (show: Show) => void, ms = 13_000) =>
     play(ms, (show) => {
+      keep(show);
       blow(show, "hammer", "hit", { y: 0.7, daze: (h) => h.koAt - 1 });
       then?.(show);
     });
@@ -358,15 +386,22 @@ export function mountDevPanel(h: DevHooks) {
     inside.wake();
   }
 
-  // The kit or the ambulance as the button sends it, over marks not saved: nothing is recorded, and they come back.
-  function treat(far: boolean) {
+  // A treatment as the button sends it (or one way of self-care), over marks not saved: nothing is recorded, and they
+  // come back.
+  function treat(how: "kit" | "ambulance" | "revive" | number) {
     if (!reset()) return;
     const show = inside.show!;
-    const need = far ? wounds.AMBULANCE_AT : wounds.KIT_AT;
+    const need = how === "revive" ? wounds.SPOTS.length : how === "ambulance" ? wounds.AMBULANCE_AT : wounds.KIT_AT;
     if (show.marked.length < need) addMarks(need - show.marked.length);
     const before = saved(show);
     const id = show.ch.id;
-    play(18_000, () => (far ? stage.ambulance() : stage.selfCare()));
+    play(18_000, () =>
+      how === "ambulance"
+        ? stage.ambulance()
+        : how === "revive"
+          ? stage.revive()
+          : stage.selfCare(how === "kit" ? undefined : how),
+    );
     aid = () => {
       aid = null;
       wounds.save(localStorage, id, before);
@@ -385,7 +420,8 @@ export function mountDevPanel(h: DevHooks) {
       )
         return;
       e.stopPropagation();
-      treat(show.marked.length >= wounds.AMBULANCE_AT);
+      const n = show.marked.length;
+      treat(n >= wounds.SPOTS.length ? "revive" : n >= wounds.AMBULANCE_AT ? "ambulance" : "kit");
     },
     true,
   );
@@ -399,6 +435,7 @@ export function mountDevPanel(h: DevHooks) {
       endAid();
       wear(show, list(show));
       addMarks(more);
+      if (show.id === "gone" && !show.full) show.home();
       inside.wake();
     };
 
@@ -432,7 +469,8 @@ export function mountDevPanel(h: DevHooks) {
         ...(Object.keys(FIDGETS) as (keyof typeof FIDGETS)[]).map((k): Act => [
           `fidget:${k}`,
           FIDGET_NAMES[k],
-          () => play(FIDGETS[k].d * 1000 + 300, (show) => Object.assign(show, { fid: { ...FIDGETS[k], t: 0 } })),
+          () =>
+            play(FIDGETS[k].d * 1000 + 300, (show) => Object.assign(show, { fid: { ...FIDGETS[k], t: 0, side: 1 } })),
         ]),
         ["stir", "클릭에 출렁", () => play(1500, () => stage.stir(2.4))],
       ],
@@ -486,7 +524,7 @@ export function mountDevPanel(h: DevHooks) {
           () => knockOut((show) => [1500, 2300, 3100].forEach((at) => later(at, () => blow(show, "hand")))),
         ],
         ...[0, 1, 2].map((v): Act => [`getup:${v}`, `일어나기 ${v + 1}`, () => motion("getup", v)]),
-        ...motions("hurt").filter(([id]) => id !== "motion:down"),
+        ...motions("hurt").filter(([id]) => id !== "motion:down" && id !== "motion:gone"),
       ],
     ],
     [
@@ -500,31 +538,34 @@ export function mountDevPanel(h: DevHooks) {
       ],
     ],
     [
-      "키보드 다운 · 치료",
-      CARE_NAMES.flatMap((name, care): Act[] =>
-        [true, false].map((boom): Act => [
-          `care:${care}:${boom ? "boom" : "tired"}`,
-          `${boom ? "키보드 다운(펑)" : "키보드 다운(방전)"} ${name}`,
+      "키보드 다운 (10초 눕기)",
+      [["boom", true, 0] as const, ...COLLAPSES.map((id, i) => [String(i), false, i, id] as const)].map(
+        ([key, boom, care, id]): Act => [
+          `fall:${key}`,
+          boom ? "키보드 다운(펑)" : `키보드 다운(방전) ${NAMES[id!]}`,
           () => {
             if (!reset()) return;
             stage.setRunning(true);
-            // The stage ends the scene by itself after twenty seconds.
-            if (!h.care(care, boom)) return;
-            later(20_200, reset);
+            // The stage ends the scene by itself after ten seconds, and it gets up.
+            if (!h.fall(care, boom)) return;
+            later(13_000, reset);
             lock(pressed);
           },
-        ]),
+        ],
       ),
     ],
     [
-      "상처 · 구급상자",
+      "상처 · 치료 · 부활",
       [
         ["marks:1", "상처 +1", stick((show) => show.marked, 1)],
         ["marks:5", "상처 5개 (상자 등장)", stick(() => [], 5)],
         ["marks:10", "상처 10개 (앰뷸런스)", stick(() => [], 10)],
-        ["marks:all", "온몸 12개 (사이렌)", stick((show) => show.marked, wounds.SPOTS.length)],
-        ["heal", "구급상자 자가 치료", () => treat(false)],
-        ["ambulance", "앰뷸런스 진료", () => treat(true)],
+        ["marks:all", "온몸 12개 (부활 대기)", stick((show) => show.marked, wounds.SPOTS.length)],
+        ["heal", "구급상자 자가 치료", () => treat("kit")],
+        ...CARE_NAMES.map((name, care): Act => [`care:${care}`, `치료: ${name}`, () => treat(care)]),
+        ["ambulance", "앰뷸런스 진료", () => treat("ambulance")],
+        ...motions("hurt").filter(([id]) => id === "motion:gone"),
+        ["revive", "부활", () => treat("revive")],
         ["marks:0", "모두 떼기", stick(() => [])],
         ["marks:saved", "저장된 상처로", stick(saved)],
       ],

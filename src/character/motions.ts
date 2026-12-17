@@ -5,7 +5,7 @@ import type { CharId } from "./chars";
 import type { Fx } from "./fx";
 import type { Keyboard } from "./keyboard";
 import { KB } from "./props";
-import { LEG, type Character, type Pose } from "./rig";
+import { LEG, REST, type Character, type Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 import { BOILING, HOT, WARM } from "./mood";
 
@@ -43,6 +43,8 @@ export interface Motion {
   on?: boolean; // stands on the keyboard
   tall?: number; // needs more headroom in the picture
   dur?: number;
+  asleep?: boolean; // input wakes it
+  bed?: boolean; // dozes off as it is: sleep does not take over
   deaf?: boolean; // keys do not go down on the keyboard
   fn(p: Pose, c: Cue): void;
   key?(c: Cue): number; // which key goes down
@@ -58,6 +60,18 @@ const T = KB.top,
 const strike = (t: number, hold = 0.07, out = 0.22) => (t < 0.035 ? smooth(-0.02, 0.035, t) : 1 - smooth(hold, out, t));
 const bump = (u: number) => sin(PI * clamp(u));
 const vec = new Vector3();
+// Turns the body on the spot, the feet going round with it.
+const turn = (p: Pose, a: number) => {
+  p.yaw += a;
+  const C = cos(a),
+    S = sin(a);
+  for (const s of ["L", "R"] as const) {
+    const [x, z] = [p[`f${s}x`], p[`f${s}z`]];
+    p[`f${s}x`] = x * C + z * S;
+    p[`f${s}z`] = z * C - x * S;
+    p[`f${s}w`] += a;
+  }
+};
 
 export const sit = (p: Pose, k = 1, y = 0) => {
   p.y = lerp(p.y, y - 0.28, k);
@@ -132,6 +146,13 @@ export const topple = (p: Pose, th: number, how: "roll" | "pitch", d: number) =>
   p[how] += how === "roll" ? -d * th : d * th;
   p.y += 0.94 * sin(min(th, PI / 2)) - LEG * smooth(0, 0.6, th);
   p.fb = smooth(0.02, 0.3, th);
+};
+// Rolls it over into the KO's lying pose: however it went down, in the end it is flat out on the floor.
+export const flat = (p: Pose, c: Cue, k = 1) => {
+  if (k <= 0) return;
+  const q = { ...REST };
+  MOTIONS.down.fn(q, { ...c, t: 4 + (c.clock % 1.1), pass: () => false });
+  for (const key of Object.keys(q) as (keyof Pose)[]) if (key !== "soot") p[key] = lerp(p[key], q[key], k);
 };
 // Height of something dropped from the air: two bounces, the second one small.
 const bounces = (u: number, h: number) => h * bump(u / 0.38) * (u < 0.38 ? 1 : 0) + h * 0.3 * bump((u - 0.38) / 0.24);
@@ -302,6 +323,7 @@ const defs = {
   corner: {
     group: "idle",
     bare: true,
+    bed: true,
     sunk: 0.45,
     fn(p, c) {
       const d = c.m.v ?? 1;
@@ -385,6 +407,90 @@ const defs = {
       hand(p, "R", 1.2, 0.1, 0.35, 1);
     },
   },
+  // An L in a lower corner, seen from the side: the wall up its back and its legs along the floor. After a while it
+  // slides down into a lounge, paws behind its head and one foot up, and later sits up again.
+  nook: {
+    group: "idle",
+    bare: true,
+    sunk: 0.33,
+    fn(p, c) {
+      const d = c.m.v ?? 1;
+      const wall = (d < 0 ? c.walls.left : c.walls.right) ?? 1.5;
+      const t = c.calm ? 0 : c.t;
+      const u = t % 26;
+      const lie = smooth(10, 11.6, u) * smooth(25.6, 24, u);
+      const b = sin(t * 1.6);
+      // Looks over at you now and then, turning a little out of the profile.
+      const see = smooth(4.5, 5.2, u) * smooth(8.6, 7.9, u) + smooth(16, 16.7, u) * smooth(20.5, 19.8, u);
+      sit(p, 1);
+      p.yaw = 0.13 - d * lerp(1.45, 0.85, see);
+      p.pitch = lerp(-0.1, -0.38, lie);
+      p.bz = lerp(-0.04, 0.2, lie) + b * 0.025;
+      p.sq = lerp(0.07, -0.02, lie) + b * 0.03;
+      p.x = d * (wall - lerp(1.08, 1.2, lie));
+      p.y += lerp(0, -0.02, lie);
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        const up = m * d > 0 ? lie : 0; // the foot nearer to you goes up and swings
+        const tap = max(0, sin(t * 4 + m)) * smooth(0.3, 0.7, sin(t * 0.7 + m * 2));
+        p[`f${s}x`] = p.x - d * lerp(1.34, 1.3, lie);
+        p[`f${s}z`] = m * 0.44 * d;
+        p[`f${s}y`] = 0.14 + tap * 0.14 + up * (0.5 + sin(t * 2.4) * 0.1);
+        p[`f${s}w`] = -d * 1.45;
+        p[`f${s}p`] = -0.95 + tap * 0.3 - up * 0.3;
+        hand(p, s, m * lerp(1.16, 0.98, lie), lerp(0.42, 1.38, lie) + b * 0.02, lerp(0.55, -0.15, lie), 1);
+      }
+      p.lid = lerp(0.12, 0.45, lie);
+      p.lx = lerp(c.look.x * 0.7, -d * 0.6, see);
+      p.ly = c.look.y * 0.5 + 0.2 * lie;
+      p.happy = see > 0.6 && lie > 0.5 ? 1 : 0;
+      p.mouth = 0.14 + see * 0.18;
+      p.tailUp = -0.2;
+      p.wag = sin(t * 1.7) * 0.35 * (1 + see);
+    },
+  },
+  // A ¬ in an upper corner, seen from the side: it stands up the wall, bends over under the ceiling and holds on to
+  // it with both hands, its legs dangling down the wall.
+  ceil: {
+    group: "idle",
+    bare: true,
+    bed: true,
+    afloat: true,
+    fn(p, c) {
+      const d = c.m.v ?? 1;
+      const wall = (d < 0 ? c.walls.left : c.walls.right) ?? 1.5;
+      const edge = 0.9 + (c.walls.top ?? 1.55);
+      const t = c.calm ? 0 : c.clock;
+      const sway = sin(t * 1.9);
+      const u = t % 13;
+      const see = smooth(6, 6.7, u) * smooth(10.4, 9.7, u);
+      p.yaw = 0.13 - d * lerp(1.3, 0.8, see);
+      p.pitch = 0.1 + sway * 0.035;
+      p.bz = 0.62 + sway * 0.04;
+      p.sq = 0.16 + sin(t * 3.8) * 0.02;
+      p.x = d * (wall - 1.05);
+      p.y = edge - 2.48;
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        const kick = sin(t * 2.7 + m * 1.5);
+        hand(p, s, p.x - d * 1.28, edge - 0.17, m * d * 0.6);
+        p[`f${s}x`] = p.x + d * (0.68 + kick * 0.14);
+        p[`f${s}y`] = p.y - 0.42 + max(0, kick) * 0.2;
+        p[`f${s}z`] = m * d * 0.42;
+        p[`f${s}w`] = -d * 1.45;
+        p[`f${s}p`] = 0.45 + kick * 0.25;
+      }
+      p.lx = lerp(c.look.x * 0.6, -d * 0.5, see);
+      p.ly = lerp(-0.1, 0.25, see);
+      p.happy = see > 0.6 ? 1 : 0;
+      p.brow = 1 - see;
+      p.browA = -0.6;
+      p.mouth = 0.2 + see * 0.2;
+      p.tailUp = -0.6;
+      p.wag = sway * 0.6;
+      p.earL = p.earR = -0.3;
+    },
+  },
   // Lost its grip: down it comes, lands on its seat, and picks itself up.
   drop: {
     group: "greet",
@@ -420,6 +526,7 @@ const defs = {
   },
   sleep: {
     group: "idle",
+    asleep: true,
     fn(p, c) {
       const k = smooth(0, 1.4, c.t),
         t = c.t,
@@ -437,6 +544,372 @@ const defs = {
       hand(p, "R", 0.86, 0.2, 0.72, 1);
       p.kz = 1.75;
       if (t > 1.6 && c.every(1.5)) c.fx.snore(c.ch.bodyPoint(0.65, 1.5, 0.3));
+    },
+  },
+
+  // ───────── playing with the keyboard while there is nothing to do (show.ts picks one now and then)
+  // Puts it on its head and balances it there; half way through it nearly goes over.
+  balance: {
+    group: "idle",
+    dur: 10,
+    tall: 1,
+    fn(p, c) {
+      const t = c.t;
+      const lift = smooth(0.1, 0.75, t) * smooth(9.8, 9.15, t); // up in front of the face first
+      const back = smooth(0.6, 1.3, t) * smooth(9.25, 8.6, t); // and only then back over the head
+      const on = smooth(1.2, 1.6, t) * smooth(8.6, 8.2, t);
+      const slip = bump((t - 5.2) / 1.5);
+      const w = (sin(t * 1.9) * 0.13 + sin(t * 3.3) * 0.05 + slip * 0.42) * on;
+      turn(p, sin(t * 0.75) * 0.7 * on);
+      p.roll = -w * 0.35;
+      p.bx = -w * 0.5;
+      p.sq = sin(t * 2.4) * 0.025 - 0.04 * slip;
+      p.x = w * 0.3;
+      p.fLx += p.x;
+      p.fRx += p.x;
+      p.fLy += max(0, w - 0.12) * 0.9;
+      p.fRy += max(0, -w - 0.08) * 0.9;
+      const top = c.ch.headTop();
+      p.ks = lerp(1, 0.8, lift);
+      p.kx = lerp(0, top.x + w * 0.55, back);
+      p.ky = lerp(lerp(0, 2.25, lift), top.y + 0.02, back);
+      p.kz = lerp(lerp(1.42, 1.6, lift), top.z, back);
+      p.kp = 0.3 * back;
+      p.kw = p.yaw * back;
+      p.kr = -w;
+      const hold = lift * (1 - on);
+      const C = cos(p.yaw),
+        S = sin(p.yaw);
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        const out = c.ch.bodyPoint(m * 1.38, 0.95 - m * w * 1.6, 0.15);
+        const r = 0.9 * p.ks;
+        hand(
+          p,
+          s,
+          lerp(lerp(m * 1.22, p.kx + m * r * C, hold), out.x, on),
+          lerp(lerp(0.7, min(p.ky + 0.1, 2.3), hold), out.y, on),
+          lerp(lerp(0.16, p.kz - m * r * S + 0.1, hold), out.z, on),
+        );
+      }
+      p.earL = p.earR = -back;
+      p.ly = 0.9 * on;
+      p.lx = -w * 1.5;
+      p.open = 1 + 0.2 * slip;
+      p.brow = on;
+      p.browA = -0.7;
+      p.tongue = c.ch.id === "dog" ? 0.7 * on : 0;
+      p.mouth = 0.18 + 0.5 * slip;
+      p.happy = t > 7.1 && t < 8.3 ? 1 : 0;
+      p.tailUp = 0.5 * on;
+      p.wag = w * 3;
+      if (c.pass(5.6, t)) c.fx.sweat(c.ch.bodyPoint(0, 1.3, 0.3));
+    },
+  },
+  // The keyboard grows huge and a key comes out of it. It is a keycap itself, after all: in it goes, is a key for a
+  // while, and pops out again.
+  slot: {
+    group: "idle",
+    dur: 10.5,
+    tall: 1.2,
+    fn(p, c) {
+      const t = c.t;
+      const grow = smooth(0.2, 1.3, t) * smooth(8.2, 7.4, t);
+      const ks = lerp(1, 1.55, grow);
+      const kp = 0.78 * grow;
+      const ky = 0.5 * grow,
+        kz = lerp(1.42, 0.75, grow);
+      p.ks = ks;
+      p.kp = kp;
+      p.ky = ky;
+      p.kz = kz;
+      // Where the empty place is, for a body as small as a key.
+      const sy = ky + 0.05 * ks * cos(kp),
+        sz = kz + 0.05 * ks * sin(kp);
+      const dive = smooth(2.3, 3.5, t);
+      const out = smooth(6.9, 8.1, t);
+      const k = dive * (1 - out); // 1 = it is a key
+      const wait = smooth(0.2, 0.9, t) * (1 - dive); // up and back, watching it grow
+      const arc = bump(dive) * (1 - out) + bump(out);
+      p.size = lerp(1, 0.27, k);
+      p.z = lerp(-1.15 * wait, sz, k);
+      p.y = lerp(1.15 * wait + abs(sin(t * 7)) * 0.12 * wait, sy - LEG, k) + arc * 1.55;
+      p.fLy += 1.15 * wait;
+      p.fRy += 1.15 * wait;
+      p.fLz += p.z;
+      p.fRz += p.z;
+      p.pitch = 0.42 * k;
+      p.yaw = 2 * PI * (smooth(2.3, 3.45, t) + smooth(6.9, 8.0, t));
+      p.fb = smooth(0, 0.15, dive) * smooth(1, 0.85, out);
+      const press = bump((t - 4.3) / 0.35) + bump((t - 5.2) / 0.35) + bump((t - 6.0) / 0.35);
+      p.y -= press * 0.07;
+      p.sq = arc * 0.14 - press * 0.16 - bump((t - 3.45) / 0.3) * 0.22 + bump((t - 6.6) / 0.35) * -0.25;
+      if (p.fb > 0) {
+        p.fLx = lerp(p.fLx, -0.4, p.fb);
+        p.fRx = lerp(p.fRx, 0.4, p.fb);
+        p.fLy = lerp(p.fLy, 0.12, p.fb);
+        p.fRy = lerp(p.fRy, 0.12, p.fb);
+        p.fLz = lerp(p.fLz, 0.05, p.fb);
+        p.fRz = lerp(p.fRz, 0.05, p.fb);
+      }
+      const up = max(wait * abs(sin(t * 3.5)), arc);
+      const tuck = k * (1 - arc);
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        hand(p, s, m * lerp(1.22, 0.86, tuck), lerp(0.34 + up * 1.2, 0.4, tuck), lerp(0.16, 0.5, tuck), 1);
+      }
+      p.happy = (t > 3.7 && t < 6.5) || t > 8.2 ? 1 : 0;
+      p.open = 1 + 0.2 * wait;
+      p.ly = -0.5 * wait;
+      p.mouth = 0.25 + 0.6 * max(wait * abs(sin(t * 3.5)), arc);
+      p.earL = p.earR = arc * 0.8 - 0.3 * tuck;
+      p.tailUp = up;
+      p.wag = sin(t * 14) * (1 - tuck);
+      // The key that makes room waits beside the keyboard.
+      if (t > 1.5 && t < 7.7) {
+        const away = smooth(1.5, 2.2, t);
+        c.kb.hold(
+          7,
+          vec.set(lerp(0, 1.5, away), sy + bump(away) * 0.9 + away * 0.75, lerp(sz, 0.9, away)),
+          t * 1.2,
+          -0.4,
+        );
+      }
+      if (c.pass(7.7, t)) c.kb.release();
+      for (const [i, at] of [4.3, 5.2, 6.0].entries())
+        if (c.pass(at, t)) {
+          c.kb.press(6 - i);
+          c.kb.press(8 + (i % 2));
+        }
+      if (c.pass(3.45, t)) c.fx.hit(0, sy + 0.5, sz + 0.5, 6);
+      if (c.pass(6.95, t)) c.fx.dust(0, sy + 0.2, sz + 0.3, 8, 1);
+      if (c.pass(8.1, t)) crash(c, 0, 0.3, 0.6);
+    },
+    exit(c) {
+      c.kb.release();
+    },
+  },
+  // Turns the keyboard into a slide: down on its bottom, back up with a hop, and again.
+  slide: {
+    group: "idle",
+    dur: 11.2,
+    tall: 1,
+    fn(p, c) {
+      const t = c.t;
+      // The keyboard goes back under it, and comes forward again, while it is up in the air.
+      const set = smooth(0.1, 0.8, t) * smooth(10.5, 9.95, t);
+      const ks = lerp(1, 1.25, set),
+        kr = 0.5 * set,
+        half = (KB.w / 2) * ks;
+      p.ks = ks;
+      p.kr = kr;
+      p.ky = half * sin(kr);
+      p.kx = 0.38 * set; // room to land at the low end
+      p.kz = lerp(1.42, 0.35, set);
+      const into = smooth(0.1, 1.3, t),
+        outOf = smooth(9.9, 11, t);
+      const ride = into * (1 - outOf);
+      p.size = lerp(1, 0.58, ride);
+      const cyc = 4.3;
+      const u = clamp(t - 1.3, 0, 2 * cyc - 0.001) % cyc;
+      const go = clamp((u - 0.9) / 1.15) ** 1.8; // waits at the top, then down faster and faster
+      const fly = clamp((u - 2.05) / 0.45); // off the end
+      const hop = smooth(3.0, 4.3, u); // and back up
+      const at = lerp(0.68, -0.72, go) * half;
+      const on = (1 - fly) * (1 - hop) + smooth(0.92, 1, hop);
+      const top = 0.68 * half;
+      const onX = (x: number) => p.kx + x * cos(kr) - T * ks * sin(kr),
+        onY = (x: number) => p.ky + x * sin(kr) + T * ks * cos(kr);
+      let x = onX(at),
+        y = onY(at);
+      if (fly > 0 && hop <= 0) {
+        x = lerp(onX(-0.72 * half), -1.32, fly);
+        y = lerp(onY(-0.72 * half), 0.02, fly) + bump(fly) * 0.45;
+      } else if (hop > 0) {
+        x = lerp(-1.32, onX(top), hop);
+        y = lerp(0.02, onY(top), hop) + bump(hop) * 1.25;
+      }
+      p.x = x * ride;
+      p.z = p.kz * ride;
+      p.y = lerp(0, y - LEG - 0.02, ride) + (bump(into) + bump(outOf)) * 1.15;
+      p.fLy = p.fRy = (bump(into) + bump(outOf)) * 1.15;
+      p.fLz += p.z;
+      p.fRz += p.z;
+      turn(p, -PI * 0.42 * ride);
+      const seated = ride * (1 - bump(fly)) * (1 - bump(hop));
+      p.pitch = kr * on;
+      p.fb = ride;
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        p[`f${s}x`] = lerp(p[`f${s}x`], m * lerp(0.42, 0.6, seated), ride);
+        p[`f${s}y`] = lerp(p[`f${s}y`], lerp(0.05, 0.3, seated), ride);
+        p[`f${s}z`] = lerp(p[`f${s}z`], lerp(0.05, 1.0, seated), ride);
+        p[`f${s}p`] = lerp(0, -0.9, seated);
+        p[`f${s}w`] = lerp(p[`f${s}w`], 0, ride);
+      }
+      const whee = bump((u - 0.9) / 1.6) * ride;
+      hand(p, "L", -1.25, lerp(0.34, 1.75, whee), lerp(0.16, 0.05, whee), 1);
+      hand(p, "R", 1.25, lerp(0.34, 1.75, whee), lerp(0.16, 0.05, whee), 1);
+      p.sq = whee * 0.08 - bump((u - 2.5) / 0.4) * 0.2 + bump(hop) * 0.12;
+      p.happy = whee > 0.45 ? 1 : 0;
+      p.mouth = 0.2 + whee * 0.75;
+      p.open = 1 + 0.15 * bump(u / 0.9);
+      p.ly = -0.6 * bump(u / 0.9);
+      p.earL = p.earR = whee * 0.9;
+      p.earF = -whee;
+      p.tailUp = whee;
+      p.wag = sin(t * 16) * whee;
+      if (t > 1.3 && t < 9.9 && c.pass(2.5, u)) {
+        c.fx.dust(-1.32, 0, p.kz, 8, 0.9);
+        c.ch.kick("s", -3);
+      }
+    },
+  },
+  // Takes one keycap out and fiddles with it: has a good look, tosses it up twice, hugs it and puts it back.
+  pluck: {
+    group: "idle",
+    dur: 10,
+    tall: 0.8,
+    fn(p, c) {
+      const t = c.t;
+      const k = smooth(0.1, 0.8, t) * smooth(9.8, 9.0, t);
+      sit(p, k);
+      turn(p, 0.62 * k);
+      p.kx = 1.42 * k;
+      p.kz = lerp(1.42, 0.75, k);
+      p.kw = -0.85 * k;
+      const got = smooth(1.3, 1.9, t);
+      const look = smooth(1.9, 2.4, t) * smooth(4.5, 4.1, t);
+      const v = (t - 4.5) / 1.35;
+      const toss = t > 4.5 && t < 7.2 ? bump(v % 1) : 0;
+      const hug = smooth(7.2, 7.7, t) * smooth(8.9, 8.5, t);
+      p.bz = 0.16 * look - 0.1 * toss - 0.05 * hug;
+      p.bx = 0.24 * hug + sin(t * 1.4) * 0.04;
+      p.roll = sin(t * 1.1) * 0.03 * k;
+      p.sq = sin(t * 2.1) * 0.025 - 0.03 * k + bump((v % 1) / 0.2) * -0.1 * (toss > 0 && v > 1 ? 1 : 0);
+      // Between its paws, in front of the chest; against the cheek for the hug.
+      const at = c.ch.bodyPoint(lerp(0.05, 0.72, hug), lerp(0.5 + 0.12 * look, 0.72, hug), lerp(1.38, 1.18, hug));
+      const tx = at.x,
+        ty = at.y + toss * 1.75,
+        tz = at.z;
+      if (t > 1.3 && t < 9.0)
+        c.kb.hold(
+          4,
+          vec.set(tx, ty, tz),
+          t < 4.5 ? 0.9 + sin(t * 2.2) * 0.9 : toss * 6.28 + 0.9,
+          sin(t * 1.7) * 0.6 * look,
+        );
+      if (c.pass(9.0, t)) c.kb.release();
+      if (c.pass(1.3, t)) c.kb.press(4);
+      const reach = smooth(0.8, 1.3, t) * (1 - got);
+      const have = got * smooth(9.4, 9.0, t);
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        const h = c.ch.bodyPoint(lerp(0.05, 0.72, hug) + m * 0.38, lerp(0.42, 0.55, hug) + toss * 0.25, 1.22);
+        const side = c.ch.bodyPoint(m * 1.12, 0.14, 0.45);
+        hand(p, s, lerp(side.x, h.x, have), lerp(side.y, h.y, have), lerp(side.z, h.z, have));
+      }
+      if (reach > 0) {
+        p.hRx = lerp(p.hRx, 1.3, reach);
+        p.hRy = lerp(p.hRy, 0.55, reach);
+        p.hRz = lerp(p.hRz, 0.7, reach);
+      }
+      p.ly = lerp(-0.45, 0.95, toss) * k * (1 - hug);
+      p.lx = 0.5 * reach + sin(t * 2.2) * 0.25 * look;
+      p.open = 1 + 0.18 * look + 0.15 * toss;
+      p.happy = hug > 0.5 ? 1 : 0;
+      p.blush = 0.5 * hug;
+      p.mouth = 0.14 + 0.45 * toss + 0.15 * look;
+      p.tongue = c.ch.id === "dog" ? 0.6 * look : 0;
+      p.earR = 0.6 * look;
+      p.tailUp = 0.3;
+      p.wag = sin(t * (hug > 0.5 ? 16 : 3)) * 0.7 * k;
+      if (c.pass(7.7, t)) c.fx.love(headPoint(c));
+    },
+    exit(c) {
+      c.kb.release();
+    },
+  },
+  // Sleeps with the keyboard over its eyes like a sleep mask; now and then lifts it to see whether anything is up.
+  mask: {
+    group: "idle",
+    asleep: true,
+    fn(p, c) {
+      const t = c.t;
+      const k = smooth(0, 1.2, t);
+      const lift = smooth(0.2, 0.9, t);
+      const on = smooth(0.8, 1.6, t);
+      const u = (t + 6) % 15;
+      const peek = c.calm || t < 4 ? 0 : smooth(12, 12.6, u) * smooth(14.6, 14, u);
+      const b = c.calm ? 0 : sin(t * 1.35);
+      sit(p, k);
+      p.pitch = -0.34 * k;
+      p.z = -0.25 * k;
+      p.sq = b * 0.045 - 0.05 * k;
+      p.bx = sin(t * 0.5) * 0.03;
+      const at = c.ch.bodyPoint(0, 0.88 + peek * 0.58, lerp(1.6, 1.04, on) + peek * 0.1);
+      p.ks = lerp(1, 0.6, lift);
+      p.kd = lerp(1, 0.56, lift);
+      p.kx = at.x * lift;
+      p.ky = lerp(0, at.y, lift);
+      p.kz = lerp(1.42, at.z, lift);
+      p.kp = (PI / 2 + p.pitch - peek * 0.25) * lift;
+      const hold = lift * max(1 - smooth(1.7, 2.3, t), peek);
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        const rest = c.ch.bodyPoint(m * 0.95, 0.16, 0.75);
+        hand(
+          p,
+          s,
+          lerp(rest.x, p.kx + m * 0.66, hold),
+          lerp(rest.y, p.ky, hold) + b * 0.02,
+          lerp(rest.z, p.kz + 0.06, hold),
+        );
+      }
+      p.open = t > 1.5 && peek < 0.5 ? 0 : 1;
+      p.lx = peek * sin(t * 2.4) * 0.8;
+      p.lid = 0.3;
+      p.mouth = 0.14 + 0.12 * b * (1 - peek);
+      p.earL = p.earR = -0.35 * on;
+      p.tailUp = -0.4;
+      if (t > 2 && !peek && c.every(1.5)) c.fx.snore(c.ch.bodyPoint(0.75, 1.6, 0.3));
+    },
+  },
+  // Pulls the keyboard over as a pillow and lies down on it.
+  pillow: {
+    group: "idle",
+    asleep: true,
+    fn(p, c) {
+      const t = c.t;
+      const move = smooth(0, 0.9, t);
+      const lie = smooth(0.8, 2.1, t);
+      const b = c.calm ? 0 : sin(t * 1.35);
+      topple(p, 1.22 * lie, "roll", -1);
+      p.x = 0.72 * lie;
+      p.y += 0.1 * lie;
+      turn(p, 0.22 * lie);
+      // Under the top of its head, wherever that comes to lie.
+      const top = c.ch.bodyPoint(-0.55, 1.2, 0);
+      p.ks = lerp(1, 0.8, move);
+      p.kx = lerp(0, min(top.x, -0.55), move);
+      p.ky = bump(move) * 0.6;
+      p.kz = lerp(1.42, 0.3, move);
+      p.kw = -1.35 * move;
+      p.sq = b * 0.05;
+      p.bx = b * 0.02;
+      const curl = c.calm ? 0 : bump(((t % 7) - 5.5) / 1.2);
+      p.fRy += 0.34 * lie + curl * 0.2;
+      p.fRx += 0.2 * lie;
+      p.fLz += 0.3 * lie;
+      hand(p, "L", -0.95, 0.75, 0.85, 1);
+      hand(p, "R", lerp(1.22, 0.75, lie), lerp(0.34, 0.6, lie) + curl * 0.15, lerp(0.16, 1.0, lie), 1);
+      p.open = t > 2.2 ? 0 : 1;
+      p.lid = 0.65 * lie;
+      p.mouth = 0.14 + 0.12 * b * lie;
+      p.earL = p.earR = -0.45 * lie;
+      p.tailUp = -0.4;
+      if (c.pass(2.0, t)) c.fx.dust(-0.7, 0.3, 0.6, 6, 0.8);
+      if (t > 2.6 && c.every(1.5)) c.fx.snore(c.ch.bodyPoint(0.6, 1.5, 0.6));
     },
   },
 
@@ -1757,26 +2230,22 @@ const defs = {
     },
   },
 
-  // ───────── after a long rush: gives up. The last seconds of each are the slow way back up.
+  // ───────── after a long rush: gives up. Each ends flat on the floor and stays there; getting up is `getup`.
   faceplant: {
     group: "collapse",
     dur: 10,
     fn(p, c) {
-      // Sways, goes stiff, lands face first in the keys; later peels its face off and leaves the chin there.
+      // Sways, goes stiff, lands face first in the keys; in the end rolls off onto its side.
       const t = c.t;
-      const back = smooth(10, 8.4, t);
       const pre = smooth(0, 0.25, t) * smooth(0.75, 0.55, t);
-      const f = fall(t, 0.55, 0.88) * back;
-      const peel = smooth(2.0, 2.7, t);
+      const f = fall(t, 0.55, 0.88);
       spent(p, c, sin(t * 4.4) * smooth(1.6, 2.6, t));
       p.bx = sin(t * 13) * 0.2 * pre;
       p.bz = -0.4 * pre;
       p.sq += 0.14 * pre;
-      p.pitch = -0.14 * pre + lerp(1.5, 1.04, peel) * f;
-      p.yaw = 0.3 * peel * back;
-      p.y = (lerp(0.86, 0.34, peel) * f + bounces(t - 0.88, 0.5)) * back;
-      p.z = lerp(-0.3, -0.62, peel) * f;
-      p.bz += (-0.98 * peel + 0.12 * bump((t - 1.6) / 0.45)) * f;
+      p.pitch = -0.14 * pre + 1.5 * f;
+      p.y = 0.86 * f + bounces(t - 0.88, 0.5);
+      p.z = -0.3 * f;
       p.kz = lerp(1.42, 0.95, f);
       p.fb = smooth(0.02, 0.3, f);
       const kick = bounces(t - 0.88, 0.7);
@@ -1786,7 +2255,7 @@ const defs = {
       p.fLp = p.fRp = (0.7 + kick) * f;
       hand(p, "L", lerp(-1.3, -1.42, f), lerp(0.5 + sin(t * 24) * 0.6 * pre + pre, 0.95, f), lerp(0.2, 0.4, f), 1);
       hand(p, "R", lerp(1.3, 1.42, f), lerp(0.5 - sin(t * 24) * 0.6 * pre + pre, 0.95, f), lerp(0.2, 0.4, f), 1);
-      p.ko = t > 0.85 && t < 8.6 ? 1 : 0;
+      p.ko = t > 0.85 ? 1 : 0;
       p.open = t < 0.85 ? 1.25 : 0.6;
       p.earL = p.earR = lerp(0.6 * pre, -0.4, f);
       if (c.pass(0.88, t)) {
@@ -1795,16 +2264,17 @@ const defs = {
       }
       if (c.pass(1.26, t)) crash(c, 0, 1, 0.5);
       if (t > 3.4 && t < 8 && c.every(1.1)) c.fx.breath(c.ch.bodyPoint(0, 0.5, 1.2));
+      flat(p, c, smooth(7.4, 8.4, t));
     },
   },
   puddle: {
     group: "collapse",
     dur: 10,
     fn(p, c) {
-      // Melts over the keyboard like ice cream.
+      // Melts over the keyboard like ice cream, then keels over.
       const t = c.t;
       const pre = smooth(0, 0.2, t) * smooth(0.6, 0.4, t);
-      const k = (0.45 * smooth(0.4, 0.9, t) + 0.55 * smooth(1.0, 2.1, t)) * smooth(10, 7.8, t);
+      const k = 0.45 * smooth(0.4, 0.9, t) + 0.55 * smooth(1.0, 2.1, t);
       const wave = sin(t * 2.6);
       spent(p, c, wave * 0.6);
       p.sq += 0.16 * pre - 0.48 * k;
@@ -1833,6 +2303,8 @@ const defs = {
       if (t < 7 && c.every(0.3)) c.fx.sweat(c.ch.bodyPoint(0, 1.1, 0.4), 0.45);
       if (c.pass(0.95, t)) c.kb.press(7);
       if (c.pass(1.7, t)) c.kb.press(2);
+      flat(p, c, smooth(2.4, 3.1, t));
+      if (c.pass(3.0, t)) crash(c, 0.3, 0.2, 0.8);
     },
   },
   timber: {
@@ -1841,32 +2313,31 @@ const defs = {
     fn(p, c) {
       // Stiff as a board: stares, rocks, hangs for a moment at the point of no return and goes over like a tree.
       const t = c.t;
-      const back = smooth(10, 8.2, t);
       const rock = 0.13 * sin(t * 9) * smooth(0, 0.2, t) * smooth(0.8, 0.5, t) + 0.18 * smooth(0.5, 0.8, t);
       const f = fall(t, 0.95, 1.4);
-      const th = (rock + 1.46 * f - 0.3 * bounces(t - 1.4, 1)) * back;
-      topple(p, abs(th), "roll", Math.sign(th) || 1);
-      p.y += bounces(t - 1.4, 0.3) * back;
-      p.x = -0.72 * f * back;
-      p.pitch = -0.2 * f * back;
-      p.yaw = -0.12 * f * back;
-      p.bx = 0.12 * smooth(2.6, 3.4, t) * sin(t * 1.3) * back;
-      p.kz = lerp(1.42, 1.95, f * back);
+      const th = rock + 1.52 * f - 0.3 * bounces(t - 1.4, 1);
+      topple(p, abs(th), "roll", -Math.sign(th) || -1);
+      p.y += bounces(t - 1.4, 0.3);
+      p.x = 0.6 * f;
+      p.pitch = -0.2 * f;
+      p.yaw = 0.12 * f;
+      p.bx = 0.12 * smooth(2.6, 3.4, t) * sin(t * 1.3);
+      p.kz = lerp(1.42, 1.95, f);
       p.hot = 0.7 * smooth(9, 2, t);
       p.sq = 0.05 * (1 - f) + sin(t * 4.2) * 0.03 * smooth(2.4, 3, t);
       hand(p, "L", -1.3, 0.5, 0.02, 1);
       hand(p, "R", 1.3, 0.5, 0.02, 1);
       p.fLw = p.fRw = 0;
-      p.ko = t > 1.38 && t < 8.4 ? 1 : 0;
+      p.ko = t > 1.38 ? 1 : 0;
       p.open = 1.25;
       p.mouth = t > 2.6 ? 0.5 + sin(t * 4.2) * 0.2 : 0;
-      p.tongue = smooth(2.6, 2.9, t) * back;
+      p.tongue = smooth(2.6, 2.9, t);
       p.earL = p.earR = 0.5 * (1 - f) - 0.3 * f;
       if (c.pass(1.4, t)) {
-        crash(c, 0.4, 0, 1.3);
+        crash(c, -0.4, 0, 1.3);
         throwCaps(c, 4, 0.8);
       }
-      if (c.pass(1.78, t)) crash(c, 0.4, 0, 0.5);
+      if (c.pass(1.78, t)) crash(c, -0.4, 0, 0.5);
     },
   },
   soul: {
@@ -1874,42 +2345,33 @@ const defs = {
     dur: 10,
     tall: 1,
     fn(p, c) {
-      // Slumps down; its soul drifts out of the mouth, waves goodbye and is sucked back in.
+      // Slumps down; its soul drifts out of the mouth and waves goodbye while the body keels over.
       const t = c.t;
       const k = smooth(0.1, 0.45, t);
-      const gone = smooth(1.1, 2.4, t) * (1 - smooth(6.6, 6.85, t));
-      const wake = bump((t - 6.85) / 0.5);
+      const gone = smooth(1.1, 2.4, t);
       spent(p, c, sin(t * 3) * (1 - gone * 0.8));
-      sit(p, k * smooth(10, 8.8, t));
+      sit(p, k);
       p.kz = 2.0;
-      p.bx = -0.34 * k * smooth(6.9, 6.6, t) + sin(t * 1.2) * 0.04;
-      p.bz = -0.2 * k + wake * 0.2;
-      p.sq += -0.14 * k + wake * 0.34;
-      p.y += wake * 0.4;
-      p.fLy += wake * 0.4;
-      p.fRy += wake * 0.4;
+      p.bx = -0.34 * k + sin(t * 1.2) * 0.04;
+      p.bz = -0.2 * k;
+      p.sq += -0.14 * k;
       p.mouth = gone > 0 ? 0.95 : 0.7;
       p.tongue = 0;
-      p.ko = t > 0.4 && t < 6.85 ? 1 : 0;
-      p.open = wake > 0 ? 1.3 : 0.7;
-      hand(p, "L", -1.2, lerp(0.1, 1.5, wake), 0.3, 1);
-      hand(p, "R", 1.2, lerp(0.1, 1.5, wake), 0.3, 1);
-      p.earL = p.earR = -0.5 + wake * 1.4;
+      p.ko = t > 0.4 ? 1 : 0;
+      p.open = 0.7;
+      hand(p, "L", -1.2, 0.1, 0.3, 1);
+      hand(p, "R", 1.2, 0.1, 0.3, 1);
+      p.earL = p.earR = -0.5;
+      flat(p, c, smooth(2.6, 3.5, t));
       if (gone > 0.01) {
         const m = c.ch.bodyPoint(0, 0.6, 0.95);
         const x = lerp(m.x, 0.72 + sin(t * 1.5) * 0.14, gone);
         const y = lerp(m.y, 2.62 + sin(t * 2.3) * 0.08, gone ** 0.8);
-        const pull = 1 + bump((t - 6.5) / 0.35) * 0.9;
         const wave = t > 3 && t < 5.4 ? sin(t * 11) * 0.22 : 0;
-        c.fx.ghost(vec.set(x, y, lerp(m.z, 0.9, gone)), (0.25 + 0.75 * gone) * 1.15, -0.34 * gone + wave, pull);
+        c.fx.ghost(vec.set(x, y, lerp(m.z, 0.9, gone)), (0.25 + 0.75 * gone) * 1.15, -0.34 * gone + wave);
       }
       if (c.pass(0.4, t)) crash(c, 0, 0.4, 0.7);
-      if (c.pass(6.86, t)) {
-        c.ch.kick("s", 5);
-        c.ch.kick("belly", 4);
-        c.fx.hit(0.3, 1.2, 1, 5);
-      }
-      if (c.pass(7.35, t)) crash(c, 0, 0.4, 0.6);
+      if (c.pass(3.4, t)) crash(c, 0.3, 0.2, 0.8);
     },
   },
   crawl: {
@@ -1918,8 +2380,7 @@ const defs = {
     fn(p, c) {
       // Drags itself to the keyboard on shaking arms for one last key, and does not make it.
       const t = c.t;
-      const back = smooth(10, 8.4, t);
-      const k = smooth(0.1, 0.6, t) * back;
+      const k = smooth(0.1, 0.6, t);
       const go = smooth(0.7, 3.5, t);
       const w = t * 5.2;
       const drop = smooth(3.9, 4.06, t);
@@ -1957,7 +2418,7 @@ const defs = {
       }
       p.ly = 0.4 * live;
       p.lx = 0.4 * live;
-      p.ko = t > 4.02 && t < 8.6 ? 1 : 0;
+      p.ko = t > 4.02 ? 1 : 0;
       p.lid = 0.2;
       if (c.pass(0.5, t)) crash(c, 0, 0.6, 0.6);
       if (c.pass(4.06, t)) {
@@ -1965,6 +2426,7 @@ const defs = {
         c.ch.kick("bz", 2);
       }
       if (t < 4 && c.every(0.22)) c.fx.sweat(c.ch.bodyPoint(0, 1.3, 0.2), 0.8);
+      flat(p, c, smooth(4.5, 5.3, t));
     },
   },
   overheat: {
@@ -2017,11 +2479,10 @@ const defs = {
     group: "collapse",
     dur: 10,
     fn(p, c) {
-      // Slips, crashes on its back and lies there with twitching feet, then kicks itself up again.
+      // Slips, crashes on its back and lies there with twitching feet, then rolls onto its side.
       const t = c.t;
-      const back = smooth(10, 8.8, t);
       const slip = bump(t / 0.5) * (t < 0.5 ? 1 : 0);
-      const f = smooth(0.12, 0.55, t) * back;
+      const f = smooth(0.12, 0.55, t);
       const beat = t % 1.9;
       const twitch = t > 1.4 ? smooth(0, 0.06, beat) * smooth(0.75, 0.3, beat) * sin(t * 44) : 0;
       spent(p, c, sin(t * 4));
@@ -2029,7 +2490,7 @@ const defs = {
       p.tw = 0.85 * f;
       p.fy = 0.6 * f;
       p.pitch = -1.36 * f;
-      p.y = 0.5 * f + slip * 0.7 + bounces(t - 0.55, 0.36) * back;
+      p.y = 0.5 * f + slip * 0.7 + bounces(t - 0.55, 0.36);
       p.x = -0.6 * f;
       p.z = 0.3 * f;
       p.bz = 0.5 * f;
@@ -2049,7 +2510,7 @@ const defs = {
       p.fRp = (-0.2 - twitch * 0.5) * f;
       hand(p, "L", lerp(-1.22, -1.38, f), 0.75 + twitch * 0.1 + slip, lerp(0.2, 0.0, f), 1);
       hand(p, "R", lerp(1.22, 1.38, f), 0.75 - twitch * 0.1 + slip, lerp(0.2, 0.0, f), 1);
-      p.ko = t > 0.5 && t < 8.6 ? 1 : 0;
+      p.ko = t > 0.5 ? 1 : 0;
       p.open = 1.25;
       p.sq += abs(twitch) * 0.04;
       if (c.pass(0.55, t)) {
@@ -2057,6 +2518,7 @@ const defs = {
         throwCaps(c, 4, 0.8);
       }
       if (c.pass(0.93, t)) crash(c, 0, 0.2, 0.5);
+      flat(p, c, smooth(7.4, 8.4, t));
     },
   },
   balloon: {
@@ -2183,6 +2645,23 @@ const defs = {
       if (c.pass(0.43, c.t)) crash(c, -0.4, 0.2, 0.8);
       const up = smooth(0.7, 1.5, c.t) * smooth(3, 2.5, c.t);
       if (up) c.fx.ghost(vec.set(-0.75 + sin(c.t * 3) * 0.08, 1.2 + up * 0.7, 0.3), up * 0.8, sin(c.t * 3) * 0.2, 1);
+    },
+  },
+  // Every wound it can have: it lies there as good as gone until it is revived. Meant to be funny, not sad: tongue
+  // out, paws folded, a foot that still twitches, and its soul hovering above with a halo.
+  gone: {
+    group: "hurt",
+    deaf: true,
+    tall: 0.6,
+    fn(p, c) {
+      flat(p, c);
+      const t = c.calm ? 0 : c.clock;
+      p.sq = sin(t * 1.6) * 0.015;
+      p.mouth = 0.6;
+      hand(p, "L", -0.16, 0.08, 1.12, 1);
+      hand(p, "R", 0.16, 0.04, 1.16, 1);
+      p.fRy = bump((t % 5) / 0.4) * (t % 5 < 0.4 ? abs(sin(t * 30)) : 0) * 0.16;
+      c.fx.ghost(vec.set(-0.95 + sin(t * 0.7) * 0.22, 2.3 + sin(t * 1.9) * 0.12, 0.4), 0.95, sin(t * 1.3) * 0.18);
     },
   },
   // Three ways to get up for each of them; `c.m.v` says which (0 to 2). The lines that go with them are in says.ts.
@@ -2551,7 +3030,7 @@ export const MOTIONS: Record<MotionId, Motion> = defs;
 const env = (u: number, a = 0.18) => smooth(0, a, u) * smooth(1, 1 - a, u);
 export interface Fidget {
   d: number;
-  fn(p: Pose, u: number, c: Cue): void;
+  fn(p: Pose, u: number, c: Cue, side: number): void; // side: -1 or 1, one for the whole fidget
 }
 const fidgets = {
   stretch: {
@@ -2666,11 +3145,78 @@ const fidgets = {
       p.hRx += 0.1 * k;
     },
   },
+  // Turns side on and gazes into the distance.
+  profile: {
+    d: 5,
+    fn(p, u, c, side) {
+      const k = env(u, 0.22);
+      turn(p, side * 1.4 * k);
+      p.bz += sin(u * 7) * 0.07 * k;
+      p.lx = lerp(p.lx, 0, k);
+      p.ly = lerp(p.ly, 0.35 + sin(u * 5) * 0.3, k);
+      p.fRp += max(0, sin(c.t * 4.5)) * 0.25 * k;
+      p.tailUp = 0.4 * k;
+    },
+  },
+  // Turns its back on you to look at something, then peers over its shoulder.
+  back: {
+    d: 6,
+    fn(p, u, c, side) {
+      const k = env(u, 0.18);
+      const over = smooth(0.52, 0.64, u) * smooth(0.86, 0.76, u);
+      turn(p, side * (PI - 0.95 * over) * k);
+      p.bx += sin(u * 11) * 0.09 * k * (1 - over);
+      p.wag = sin(c.t * 7) * 0.9 * k;
+      p.tailUp = 0.6 * k;
+      p.lx = lerp(p.lx, -side * 0.9, over);
+      p.ly = lerp(p.ly, 0.3, k);
+      p.mouth = max(p.mouth, 0.35 * over);
+    },
+  },
+  // Half turned away, leaning out to see what is over there.
+  angle: {
+    d: 4.2,
+    fn(p, u, c, side) {
+      const k = env(u, 0.22);
+      turn(p, side * 0.72 * k);
+      p.bx += side * 0.22 * k;
+      p.roll -= side * 0.06 * k;
+      p.lx = lerp(p.lx, side * 0.85, k);
+      p.ly = lerp(p.ly, sin(u * 6) * 0.5, k);
+      p.open = 1 + 0.12 * k;
+      p.earL = p.earR = 0.45 * k;
+      p.wag = sin(c.t * 3) * 0.5;
+    },
+  },
+  // Can't keep still: shifts from foot to foot and wriggles.
+  squirm: {
+    d: 2.8,
+    fn(p, u, c) {
+      const k = env(u, 0.18),
+        w = sin(u * 16);
+      p.bx += w * 0.14 * k;
+      p.tw += sin(u * 16 + 1) * 0.24 * k;
+      p.sq += abs(w) * 0.06 * k - 0.03 * k;
+      p.fLy += max(0, w) * 0.16 * k;
+      p.fRy += max(0, -w) * 0.16 * k;
+      p.fLp += max(0, w) * 0.4 * k;
+      p.fRp += max(0, -w) * 0.4 * k;
+      p.hLy += w * 0.22 * k;
+      p.hRy -= w * 0.22 * k;
+      p.hLz += 0.3 * k;
+      p.hRz += 0.3 * k;
+      p.wag = sin(c.t * 9) * k;
+    },
+  },
 } satisfies Record<string, Fidget>;
 type FidgetId = keyof typeof fidgets;
 export const FIDGETS: Record<FidgetId, Fidget> = fidgets;
 export const FAVOURITES: Record<CharId, FidgetId[]> = {
-  duck: ["flap", "flap", "tilt", "stretch", "hop", "shake", "peek", "yawn"],
-  dog: ["shake", "tilt", "tilt", "hop", "stretch", "peek", "yawn"],
-  cat: ["wash", "wash", "stretch", "yawn", "tilt", "shake", "peek"],
+  duck: ["flap", "flap", "tilt", "stretch", "hop", "shake", "peek", "yawn", "profile", "back", "angle", "squirm"],
+  dog: ["shake", "tilt", "tilt", "hop", "stretch", "peek", "yawn", "profile", "back", "angle", "squirm"],
+  cat: ["wash", "wash", "stretch", "yawn", "tilt", "shake", "peek", "profile", "back", "angle", "squirm"],
 };
+
+/** What it gets up to with the keyboard while it waits, and the ways it goes to sleep. */
+export const PLAYS: MotionId[] = ["balance", "slot", "slide", "pluck"];
+export const SLEEPS: MotionId[] = ["sleep", "mask", "pillow"];

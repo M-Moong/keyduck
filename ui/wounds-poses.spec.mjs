@@ -11,17 +11,19 @@ const FACE = 60; // percent of a mark at its own place that may lie over the fac
 const OFF = 0.03; // share of the marks that may be left undrawn for lack of a place off the face
 
 // The panel's buttons and the moments, in seconds after the click, at which they are looked at.
-const care = Array.from({ length: 10 }, (_, i) => i).flatMap((i) =>
-  ["boom", "tired"].map((how) => {
-    const from = how === "boom" ? 4.2 : 5.2; // see careFrom in rest.ts: before it the collapse, from it the care
-    return [`care:${i}:${how}`, [3.5, from + 4, 15]];
-  }),
-);
+// A keyboard down lasts 10 s; a treatment is timed on a clock of 20 s that starts some way in.
+const rests = [
+  ...["boom", 0, 1, 2, 3, 4, 5].map((how) => [`fall:${how}`, [3.5, 9.5]]),
+  ...Array.from({ length: 10 }, (_, i) => [`care:${i}`, [9.2, 15]]),
+];
 const POSES = [
   ...["motion:sleep", "motion:rest", "motion:bored", "motion:lounge", "motion:sit", "motion:pant", "motion:fan"].map(
     (a) => [a, [3]],
   ),
   ...["faceplant", "puddle", "timber", "soul", "crawl", "beetle"].map((m) => [`motion:${m}`, [3, 6]]),
+  ["motion:nook", [3, 14]],
+  ...["ceil", "balance", "mask", "pillow", "pluck"].map((m) => [`motion:${m}`, [3]]),
+  ["motion:slot", [1.6]], // later on it is as small as a key, marks and all
   ["motion:overheat", [6]],
   ["motion:balloon", [5]],
   ["motion:cry", [3]],
@@ -33,7 +35,8 @@ const POSES = [
   ...["hand", "hammer", "cap", "rubber", "plunger"].map((w) => [`crit:${w}`, [2.2]]),
   ["lump", [2.5]],
   ["bruise", [2.5]],
-  ...care,
+  ["motion:gone", [3]],
+  ...rests,
 ];
 
 // Runs in the page.
@@ -46,6 +49,11 @@ async function look([who, poses, spots, enough, picture]) {
   Math.random = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
   const out = [];
   const sharp = show.st.r.getPixelRatio();
+  // With every spot taken it could only lie there: here the places are looked at in every pose all the same.
+  Object.defineProperty(show, "full", { configurable: true, get: () => false });
+  // A motion whose keys have stopped goes back to waiting: no fidgets or games there.
+  Object.defineProperty(show, "fidNext", { configurable: true, get: () => Infinity, set() {} });
+  Object.defineProperty(show, "free", { configurable: true, get: () => false });
   try {
     stage.chars.delete(who);
     show.character(await stage.built(show, who));
@@ -70,20 +78,22 @@ async function look([who, poses, spots, enough, picture]) {
         document.querySelector(`#devpanel [data-act="${act}"]`).click();
         stage.sleep();
         const blown = stage.previewing;
+        show.patient = null; // a treatment here is only looked at: it takes no mark off
+        const long = blown?.cure ? 20 : 10;
         const wear = (list) => {
           show.marked = list;
           marks.set(list);
         };
         const run = (seconds) => {
           for (let i = 0; i < seconds * 60; i++) {
-            if (blown) blown.until = performance.now() + (20 - Math.min(t, i / 60 + Math.max(0, t - seconds))) * 1000;
+            if (blown) blown.until = performance.now() + (long - Math.min(t, i / 60 + Math.max(0, t - seconds))) * 1000;
             show.step(1 / 60);
           }
         };
         if (blown) {
-          blown.until = performance.now() + (20 - t) * 1000;
+          blown.until = performance.now() + (long - t) * 1000;
           for (let i = 0; i < 150; i++) {
-            blown.until = performance.now() + (20 - t) * 1000;
+            blown.until = performance.now() + (long - t) * 1000;
             show.step(1 / 60);
           }
         } else run(Math.max(0, t - 1.5));
@@ -94,8 +104,9 @@ async function look([who, poses, spots, enough, picture]) {
         ]) {
           wear(list);
           for (let i = 0; i < 150; i++) {
-            // a moment for hidden marks to find their way
-            if (blown) blown.until = performance.now() + (20 - t) * 1000;
+            // a moment for hidden marks to find their way, with the motion held at the moment that is looked at
+            if (blown) blown.until = performance.now() + (long - t) * 1000;
+            else show.c.t = Math.min(show.c.t, t);
             show.step(1 / 60);
             if (i % 6 === 5) show.draw(); // the stage looks at what can be seen as it draws
           }
@@ -140,7 +151,8 @@ async function look([who, poses, spots, enough, picture]) {
               if (rows.every((m) => m.seen >= enough)) break;
               for (const [o, was] of drawn) o.visible = was;
               for (let i = 0; i < 15; i++) {
-                if (blown) blown.until = performance.now() + (20 - t) * 1000;
+                if (blown) blown.until = performance.now() + (long - t) * 1000;
+                else show.c.t = Math.min(show.c.t, t);
                 show.step(1 / 60);
               }
               show.draw();
@@ -206,6 +218,9 @@ async function look([who, poses, spots, enough, picture]) {
     return { out, error: String(e && e.stack) + " " + String(e) };
   } finally {
     Math.random = random;
+    delete show.full;
+    delete show.free;
+    Object.defineProperty(show, "fidNext", { configurable: true, writable: true, value: 3 });
     show.resize(show.frame, sharp); // the specs after this one measure the same app
   }
 }
@@ -218,8 +233,10 @@ async function home([who, spots, lie]) {
   stage.chars.delete(who);
   show.character(await stage.built(show, who));
   show.petTool = false;
-  // No fidgets: a paw at a cheek moves the mark there, rightly, and it stays moved until the pose changes.
+  Object.defineProperty(show, "full", { configurable: true, get: () => false }); // stands with all twelve on
+  // No fidgets or games: a paw at a cheek moves the mark there, rightly, and it stays moved until the pose changes.
   show.fidNext = Infinity;
+  Object.defineProperty(show, "free", { configurable: true, get: () => false });
   const click = (act) => {
     document.querySelector(`#devpanel [data-act="${act}"]`).click();
     stage.sleep();
@@ -253,6 +270,7 @@ async function home([who, spots, lie]) {
   out.after = away();
   out.jumps = jumps;
   show.fidNext = 3;
+  delete show.free;
   return out;
 }
 

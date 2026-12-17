@@ -19,6 +19,8 @@ import {
   FAVOURITES,
   FIDGETS,
   MOTIONS,
+  PLAYS,
+  SLEEPS,
   wear,
   type Cue,
   type Fidget,
@@ -33,7 +35,7 @@ import { Rest, type Blown } from "./rest";
 import * as wounds from "./wounds";
 import { KB } from "./props";
 import type { BufferGeometry } from "three";
-import { REST, word, type Character, type Pose } from "./rig";
+import { LEG, REST, word, type Character, type Pose } from "./rig";
 import { geometry, makeStage } from "./scene";
 import type { Shape } from "./sdf";
 
@@ -44,6 +46,8 @@ const SNAP = new Set<PoseKey>(["happy", "squint", "ko"]);
 const TAU = Math.PI * 2;
 const SLEEP_AFTER = 22;
 const TWIRL = 0.5; // seconds for one turn when the face changes
+const PLASTER_AT = 0.9; // seconds into getting up
+const GETTING_UP = 1.6; // seconds in which keys do not cut it off
 const WORKING: Group[] = ["slow", "normal", "fast"];
 // Without storage the marks last until the window closes.
 const memory = new Map<string, string>();
@@ -127,8 +131,9 @@ export class Show {
   private land = 0; // the turn at which a new character stops
   private hopCap = 9;
   private face: { swap: (() => void) | null; t: number; half: boolean } | null = null;
-  private fid: (Fidget & { t: number }) | null = null;
+  private fid: (Fidget & { t: number; side: number }) | null = null;
   private fidNext = 3;
+  private playNext = 7;
   private lookTo = { x: 0, y: 0 };
   private lookNext = 1;
   private quake = 0;
@@ -203,7 +208,7 @@ export class Show {
     this.fresh = null;
     this.marked = wounds.load(storage(), ch.id);
     this.marks.set(this.marked);
-    if (this.id === "sleep" || MOTIONS[this.id].group === "hurt") this.home();
+    if (this.full || this.id === "sleep" || MOTIONS[this.id].group === "hurt") this.home();
     ch.kick("s", 4);
   }
 
@@ -250,10 +255,15 @@ export class Show {
     }
     // A real blow-up in the middle of a preview starts over.
     if (resting && (!was || (was.preview && !resting.preview))) {
+      // Lying there with every wound it can have, it cannot go down any further.
+      if (!resting.cure && this.id === "gone") {
+        this.resting = null;
+        return;
+      }
       if (was) this.rest.hide();
       this.patient = null;
       // Not when the window was opened in the middle of one: that mark is already there.
-      if (!this.elsewhere && !resting.preview && this.rest.elapsed(resting) < 2) this.mark(resting.care);
+      if (!this.elsewhere && !resting.preview && this.rest.elapsed(resting) < 2) this.mark();
       this.brawl.reset();
       this.due = [];
       this.held = false;
@@ -264,22 +274,31 @@ export class Show {
         this.play("blown");
       }
     } else if (!resting && was) {
-      this.fresh = null;
       this.patient = null;
-      this.marks.release();
       this.rest.hide();
       this.mood.reset();
-      if (this.id === "blown") {
-        this.home();
-        this.hop = 0;
-        this.ch.kick("s", 5);
-      }
+      if (this.id !== "blown") return;
+      if (!was.cure) return this.getUp();
+      this.home();
+      this.hop = 0;
+      this.ch.kick("s", 5);
     }
   }
 
-  // One more mark, at a spot that is free. It shows when the care sticks it on.
-  private mark(care: number) {
-    const next = wounds.add(this.marked, care);
+  /** The time on the floor is over: back on its feet, or, with every spot taken, not. */
+  getUp(variant = (Math.random() * 3) | 0) {
+    this.play(this.full ? "gone" : "getup", variant);
+  }
+
+  /** Knocked out: the mark is taken down now and shows when it gets up. */
+  fall() {
+    this.mark();
+    this.play("down");
+  }
+
+  // One more mark, at a spot that is free. It shows as it gets up.
+  private mark() {
+    const next = wounds.add(this.marked, 0); // a plaster
     if (next.length === this.marked.length) return;
     this.marked = next;
     wounds.save(storage(), this.ch.id, next);
@@ -292,10 +311,15 @@ export class Show {
     if (!b.cure || this.elsewhere || this.patient !== this.ch.id) return;
     const n = Math.floor(this.rest.healed(b) * this.marked.length);
     if (n <= this.mended) return;
+    // Revived, each goes out in a burst of light where it was.
+    for (const w of b.revive ? this.marked.slice(this.mended, n) : []) {
+      const at = this.marks.where(w.spot);
+      if (at) this.fx.hit(at.x, at.y, at.z + 0.15, 6);
+    }
     this.mended = n;
     this.marks.set(this.marked.slice(n));
-    this.ch.kick("s", 2.2);
-    this.fx.heal(this.ch.headTop(), 4);
+    this.ch.kick("s", b.revive ? 1.2 : 2.2);
+    if (!b.revive) this.fx.heal(this.ch.headTop(), 4);
   }
 
   /** The treatment takes everything off, once, if the one on the stage is the one it was for. */
@@ -316,11 +340,16 @@ export class Show {
     return !!this.resting;
   }
 
+  /** Every spot has a mark: once it is down it does not get up again until it is revived. */
+  get full() {
+    return wounds.wrapped(this.marked);
+  }
+
   /** More is moving than the quiet breathing of waiting or pausing. */
   get lively() {
     const { group } = MOTIONS[this.id];
     return (
-      (group !== "idle" && group !== "paused") ||
+      (group !== "idle" && group !== "paused" && this.id !== "gone") ||
       !!this.fid ||
       !!this.face ||
       this.change.phase !== "done" ||
@@ -334,7 +363,9 @@ export class Show {
   get dozing() {
     const { group } = MOTIONS[this.id];
     const still =
-      this.id === "sleep" || ((group === "paused" || group === "idle") && this.now - this.lastStir > this.sleepAfter);
+      !!MOTIONS[this.id].asleep ||
+      ((group === "paused" || (group === "idle" && !MOTIONS[this.id].dur) || this.id === "gone") &&
+        this.now - this.lastStir > this.sleepAfter);
     return still && !this.fid && !this.face && this.change.phase === "done" && !this.airborne && !this.pet.shown;
   }
 
@@ -348,8 +379,10 @@ export class Show {
   // Which edge it has been put against: near enough that what it reaches (overlay.rs REACH) touches it.
   private get edge(): { id: MotionId; side?: number } | null {
     const { top = 9, bottom = 9 } = this.walls;
-    if (top < 1.73) return { id: "hang" };
-    if (bottom < 1.7) return this.side ? { id: "corner", side: this.side } : { id: "perch" };
+    if (top < 1.73) return this.side ? { id: "ceil", side: this.side } : { id: "hang" };
+    // In a lower corner it sits or lies side on, and squeezes in to sleep (see think).
+    if (bottom < 1.7)
+      return this.side ? { id: this.id === "corner" ? "corner" : "nook", side: this.side } : { id: "perch" };
     return this.side ? { id: "wall", side: this.side } : null;
   }
 
@@ -361,7 +394,7 @@ export class Show {
   // With nothing to do, it makes use of the edge it is at; away from it again, it gets on as usual.
   private settle() {
     const { group } = MOTIONS[this.id];
-    if (this.id === "sleep" || (group !== "idle" && group !== "paused")) return;
+    if (MOTIONS[this.id].asleep || (group !== "idle" && group !== "paused")) return;
     const want = this.edge;
     if (want?.id === this.id && (want.side === undefined || want.side === this.c.m.v)) return;
     const stirred = this.lastStir;
@@ -374,19 +407,23 @@ export class Show {
 
   /** A blow while it hangs from the top makes it lose its grip. */
   knockOff() {
-    if (this.id === "hang") this.play("drop");
+    if (this.hanging) this.play("drop");
+  }
+
+  private get hanging() {
+    return this.id === "hang" || this.id === "ceil";
   }
 
   /** Picked up over the desktop, or put down again. A resting one is carried as it is. */
   lift(on: boolean) {
     if (on) {
-      this.wasHanging = this.id === "hang";
-      if (!this.resting && !this.away) this.play("held");
+      this.wasHanging = this.hanging;
+      if (!this.resting && !this.away && !this.full) this.play("held");
     } else if (this.id === "held") {
       if (this.brawl.hits.down) {
         this.play("down");
         this.c.t = 1.5; // it has fallen already
-      } else if (this.wasHanging && this.edge?.id !== "hang") this.play("drop");
+      } else if (this.wasHanging && this.edge?.id !== "hang" && this.edge?.id !== "ceil") this.play("drop");
       else this.home();
       this.ch.kick("s", 5);
     }
@@ -420,6 +457,7 @@ export class Show {
     return {
       who: this.ch.id,
       marked: this.marked,
+      fresh: this.fresh,
       patient: this.patient,
       // Lying, sulking or crying goes on where it was.
       hurt: MOTIONS[this.id].group === "hurt" ? { id: this.id, age: this.c.t } : null,
@@ -429,13 +467,12 @@ export class Show {
 
   restore(s: ReturnType<Show["snapshot"]>) {
     if (s.who !== this.ch.id) return this.reload();
-    // One more mark while it rests: it shows when the care sticks it on, as it does where it was made.
-    const grew = this.resting && s.marked.length === this.marked.length + 1 ? s.marked[s.marked.length - 1].spot : null;
     this.marked = s.marked;
     wounds.save(storage(), this.ch.id, s.marked);
-    this.fresh = grew;
+    // One just made shows as it gets up, as it does where it was made.
+    this.fresh = s.fresh;
     this.mended = 0;
-    this.marks.set(s.marked, grew);
+    this.marks.set(s.marked, s.fresh);
     this.patient = s.patient;
     this.brawl.restore(s.brawl);
     if (s.hurt) {
@@ -448,11 +485,12 @@ export class Show {
   reload() {
     this.marked = wounds.load(storage(), this.ch.id);
     this.marks.set(this.marked);
+    if (this.id === "gone" && !this.full) this.home();
   }
 
   /** Back to what it does when left alone. */
   home() {
-    this.play(this.running ? "idle" : this.pause);
+    this.play(this.full ? "gone" : this.running ? "idle" : this.pause);
   }
 
   /** Seconds since the motion started. */
@@ -543,11 +581,11 @@ export class Show {
   /** `n` keys typed during the last `span` seconds: the first shows at once, the others spread over the next span. */
   keys(n: number, span: number) {
     // Lying knocked out, it does not type: the keys are counted elsewhere and the body stays as it is.
-    if (!this.running || this.brawl.hits.down) return;
+    if (!this.running || this.brawl.hits.down || this.id === "gone") return;
     if (this.resting) {
       // Only a finger lifts.
       this.lastKey = this.lastStir = this.now;
-      this.rest.twitch();
+      if (!this.resting.revive) this.rest.twitch();
       return;
     }
     // Keys still waiting from the last report are late; show them now.
@@ -557,7 +595,9 @@ export class Show {
   }
 
   private press() {
-    if (this.brawl.hits.down) return; // keys that were already waiting when it went down
+    if (this.brawl.hits.down || this.id === "gone") return; // keys that were already waiting when it went down
+    // Nor is it cut off while it gets up and the plaster goes on.
+    if (this.id === "getup" && this.c.t < GETTING_UP) return;
     const c = this.c;
     this.lastKey = this.lastStir = this.now;
     const group = MOTIONS[this.id].group;
@@ -595,15 +635,15 @@ export class Show {
   }
 
   celebrate() {
-    if (this.resting) return;
+    if (this.resting || this.id === "gone") return;
     this.play(this.calm ? "trophy" : this.pick("party"));
   }
 
   /** Other input: keeps the character awake; `k` makes the belly wobble. */
   stir(k: number) {
-    if (this.brawl.hits.down) return;
+    if (this.brawl.hits.down || this.id === "gone") return;
     this.lastStir = this.now;
-    if (this.id === "sleep" || this.id === "corner") this.play("idle");
+    if (MOTIONS[this.id].asleep || this.id === "corner") this.play("idle");
     if (k) this.ch.kick("belly", k);
   }
 
@@ -639,19 +679,25 @@ export class Show {
     // Whatever else happened (another character, a pause), the rest goes on.
     if (this.resting && (this.running || this.resting.cure) && this.id !== "blown" && this.id !== "held" && !this.away)
       this.play("blown");
-    if (m.dur && this.c.t > m.dur) {
+    // Every spot taken and the fall over: it stays down, as after a restart or a change of character.
+    if (this.full && !this.resting && !this.brawl.hits.down && !this.away && this.id !== "gone") this.play("gone");
+    else if (m.dur && this.c.t > m.dur) {
+      const stirred = this.lastStir;
       this.home();
+      if (m.group === "idle") this.lastStir = stirred; // it was only playing: sleep comes when it would have
     } else if (WORKING.includes(m.group) && next) {
       if (next === "idle") this.mood.tier = null;
       this.play(next === "idle" ? "idle" : this.calm ? "pant" : this.pick("pant"));
-    } else if (
-      m.group === "idle" &&
-      this.id !== "sleep" &&
-      this.id !== "corner" &&
-      this.now - this.lastStir > this.sleepAfter
-    )
-      this.play("sleep");
+    } else if (m.group === "idle" && !m.asleep && !m.bed && !m.dur && this.now - this.lastStir > this.sleepAfter)
+      if (this.id === "nook") this.play((this.perched = "corner"), this.c.m.v);
+      else this.play(this.calm || this.edge ? "sleep" : SLEEPS[(Math.random() * SLEEPS.length) | 0]);
     this.settle();
+    if (this.id === "idle" && !this.calm && !this.fid && this.c.t > this.playNext && this.free) {
+      const stirred = this.lastStir;
+      this.play((this.bags.idle ??= new Bag(PLAYS)).next());
+      this.lastStir = stirred;
+      this.playNext = 5 + Math.random() * 6;
+    }
     if (this.now > this.lookNext) {
       this.lookTo =
         Math.random() < 0.4 ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.4) * 1.1 };
@@ -662,8 +708,13 @@ export class Show {
     look.y += (this.lookTo.y - look.y) * ease(dt, 11);
     if (this.id === "idle" && !this.calm && !this.fid && this.c.t > this.fidNext) {
       const all = FAVOURITES[this.ch.id as CharId];
-      this.fid = { ...FIDGETS[all[(Math.random() * all.length) | 0]], t: 0 };
+      this.fid = { ...FIDGETS[all[(Math.random() * all.length) | 0]], t: 0, side: Math.random() < 0.5 ? -1 : 1 };
     }
+  }
+
+  // Nothing else is going on that a game with the keyboard would get in the way of.
+  private get free() {
+    return !this.edge && !this.away && !this.face && !this.brawl.busy && !this.pet.shown && !this.petTool;
   }
 
   step(dt: number) {
@@ -695,7 +746,7 @@ export class Show {
     if (this.fid) {
       this.fid.t += dt;
       const u = this.fid.t / this.fid.d;
-      if (u < 1) this.fid.fn(p, u, c);
+      if (u < 1) this.fid.fn(p, u, c, this.fid.side);
       else {
         this.fid = null;
         this.fidNext = c.t + 2 + Math.random() * 3.5;
@@ -723,9 +774,13 @@ export class Show {
       this.running ? this.heat : 0,
       this.calm,
     );
-    if (this.fresh && (!this.resting || this.rest.elapsed(this.resting) >= this.rest.attachAt(this.resting))) {
+    // The plaster goes on with a smack as it gets up, or as it is left lying.
+    if (this.fresh && !this.resting && !this.brawl.hits.down && (this.id !== "getup" || c.t >= PLASTER_AT)) {
       this.fresh = null;
       this.marks.release();
+      this.ch.kick("s", 2.5);
+      const top = this.ch.headTop();
+      this.fx.hit(top.x, top.y - 0.2, top.z + 0.6, 7);
     }
     if (!this.resting) this.kb.group.visible = this.kb.loose.visible = !MOTIONS[this.id].bare;
     this.st.floor.visible = this.st.contact.visible = !MOTIONS[this.id].afloat;
@@ -737,7 +792,8 @@ export class Show {
     }
     this.airborne = this.fx.step(dt);
     this.shadows(p);
-    this.tall += ((MOTIONS[this.id].tall ?? 0) - this.tall) * ease(dt, 7);
+    // A revival lifts it high: more room above.
+    this.tall += ((this.resting?.revive ? 1.2 : (MOTIONS[this.id].tall ?? 0)) - this.tall) * ease(dt, 7);
     const { sunk } = MOTIONS[this.id];
     // 1.54 is where the edge is when the character is all the way down (overlay.rs REACH).
     this.sink += ((sunk === undefined ? 0 : sunk + (this.walls.bottom ?? 1.54) - 1.54) - this.sink) * ease(dt, 7);
@@ -794,11 +850,12 @@ export class Show {
     const flat = phase === "done" ? 1 - Math.sin(Math.PI * u) * 0.08 : phase === "in" ? 2 - size : 0.35 + 0.65 * size;
     const w = Math.max(size, 1e-3) * (phase === "out" ? 1 + (1 - size) * 0.35 : 1);
     const big = 1 + p.puff * 0.22;
-    root.scale.set(w * big, Math.max(size * flat * big, 1e-3), w * big);
+    const g = big * p.size;
+    root.scale.set(w * g, Math.max(size * flat * g, 1e-3), w * g);
     root.rotation.y = a;
     const C = Math.cos(a);
     const S = Math.sin(a);
-    root.position.set(p.x - w * big * (C * p.x + S * p.z), 0, p.z - w * big * (C * p.z - S * p.x));
+    root.position.set(p.x - w * g * (C * p.x + S * p.z), (p.y + LEG) * (1 - p.size), p.z - w * g * (C * p.z - S * p.x));
     root.visible = phase !== "cap";
     // The word stays facing front: it is turned back about the body's own axis.
     const { legend } = this.ch;
@@ -843,10 +900,11 @@ export class Show {
   private shadows(p: Pose) {
     const { blobs, shape } = this.st;
     // On the visit the whole character is moved across the stage and made smaller.
-    const moved = this.rest.visiting ? this.ch.root.matrix : null;
+    this.ch.root.updateMatrix();
+    const moved = this.rest.visiting || p.size !== 1 ? this.ch.root.matrix : null;
     const body = this.ch.bodyPoint(0, 0.5, 0);
     if (moved) body.applyMatrix4(moved);
-    const size = Math.max(this.change.size, 0.5);
+    const size = Math.max(this.change.size, 0.5) * p.size;
     blobs[0].set(body.x, body.z, Math.max(body.y - 0.72, 0) + 0.12, 1.05 * size);
     shape[0].set(1 + (Math.min(Math.abs(p.pitch), 1.4) / 1.4) * 0.2, 1, 0, 0);
     [this.ch.limbs.legL, this.ch.limbs.legR].forEach((l, i) => {
@@ -855,7 +913,7 @@ export class Show {
       blobs[i + 1].set(foot.x, foot.z, this.change.size < 0.9 ? 9 : foot.y, 0.36);
     });
     blobs[3].set(p.kx, p.kz, this.kb.group.visible ? Math.max(p.ky, 0) : 9, 1);
-    shape[3].set(KB.w * 0.6, KB.d * 0.64, p.kw, 0);
+    shape[3].set(KB.w * 0.6 * p.ks, KB.d * 0.64 * p.ks, p.kw, 0);
   }
 
   resize(frame: Frame, dpr: number) {
@@ -897,6 +955,7 @@ export class Show {
         this.kb.loose,
         this.pet.root,
         this.pauseProps.root,
+        this.rest.light,
       ]);
     r.render(scene, cam);
     if (!this.pet.shown) return;

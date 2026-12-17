@@ -4,7 +4,7 @@ import { Matrix4, Mesh, MeshStandardMaterial, Vector3, type BufferGeometry, type
 import type { CharId } from "./chars";
 import { starGeometry, type Fx } from "./fx";
 import { Hits, THROWN, WEAPONS, type Outcome, type Weapon } from "./hit";
-import type { Cue, MotionId } from "./motions";
+import { MOTIONS, type Cue, type MotionId } from "./motions";
 import type { Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 import type { Show } from "./show";
@@ -145,11 +145,12 @@ export class Brawl {
     const { show } = this;
     if (show.blown) return this.onReport?.({ type: "patient" });
     const ch = show.ch;
-    if (show.id === "sleep") show.home();
+    if (MOTIONS[show.id].asleep) show.home();
     show.stir(0);
     const who = ch.id as CharId;
     const head = y > 0.35;
-    const r = this.hits.hit(this.now, who);
+    // With every wound it can have, it only rocks a little.
+    const r = show.full ? { outcome: "down" as const, combo: 0, ko: false } : this.hits.hit(this.now, who);
     const style = STYLES[weapon].find((s) => s.id === only) ?? pickStyle(weapon, x, y, r.combo, this.last[weapon]);
     this.last[weapon] = style.id;
     const from = abs(x) < 0.12 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(x);
@@ -199,7 +200,7 @@ export class Brawl {
           this.fx.hit(at.x, at.y, at.z + 0.2, 2);
         }
       }
-      if (r.ko) show.play("down");
+      if (r.ko) show.fall();
       this.onReport?.({ type: "hit", weapon, typing, x: px, y: py, ...r });
     };
     this.swings.push(swing);
@@ -306,14 +307,15 @@ export class Brawl {
     rub.hx = at ? at.x : rub.hx;
     rub.hy = at ? at.y : rub.hy;
     rub.near += ((at && !show.blown ? 1 : 0) - rub.near) * (1 - Math.exp(-dt * 8));
-    if (down && at && !show.blown) {
+    // Stroking does not bring back one that cannot get up.
+    if (down && at && !show.blown && !show.full) {
       if (!rub.on) {
         rub.on = true;
         rub.x = at.x;
         rub.y = at.y;
         rub.vx = rub.vy = rub.t = rub.heart = 0;
         rub.nth = 1;
-        if (show.id === "sleep") show.home();
+        if (MOTIONS[show.id].asleep) show.home();
         show.stir(0);
         const makeup = this.hits.down || this.hits.grudge || this.hits.daze >= this.hits.wobblyAt || this.tears > 0;
         this.hits.reset();
@@ -361,7 +363,8 @@ export class Brawl {
     const was = this.hits.step(this.now, dt);
     if (was === "up") {
       const variant = (Math.random() * 3) | 0;
-      if (this.show.id === "down") this.show.play("getup", variant);
+      if (this.show.full) this.hits.reset(); // no grudge from one who stays down
+      if (this.show.id === "down") this.show.getUp(variant);
       this.onReport?.({ type: "up", variant });
     } else if (was === "calm" && ["cry", "strike", "guard"].includes(this.show.id)) this.show.home();
     this.tears -= dt;
@@ -391,7 +394,11 @@ export class Brawl {
     const who = c.ch.id as CharId;
     const soft = this.calm ? 0.3 : 1;
     const hurt =
-      this.show.id === "down" || this.show.id === "cry" || this.show.id === "strike" || this.show.id === "guard";
+      this.show.id === "gone" ||
+      this.show.id === "down" ||
+      this.show.id === "cry" ||
+      this.show.id === "strike" ||
+      this.show.id === "guard";
     const typing = this.show.typing;
     const dizzy = this.hits.dizzy;
     if (!hurt && (dizzy === "wobbly" || dizzy === "stars")) {

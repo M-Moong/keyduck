@@ -23,8 +23,10 @@ test("each edge has its pose, and typing answers at once", async ({ page }) => {
     [{ right: 80 }, "wall"],
     [{ top: 86 }, "hang"],
     [{ bottom: 84 }, "perch"],
-    [{ bottom: 84, left: 80 }, "corner"],
-    [{ bottom: 84, right: 80 }, "corner"],
+    [{ bottom: 84, left: 80 }, "nook"],
+    [{ bottom: 84, right: 80 }, "nook"],
+    [{ top: 86, left: 80 }, "ceil"],
+    [{ top: 86, right: 80 }, "ceil"],
   ]) {
     await at(page, edges);
     await expect.poll(() => motion(page)).toBe(pose);
@@ -117,9 +119,39 @@ test("hanging from the top, its hands hold the edge and its head is under it", a
   }
 });
 
+// How the body is turned (radians, positive: the face to the right) once the pose has set in.
+const facing = (page) =>
+  page.evaluate(() => {
+    const { show } = window.__stage;
+    show.c.t = 2;
+    for (let i = 0; i < 45; i++) show.step(1 / 30);
+    return show.pose.yaw;
+  });
+
+for (const [pose, edge] of [
+  ["nook", { bottom: 84 }],
+  ["ceil", { top: 86 }],
+])
+  test(`${pose}: side on in either corner, looking away from the wall`, async ({ page }) => {
+    await at(page, { ...edge, right: 80 });
+    await expect.poll(() => motion(page)).toBe(pose);
+    expect(await facing(page)).toBeLessThan(-0.6);
+    await at(page, { ...edge, left: 80 });
+    await expect.poll(() => page.evaluate(() => window.__stage.show.c.m.v)).toBe(-1);
+    expect(await facing(page)).toBeGreaterThan(0.6);
+  });
+
+test("knocked off an upper corner, it falls", async ({ page }) => {
+  await at(page, { top: 86, right: 80 });
+  await expect.poll(() => motion(page)).toBe("ceil");
+  await page.evaluate(() => window.__stage.show.knockOff());
+  expect(await motion(page)).toBe("drop");
+  await expect.poll(() => motion(page), { timeout: 5000 }).toBe("ceil");
+});
+
 test("squeezed into a corner it dozes there instead of getting up to sleep", async ({ page }) => {
   await at(page, { bottom: 84, right: 80 });
-  await expect.poll(() => motion(page)).toBe("corner");
+  await expect.poll(() => motion(page)).toBe("nook");
   const after = await page.evaluate(() => {
     const { show } = window.__stage;
     for (let i = 0; i < (show.sleepAfter + 5) * 30; i++) show.step(1 / 30);
