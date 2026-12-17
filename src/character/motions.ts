@@ -4,7 +4,7 @@ import { Vector3 } from "three";
 import type { CharId } from "./chars";
 import type { Fx } from "./fx";
 import type { Keyboard } from "./keyboard";
-import { KB } from "./props";
+import { KB, PITCH } from "./props";
 import { LEG, REST, type Character, type Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 import { BOILING, HOT, WARM } from "./mood";
@@ -623,15 +623,21 @@ const defs = {
       p.kp = kp;
       p.ky = ky;
       p.kz = kz;
-      // Where the empty place is, for a body as small as a key.
-      const sy = ky + 0.05 * ks * cos(kp),
-        sz = kz + 0.05 * ks * sin(kp);
+      // Where the empty place is, two keys by two, for a body as big as those four.
+      const sx = -0.5 * PITCH * ks,
+        ly = 0.05,
+        lz = -0.3 * PITCH;
+      const sy = ky + ks * (ly * cos(kp) - lz * sin(kp)),
+        sz = kz + ks * (ly * sin(kp) + lz * cos(kp));
       const dive = smooth(2.3, 3.5, t);
       const out = smooth(6.9, 8.1, t);
       const k = dive * (1 - out); // 1 = it is a key
       const wait = smooth(0.2, 0.9, t) * (1 - dive); // up and back, watching it grow
       const arc = bump(dive) * (1 - out) + bump(out);
-      p.size = lerp(1, 0.27, k);
+      p.size = lerp(1, 0.54, k);
+      p.x = sx * k;
+      p.fLx += p.x;
+      p.fRx += p.x;
       p.z = lerp(-1.15 * wait, sz, k);
       p.y = lerp(1.15 * wait + abs(sin(t * 7)) * 0.12 * wait, sy - LEG, k) + arc * 1.55;
       p.fLy += 1.15 * wait;
@@ -665,20 +671,28 @@ const defs = {
       p.earL = p.earR = arc * 0.8 - 0.3 * tuck;
       p.tailUp = up;
       p.wag = sin(t * 14) * (1 - tuck);
-      // The key that makes room waits beside the keyboard.
+      // The four keys that make room wait beside the keyboard, two on each side.
       if (t > 1.5 && t < 7.7) {
         const away = smooth(1.5, 2.2, t);
-        c.kb.hold(
-          7,
-          vec.set(lerp(0, 1.5, away), sy + bump(away) * 0.9 + away * 0.75, lerp(sz, 0.9, away)),
-          t * 1.2,
-          -0.4,
-        );
+        for (const [n, i] of [1, 6, 2, 7].entries()) {
+          const m = n < 2 ? -1 : 1,
+            from = c.kb.keys[i].slot;
+          c.kb.hold(
+            i,
+            vec.set(
+              lerp(from.x * ks, m * 1.6, away),
+              sy + bump(away) * 0.9 + away * (0.55 + (n % 2) * 0.6),
+              lerp(sz, 0.9, away),
+            ),
+            t * 1.2 + n,
+            -0.4 * m,
+          );
+        }
       }
       if (c.pass(7.7, t)) c.kb.release();
       for (const [i, at] of [4.3, 5.2, 6.0].entries())
         if (c.pass(at, t)) {
-          c.kb.press(6 - i);
+          c.kb.press([5, 4, 3][i]);
           c.kb.press(8 + (i % 2));
         }
       if (c.pass(3.45, t)) c.fx.hit(0, sy + 0.5, sz + 0.5, 6);

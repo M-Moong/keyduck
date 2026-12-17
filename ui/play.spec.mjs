@@ -1,6 +1,8 @@
 // What the character does while there is nothing to do: games with the keyboard, and the ways it goes to sleep.
 import { expect, test } from "@playwright/test";
-import { open } from "./helpers.mjs";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { open, shots } from "./helpers.mjs";
 
 const PLAYS = ["balance", "pluck", "slide", "slot"];
 
@@ -91,15 +93,28 @@ test("a key in the middle of a game puts the keyboard, its keys and the characte
   }
 });
 
-test("as a key of the big keyboard it is the size of one", async ({ page }) => {
+test("play slot", async ({ page }) => {
   const out = await page.evaluate(() => {
     const { show } = window.__stage;
     show.play("slot");
     window.__run(5);
-    return { ks: show.pose.ks, size: show.pose.size, scale: show.ch.root.scale.x };
+    show.draw();
+    return {
+      picture: show.st.r.domElement.toDataURL(), // the clock is stopped: only now is this moment on the canvas
+      ks: show.pose.ks,
+      scale: show.ch.root.scale.x,
+      held: show.kb.keys.flatMap((k, i) => (k.mode === 3 ? [i] : [])),
+    };
   });
+  if (process.env.E2E_SHOT) {
+    mkdirSync(shots, { recursive: true });
+    writeFileSync(join(shots, "play-slot-stage.png"), Buffer.from(out.picture.split(",")[1], "base64"));
+  }
   expect(out.ks).toBeGreaterThan(1.5);
-  expect(out.scale).toBeLessThan(0.32);
+  // Two keys by two: four caps make room for it.
+  expect(out.held).toEqual([1, 2, 6, 7]);
+  expect(out.scale).toBeGreaterThan(0.45);
+  expect(out.scale).toBeLessThan(0.65);
 });
 
 test("with reduced motion it neither plays nor picks a special way to sleep", async ({ page }) => {
