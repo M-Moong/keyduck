@@ -21,6 +21,9 @@ const POSES = [
     (a) => [a, [3]],
   ),
   ...["faceplant", "puddle", "timber", "soul", "crawl", "beetle"].map((m) => [`motion:${m}`, [3, 6]]),
+  ["motion:nook", [3, 14]],
+  ...["ceil", "balance", "mask", "pillow", "pluck"].map((m) => [`motion:${m}`, [3]]),
+  ["motion:slot", [1.6]], // later on it is as small as a key, marks and all
   ["motion:overheat", [6]],
   ["motion:balloon", [5]],
   ["motion:cry", [3]],
@@ -48,6 +51,9 @@ async function look([who, poses, spots, enough, picture]) {
   const sharp = show.st.r.getPixelRatio();
   // With every spot taken it could only lie there: here the places are looked at in every pose all the same.
   Object.defineProperty(show, "full", { configurable: true, get: () => false });
+  // A motion whose keys have stopped goes back to waiting: no fidgets or games there.
+  Object.defineProperty(show, "fidNext", { configurable: true, get: () => Infinity, set() {} });
+  Object.defineProperty(show, "free", { configurable: true, get: () => false });
   try {
     stage.chars.delete(who);
     show.character(await stage.built(show, who));
@@ -213,6 +219,8 @@ async function look([who, poses, spots, enough, picture]) {
   } finally {
     Math.random = random;
     delete show.full;
+    delete show.free;
+    Object.defineProperty(show, "fidNext", { configurable: true, writable: true, value: 3 });
     show.resize(show.frame, sharp); // the specs after this one measure the same app
   }
 }
@@ -226,8 +234,9 @@ async function home([who, spots, lie]) {
   show.character(await stage.built(show, who));
   show.petTool = false;
   Object.defineProperty(show, "full", { configurable: true, get: () => false }); // stands with all twelve on
-  // No fidgets: a paw at a cheek moves the mark there, rightly, and it stays moved until the pose changes.
+  // No fidgets or games: a paw at a cheek moves the mark there, rightly, and it stays moved until the pose changes.
   show.fidNext = Infinity;
+  Object.defineProperty(show, "free", { configurable: true, get: () => false });
   const click = (act) => {
     document.querySelector(`#devpanel [data-act="${act}"]`).click();
     stage.sleep();
@@ -261,6 +270,7 @@ async function home([who, spots, lie]) {
   out.after = away();
   out.jumps = jumps;
   show.fidNext = 3;
+  delete show.free;
   return out;
 }
 

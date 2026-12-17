@@ -4,7 +4,7 @@ import { Matrix4, Mesh, MeshStandardMaterial, Vector3, type BufferGeometry, type
 import type { CharId } from "./chars";
 import { starGeometry, type Fx } from "./fx";
 import { Hits, THROWN, WEAPONS, type Outcome, type Weapon } from "./hit";
-import type { Cue, MotionId } from "./motions";
+import { MOTIONS, type Cue, type MotionId } from "./motions";
 import type { Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 import type { Show } from "./show";
@@ -145,7 +145,7 @@ export class Brawl {
     const { show } = this;
     if (show.blown) return this.onReport?.({ type: "patient" });
     const ch = show.ch;
-    if (show.id === "sleep") show.home();
+    if (MOTIONS[show.id].asleep) show.home();
     show.stir(0);
     const who = ch.id as CharId;
     const head = y > 0.35;
@@ -315,7 +315,7 @@ export class Brawl {
         rub.y = at.y;
         rub.vx = rub.vy = rub.t = rub.heart = 0;
         rub.nth = 1;
-        if (show.id === "sleep") show.home();
+        if (MOTIONS[show.id].asleep) show.home();
         show.stir(0);
         const makeup = this.hits.down || this.hits.grudge || this.hits.daze >= this.hits.wobblyAt || this.tears > 0;
         this.hits.reset();

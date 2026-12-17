@@ -49,6 +49,14 @@ const NAMES: Record<MotionId, string> = {
   hang: "매달리기",
   perch: "걸터앉기",
   corner: "구석에 찌그러지기",
+  nook: "아래 구석 ㄴ자",
+  ceil: "위 구석 ㄱ자",
+  balance: "키보드 머리에 이고 균형",
+  slot: "키보드 속 키캡 되기",
+  slide: "키보드 미끄럼틀",
+  pluck: "키캡 만지작",
+  mask: "키보드 안대 잠",
+  pillow: "키보드 베개 잠",
   drop: "떨어지기",
   wallslam: "벽에 키보드 치기",
   idle: "대기",
@@ -120,6 +128,10 @@ const FIDGET_NAMES: Record<keyof typeof FIDGETS, string> = {
   shake: "부르르",
   wash: "세수",
   peek: "엿보기",
+  profile: "옆모습으로 먼 산",
+  back: "뒤돌았다 흘끔",
+  angle: "비스듬히 구경",
+  squirm: "꼼지락",
 };
 const CARE_NAMES = ["반창고", "얼음주머니", "붕대", "링거", "알약", "충전", "파스", "목욕", "죽", "공중 스트레칭"];
 const WEAPON_NAMES: Record<Weapon, string> = {
@@ -145,6 +157,8 @@ const STYLE_NAMES: Record<string, string> = {
   face: "얼굴에 뻑",
   yank: "붙여서 잡아끌기",
 };
+// Seconds that a motion without an end of its own is shown for, where five are not enough to see all of it.
+const LONG: Partial<Record<MotionId, number>> = { nook: 26, ceil: 13, mask: 10, pillow: 8 };
 // Keys a second that look like each kind of work.
 const PACE: Record<Tier, number> = { slow: 500, normal: 200, fast: 100 };
 
@@ -294,7 +308,7 @@ export function mountDevPanel(h: DevHooks) {
 
   function motion(id: MotionId, variant?: number) {
     const m = MOTIONS[id];
-    play((m.dur ?? 5) * 1000, (show) => {
+    play((m.dur ?? LONG[id] ?? 5) * 1000, (show) => {
       const tier = m.group as Tier;
       if (!(tier in PACE)) return show.play(id, variant);
       // Working motions only last while keys come in, and the pace must not pick another one.
@@ -455,7 +469,8 @@ export function mountDevPanel(h: DevHooks) {
         ...(Object.keys(FIDGETS) as (keyof typeof FIDGETS)[]).map((k): Act => [
           `fidget:${k}`,
           FIDGET_NAMES[k],
-          () => play(FIDGETS[k].d * 1000 + 300, (show) => Object.assign(show, { fid: { ...FIDGETS[k], t: 0 } })),
+          () =>
+            play(FIDGETS[k].d * 1000 + 300, (show) => Object.assign(show, { fid: { ...FIDGETS[k], t: 0, side: 1 } })),
         ]),
         ["stir", "클릭에 출렁", () => play(1500, () => stage.stir(2.4))],
       ],

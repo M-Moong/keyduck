@@ -19,6 +19,8 @@ import {
   FAVOURITES,
   FIDGETS,
   MOTIONS,
+  PLAYS,
+  SLEEPS,
   wear,
   type Cue,
   type Fidget,
@@ -33,7 +35,7 @@ import { Rest, type Blown } from "./rest";
 import * as wounds from "./wounds";
 import { KB } from "./props";
 import type { BufferGeometry } from "three";
-import { REST, word, type Character, type Pose } from "./rig";
+import { LEG, REST, word, type Character, type Pose } from "./rig";
 import { geometry, makeStage } from "./scene";
 import type { Shape } from "./sdf";
 
@@ -129,8 +131,9 @@ export class Show {
   private land = 0; // the turn at which a new character stops
   private hopCap = 9;
   private face: { swap: (() => void) | null; t: number; half: boolean } | null = null;
-  private fid: (Fidget & { t: number }) | null = null;
+  private fid: (Fidget & { t: number; side: number }) | null = null;
   private fidNext = 3;
+  private playNext = 7;
   private lookTo = { x: 0, y: 0 };
   private lookNext = 1;
   private quake = 0;
@@ -360,8 +363,9 @@ export class Show {
   get dozing() {
     const { group } = MOTIONS[this.id];
     const still =
-      this.id === "sleep" ||
-      ((group === "paused" || group === "idle" || this.id === "gone") && this.now - this.lastStir > this.sleepAfter);
+      !!MOTIONS[this.id].asleep ||
+      ((group === "paused" || (group === "idle" && !MOTIONS[this.id].dur) || this.id === "gone") &&
+        this.now - this.lastStir > this.sleepAfter);
     return still && !this.fid && !this.face && this.change.phase === "done" && !this.airborne && !this.pet.shown;
   }
 
@@ -375,8 +379,10 @@ export class Show {
   // Which edge it has been put against: near enough that what it reaches (overlay.rs REACH) touches it.
   private get edge(): { id: MotionId; side?: number } | null {
     const { top = 9, bottom = 9 } = this.walls;
-    if (top < 1.73) return { id: "hang" };
-    if (bottom < 1.7) return this.side ? { id: "corner", side: this.side } : { id: "perch" };
+    if (top < 1.73) return this.side ? { id: "ceil", side: this.side } : { id: "hang" };
+    // In a lower corner it sits or lies side on, and squeezes in to sleep (see think).
+    if (bottom < 1.7)
+      return this.side ? { id: this.id === "corner" ? "corner" : "nook", side: this.side } : { id: "perch" };
     return this.side ? { id: "wall", side: this.side } : null;
   }
 
@@ -388,7 +394,7 @@ export class Show {
   // With nothing to do, it makes use of the edge it is at; away from it again, it gets on as usual.
   private settle() {
     const { group } = MOTIONS[this.id];
-    if (this.id === "sleep" || (group !== "idle" && group !== "paused")) return;
+    if (MOTIONS[this.id].asleep || (group !== "idle" && group !== "paused")) return;
     const want = this.edge;
     if (want?.id === this.id && (want.side === undefined || want.side === this.c.m.v)) return;
     const stirred = this.lastStir;
@@ -401,19 +407,23 @@ export class Show {
 
   /** A blow while it hangs from the top makes it lose its grip. */
   knockOff() {
-    if (this.id === "hang") this.play("drop");
+    if (this.hanging) this.play("drop");
+  }
+
+  private get hanging() {
+    return this.id === "hang" || this.id === "ceil";
   }
 
   /** Picked up over the desktop, or put down again. A resting one is carried as it is. */
   lift(on: boolean) {
     if (on) {
-      this.wasHanging = this.id === "hang";
+      this.wasHanging = this.hanging;
       if (!this.resting && !this.away && !this.full) this.play("held");
     } else if (this.id === "held") {
       if (this.brawl.hits.down) {
         this.play("down");
         this.c.t = 1.5; // it has fallen already
-      } else if (this.wasHanging && this.edge?.id !== "hang") this.play("drop");
+      } else if (this.wasHanging && this.edge?.id !== "hang" && this.edge?.id !== "ceil") this.play("drop");
       else this.home();
       this.ch.kick("s", 5);
     }
@@ -633,7 +643,7 @@ export class Show {
   stir(k: number) {
     if (this.brawl.hits.down || this.id === "gone") return;
     this.lastStir = this.now;
-    if (this.id === "sleep" || this.id === "corner") this.play("idle");
+    if (MOTIONS[this.id].asleep || this.id === "corner") this.play("idle");
     if (k) this.ch.kick("belly", k);
   }
 
@@ -672,18 +682,22 @@ export class Show {
     // Every spot taken and the fall over: it stays down, as after a restart or a change of character.
     if (this.full && !this.resting && !this.brawl.hits.down && !this.away && this.id !== "gone") this.play("gone");
     else if (m.dur && this.c.t > m.dur) {
+      const stirred = this.lastStir;
       this.home();
+      if (m.group === "idle") this.lastStir = stirred; // it was only playing: sleep comes when it would have
     } else if (WORKING.includes(m.group) && next) {
       if (next === "idle") this.mood.tier = null;
       this.play(next === "idle" ? "idle" : this.calm ? "pant" : this.pick("pant"));
-    } else if (
-      m.group === "idle" &&
-      this.id !== "sleep" &&
-      this.id !== "corner" &&
-      this.now - this.lastStir > this.sleepAfter
-    )
-      this.play("sleep");
+    } else if (m.group === "idle" && !m.asleep && !m.bed && !m.dur && this.now - this.lastStir > this.sleepAfter)
+      if (this.id === "nook") this.play((this.perched = "corner"), this.c.m.v);
+      else this.play(this.calm || this.edge ? "sleep" : SLEEPS[(Math.random() * SLEEPS.length) | 0]);
     this.settle();
+    if (this.id === "idle" && !this.calm && !this.fid && this.c.t > this.playNext && this.free) {
+      const stirred = this.lastStir;
+      this.play((this.bags.idle ??= new Bag(PLAYS)).next());
+      this.lastStir = stirred;
+      this.playNext = 5 + Math.random() * 6;
+    }
     if (this.now > this.lookNext) {
       this.lookTo =
         Math.random() < 0.4 ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.4) * 1.1 };
@@ -694,8 +708,13 @@ export class Show {
     look.y += (this.lookTo.y - look.y) * ease(dt, 11);
     if (this.id === "idle" && !this.calm && !this.fid && this.c.t > this.fidNext) {
       const all = FAVOURITES[this.ch.id as CharId];
-      this.fid = { ...FIDGETS[all[(Math.random() * all.length) | 0]], t: 0 };
+      this.fid = { ...FIDGETS[all[(Math.random() * all.length) | 0]], t: 0, side: Math.random() < 0.5 ? -1 : 1 };
     }
+  }
+
+  // Nothing else is going on that a game with the keyboard would get in the way of.
+  private get free() {
+    return !this.edge && !this.away && !this.face && !this.brawl.busy && !this.pet.shown && !this.petTool;
   }
 
   step(dt: number) {
@@ -727,7 +746,7 @@ export class Show {
     if (this.fid) {
       this.fid.t += dt;
       const u = this.fid.t / this.fid.d;
-      if (u < 1) this.fid.fn(p, u, c);
+      if (u < 1) this.fid.fn(p, u, c, this.fid.side);
       else {
         this.fid = null;
         this.fidNext = c.t + 2 + Math.random() * 3.5;
@@ -831,11 +850,12 @@ export class Show {
     const flat = phase === "done" ? 1 - Math.sin(Math.PI * u) * 0.08 : phase === "in" ? 2 - size : 0.35 + 0.65 * size;
     const w = Math.max(size, 1e-3) * (phase === "out" ? 1 + (1 - size) * 0.35 : 1);
     const big = 1 + p.puff * 0.22;
-    root.scale.set(w * big, Math.max(size * flat * big, 1e-3), w * big);
+    const g = big * p.size;
+    root.scale.set(w * g, Math.max(size * flat * g, 1e-3), w * g);
     root.rotation.y = a;
     const C = Math.cos(a);
     const S = Math.sin(a);
-    root.position.set(p.x - w * big * (C * p.x + S * p.z), 0, p.z - w * big * (C * p.z - S * p.x));
+    root.position.set(p.x - w * g * (C * p.x + S * p.z), (p.y + LEG) * (1 - p.size), p.z - w * g * (C * p.z - S * p.x));
     root.visible = phase !== "cap";
     // The word stays facing front: it is turned back about the body's own axis.
     const { legend } = this.ch;
@@ -880,10 +900,11 @@ export class Show {
   private shadows(p: Pose) {
     const { blobs, shape } = this.st;
     // On the visit the whole character is moved across the stage and made smaller.
-    const moved = this.rest.visiting ? this.ch.root.matrix : null;
+    this.ch.root.updateMatrix();
+    const moved = this.rest.visiting || p.size !== 1 ? this.ch.root.matrix : null;
     const body = this.ch.bodyPoint(0, 0.5, 0);
     if (moved) body.applyMatrix4(moved);
-    const size = Math.max(this.change.size, 0.5);
+    const size = Math.max(this.change.size, 0.5) * p.size;
     blobs[0].set(body.x, body.z, Math.max(body.y - 0.72, 0) + 0.12, 1.05 * size);
     shape[0].set(1 + (Math.min(Math.abs(p.pitch), 1.4) / 1.4) * 0.2, 1, 0, 0);
     [this.ch.limbs.legL, this.ch.limbs.legR].forEach((l, i) => {
@@ -892,7 +913,7 @@ export class Show {
       blobs[i + 1].set(foot.x, foot.z, this.change.size < 0.9 ? 9 : foot.y, 0.36);
     });
     blobs[3].set(p.kx, p.kz, this.kb.group.visible ? Math.max(p.ky, 0) : 9, 1);
-    shape[3].set(KB.w * 0.6, KB.d * 0.64, p.kw, 0);
+    shape[3].set(KB.w * 0.6 * p.ks, KB.d * 0.64 * p.ks, p.kw, 0);
   }
 
   resize(frame: Frame, dpr: number) {

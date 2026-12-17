@@ -170,11 +170,12 @@ export class Keyboard {
     this.sq = clamp(this.sq, -0.2, 0.2);
     g.position.set(p.kx, p.ky, p.kz);
     g.rotation.set(p.kp, p.kw, p.kr, "YXZ");
-    g.scale.set(1 - this.sq * 0.35, 1 + this.sq, 1 - this.sq * 0.35);
+    g.scale.set(1 - this.sq * 0.35, 1 + this.sq, (1 - this.sq * 0.35) * p.kd).multiplyScalar(p.ks);
     g.updateMatrix();
     const home = new Vector3(),
       q = g.quaternion;
     for (const k of this.keys) {
+      k.o.scale.set(p.ks, p.ks, p.ks * p.kd);
       k.t += dt;
       k.down -= dt;
       for (let i = 0; i < n; i++) {
