@@ -148,3 +148,19 @@ test("hud: the hits tab shows its records inside the window", async ({ page }) =
   await page.click("#tab-typing");
   await expect(page.locator("#page-typing > .hero")).toBeVisible();
 });
+
+test("the gear is at the top right of the sheet, and stays reachable when the panel covers the dashboard", async ({
+  page,
+}) => {
+  await open(page);
+  await pick(page, "default");
+  const [gear, sheet] = [await rectOf(page, "#open-settings"), await rectOf(page, ".sheet")];
+  expect(gear.l).toBeGreaterThan(sheet.r - 80);
+  expect(gear.r).toBeLessThan(sheet.r);
+  expect(gear.t).toBeLessThan(40);
+  await page.click("#open-settings");
+  await settled(page);
+  expect((await rectOf(page, "#open-settings")).r).toBeLessThan((await rectOf(page, "#settings")).l);
+  await page.click("#open-settings");
+  await expect(page.locator("#settings")).toBeHidden();
+});

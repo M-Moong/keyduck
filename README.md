@@ -49,7 +49,7 @@ macOS (Apple Silicon · Intel) · Windows (64비트)
 <table>
 <tr>
 <td width="50%" align="center" valign="top"><img src="docs/images/hourly-ko.png" width="100%" alt="오늘 누른 키, 클릭, 마우스 이동, 많이 누른 키, 시간대별 그래프"><br><b>오늘의 대시보드</b><br>키·클릭·마우스, 시간대별 그래프.</td>
-<td width="50%" align="center" valign="top"><img src="docs/images/hits-ko.png" width="100%" alt="손맛 기록 탭: 때린 횟수, 크리티컬, 최고 콤보, 마우스 다운, 쓰다듬기, 많이 쓴 무기"><br><b>손맛 기록</b><br>콤보, 마우스 다운, 많이 쓴 무기.</td>
+<td width="50%" align="center" valign="top"><img src="docs/images/hits-ko.png" width="100%" alt="기록 탭: 때린 횟수, 크리티컬, 최고 콤보, 마우스 다운, 쓰다듬기, 많이 쓴 무기"><br><b>기록</b><br>콤보, 마우스 다운, 많이 쓴 무기.</td>
 </tr>
 <tr>
 <td width="50%" align="center" valign="top"><img src="docs/images/picture-ko.png" width="100%" alt="계란 프라이 사진을 오리 얼굴로 쓰고 크기와 위치를 맞춰요"><br><b>내 사진을 얼굴로</b><br>JPEG·PNG·WebP·GIF, 20 MB까지.</td>
