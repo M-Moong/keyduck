@@ -190,7 +190,11 @@ export function installMock(params: URLSearchParams) {
     stop_tracking: () => setRunning(false),
     open_permission_settings: () => undefined,
     open_main: () => undefined,
-    set_side_panel: note("set_side_panel"),
+    // The window does not move here: the page is told it starts, and has arrived at once.
+    set_side_panel: ({ started, ...a }: { started: { id: number } }) => {
+      note("set_side_panel")(a);
+      handlers.get(started.id)?.({ index: 0, message: 0 } as never);
+    },
     get_overlay: () => ({ holder: "main", room: null }),
     overlay_hit: note("overlay_hit"),
     overlay_seen: note("overlay_seen"),

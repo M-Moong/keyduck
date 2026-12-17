@@ -135,12 +135,29 @@ p {
   top: 19px;
   right: 24px;
 }
-:root[data-layout="hud"][data-view="dashboard"] #open-settings {
-  top: 16px;
-  right: 16px;
+#open-settings {
+  background: var(--card);
+}
+#open-settings:hover {
+  background: var(--track);
 }
 :root[data-side] #open-settings {
   right: calc(max(0px, 100% + var(--panel-w) - 100vw) + 24px);
+}
+:root[data-glide] #open-settings {
+  right: 24px;
+  transition:
+    right 0.23s cubic-bezier(0.33, 1, 0.68, 1),
+    transform 0.15s ease;
+}
+:root[data-glide][data-side] #open-settings {
+  right: calc(var(--cover) + 24px);
+}
+/* After the rules above, so that it wins over them. */
+:root[data-layout="hud"][data-view="dashboard"] #open-settings {
+  top: 16px;
+  right: 16px;
+  background: var(--chip-bg);
 }
 .pill {
   font-size: 12px;
@@ -430,10 +447,18 @@ button:focus-visible,
 .kit[hidden] {
   display: none;
 }
+/* The kit's and the settings button's tooltips. */
+#open-settings::after {
+  content: attr(aria-label);
+  top: calc(100% + 8px);
+}
 .kit::after {
   content: attr(data-tip);
-  position: absolute;
   bottom: calc(100% + 8px);
+}
+#open-settings::after,
+.kit::after {
+  position: absolute;
   left: 50%;
   transform: translateX(-50%);
   padding: 4px 8px;
@@ -447,6 +472,8 @@ button:focus-visible,
   opacity: 0;
   transition: opacity 0.12s;
 }
+#open-settings:hover::after,
+#open-settings:focus-visible::after,
 .kit:hover::after,
 .kit:focus-visible::after {
   opacity: 1;
@@ -1940,21 +1967,21 @@ number-flow {
   border-left: 1px solid var(--line);
   box-shadow: -14px 0 32px -18px rgba(23, 57, 43, 0.4);
   visibility: hidden;
-  opacity: 0;
-  transform: translateX(32px);
-  transition:
-    transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1),
-    opacity 0.2s,
-    visibility 0s 0.35s;
+  transform: translateX(var(--cover, 0px));
+}
+:root[data-side] .side,
+:root[data-glide] .side {
+  visibility: visible;
 }
 :root[data-side] .side {
-  visibility: visible;
-  opacity: 1;
   transform: none;
-  transition:
-    transform 0.35s cubic-bezier(0.2, 0.9, 0.3, 1),
-    opacity 0.2s,
-    visibility 0s;
+}
+/* While the window moves (main.ts), the panel stands right of the dashboard and the window's edge uncovers it. Only
+   what the screen has no room for slides over the dashboard, as fast as the window (drawer.rs). */
+:root[data-glide] .side {
+  right: auto;
+  left: calc(var(--base-w) - var(--cover, 0px));
+  transition: transform 0.23s cubic-bezier(0.33, 1, 0.68, 1);
 }
 .side-head {
   flex: none;
@@ -2044,8 +2071,8 @@ number-flow {
   font-size: 12px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .side,
-  :root[data-side] .side {
+  :root[data-glide] .side,
+  :root[data-glide] #open-settings {
     transition: none;
   }
   .side-page > * {

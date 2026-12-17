@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -195,15 +195,27 @@ async function setSide(open: boolean, tab?: SideTab) {
     root.style.setProperty("--base-w", `${innerWidth}px`);
     root.style.setProperty("--vw", `${innerWidth / 100}px`);
   }
-  root.toggleAttribute("data-side", open);
   $("open-settings").setAttribute("aria-expanded", String(open));
+  // The panel moves when the window starts to, not before: otherwise it lies over the dashboard meanwhile.
+  const started = new Channel<number>((cover) => {
+    if (call !== sideCall) return;
+    if (open) {
+      root.style.setProperty("--cover", `${cover}px`);
+      $("settings").getBoundingClientRect(); // styles apply here, so the slide starts from this cover
+    }
+    root.toggleAttribute("data-glide", true);
+    root.toggleAttribute("data-side", open);
+  });
   try {
-    await invoke("set_side_panel", { open, width: PANEL_W });
+    await invoke("set_side_panel", { open, width: PANEL_W, started });
   } catch (e) {
     showError(String(e));
   }
+  if (call !== sideCall) return;
+  root.removeAttribute("data-glide");
+  root.toggleAttribute("data-side", open);
   // The dashboard follows the window again only once it is back to its size.
-  if (!open && call === sideCall) {
+  if (!open) {
     root.style.removeProperty("--base-w");
     root.style.removeProperty("--vw");
   }

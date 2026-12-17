@@ -40,6 +40,41 @@ const place = (free, w) =>
     w,
   );
 
+// Notes what the page shows every few ms while the window moves.
+const watch = () =>
+  browser.execute(() => {
+    const root = document.documentElement;
+    const box = (s) => document.querySelector(s).getBoundingClientRect();
+    window.__frames = [];
+    window.__watch = setInterval(() => {
+      window.__frames.push({
+        w: innerWidth,
+        app: box(".app").width,
+        shown: getComputedStyle(document.querySelector("#settings")).visibility === "visible",
+        l: box("#settings").left,
+        r: box("#settings").right,
+        cover: parseFloat(root.style.getPropertyValue("--cover")) || 0,
+        glide: root.hasAttribute("data-glide"),
+      });
+    }, 8);
+  });
+// The dashboard keeps its width, the panel lies over it no further than the screen forces, and no strip of the wider
+// window is ever left empty.
+const whole = async (base) => {
+  const frames = await browser.execute(() => {
+    clearInterval(window.__watch);
+    return window.__frames;
+  });
+  expect(frames.filter((f) => f.glide).length).toBeGreaterThan(2);
+  const broken = frames.filter(
+    (f) =>
+      Math.abs(f.app - base) > 1 ||
+      (f.shown && (f.l < base - f.cover - 1 || f.r < f.w - 1)) ||
+      (f.w > base + 1 && !(f.shown && f.l <= base + 1)),
+  );
+  expect(broken).toEqual([]);
+};
+
 describe("Settings panel", () => {
   before(async () => {
     await browser.switchToWindow("main");
@@ -50,8 +85,10 @@ describe("Settings panel", () => {
     await place(free, w);
     await settle();
     const before = await geometry();
+    await watch();
     await $("#open-settings").click();
     await settle();
+    await whole(before.w / before.scale);
     const open = await geometry();
     const need = Math.round(360 * before.scale);
     const left = before.work.position.x;
@@ -65,8 +102,10 @@ describe("Settings panel", () => {
     // The dashboard keeps its width in the page.
     const app = await browser.execute(() => document.querySelector(".app").getBoundingClientRect().width);
     expect(app).toBe(before.w / before.scale);
+    await watch();
     await $("#close-settings").click();
     await settle();
+    await whole(before.w / before.scale);
     expect(await geometry()).toMatchObject({ x: before.x, y: before.y, w: before.w, h: before.h });
     return { before, open };
   };
@@ -86,5 +125,22 @@ describe("Settings panel", () => {
     const { before, open } = await run(100, wide);
     expect(open.right).toBeLessThanOrEqual(before.work.position.x + before.work.size.width);
     expect(open.w - before.w).toBeLessThan(Math.round(360 * before.scale));
+  });
+
+  it("opened and shut in a hurry, ends where it began", async () => {
+    await place(1000, 1760);
+    await settle();
+    const before = await geometry();
+    await browser.executeAsync(async (done) => {
+      const gear = document.querySelector("#open-settings");
+      for (let i = 0; i < 4; i++) {
+        gear.click();
+        await new Promise((r) => setTimeout(r, 60));
+      }
+      done();
+    });
+    await settle();
+    await expect($("#settings")).not.toBeDisplayed();
+    expect(await geometry()).toMatchObject({ x: before.x, y: before.y, w: before.w, h: before.h });
   });
 });

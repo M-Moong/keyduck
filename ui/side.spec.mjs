@@ -123,3 +123,124 @@ test("English texts for the tabs", async ({ page }) => {
   await page.click("#open-settings");
   await expect(page.locator('[role="tab"][data-stab]')).toHaveText(["Style", "On screen", "General"]);
 });
+
+// A window that starts to move and arrives only when the test says so (the page is resized by hand).
+const holdWindow = (page) =>
+  page.evaluate(() => {
+    const invoke = window.__TAURI_INTERNALS__.invoke;
+    window.__glides = [];
+    window.__TAURI_INTERNALS__.invoke = (cmd, args) =>
+      cmd === "set_side_panel" ? new Promise((arrive) => window.__glides.push({ ...args, arrive })) : invoke(cmd, args);
+  });
+// What drawer.rs says as it starts to move: the CSS pixels of the panel that will lie over the dashboard.
+const startGlide = async (page, i, cover = 0) => {
+  await page.evaluate(([i, cover]) => window.__glides[i].started.onmessage(cover), [i, cover]);
+  await settled(page);
+};
+const arrive = (page, i) => page.evaluate((i) => window.__glides[i].arrive(), i);
+const baseWidth = (page) => page.evaluate(() => document.documentElement.style.getPropertyValue("--base-w"));
+
+test("while the window moves, the panel does not lie over the dashboard and the gear stays", async ({ page }) => {
+  await open(page);
+  await holdWindow(page);
+  const side = page.locator("#settings");
+  const gear = () => rectOf(page, "#open-settings");
+  const at = await gear();
+  await page.click("#open-settings");
+  await expect(side).toBeHidden(); // not before the window starts to move
+  await startGlide(page, 0);
+  await expect(side).toBeVisible();
+  expect((await rectOf(page, "#settings")).l).toBe(880); // the window has not grown: the panel is past its edge
+  expect(await gear()).toEqual(at);
+  await page.setViewportSize({ width: 1240, height: 712 });
+  await arrive(page, 0);
+  expect((await rectOf(page, "#settings")).l).toBe(880);
+
+  await page.click("#close-settings");
+  await startGlide(page, 1);
+  await expect(side).toBeVisible(); // until the window's edge has passed over it
+  expect((await rectOf(page, "#settings")).l).toBe(880);
+  expect(await gear()).toEqual(at);
+  await page.setViewportSize({ width: 880, height: 712 });
+  await arrive(page, 1);
+  await expect(side).toBeHidden();
+  await expect.poll(() => baseWidth(page)).toBe("");
+});
+
+test("with no room, only the missing part slides over the dashboard, the gear left of it", async ({ page }) => {
+  await open(page);
+  await holdWindow(page);
+  await page.click("#open-settings");
+  await startGlide(page, 0, 260);
+  expect((await rectOf(page, "#settings")).l).toBe(880 - 260);
+  expect((await rectOf(page, "#open-settings")).r).toBe(880 - 260 - 24);
+  await page.setViewportSize({ width: 980, height: 712 });
+  await arrive(page, 0);
+  expect((await rectOf(page, "#settings")).l).toBe(880 - 260);
+  expect((await rectOf(page, "#open-settings")).r).toBe(880 - 260 - 24);
+});
+
+test("opened and shut in quick succession, only the last call counts", async ({ page }) => {
+  await open(page);
+  await holdWindow(page);
+  const side = page.locator("#settings");
+  await page.click("#open-settings");
+  await page.click("#open-settings");
+  await startGlide(page, 0); // too late: it was shut again
+  await arrive(page, 0);
+  await expect(side).toBeHidden();
+  expect(await baseWidth(page)).toBe("880px"); // the window is still on its way back
+  await page.click("#open-settings");
+  await startGlide(page, 1);
+  await arrive(page, 1);
+  await expect(side).toBeHidden();
+  await startGlide(page, 2);
+  await arrive(page, 2);
+  await expect(side).toBeVisible();
+  await expect(page.locator("html")).not.toHaveAttribute("data-glide");
+});
+
+const tip = (page) =>
+  page.evaluate(() => {
+    const gear = document.querySelector("#open-settings");
+    const s = getComputedStyle(gear, "::after");
+    const r = gear.getBoundingClientRect();
+    const w = parseFloat(s.width) + parseFloat(s.paddingLeft) + parseFloat(s.paddingRight);
+    return { text: s.content, opacity: s.opacity, right: r.left + r.width / 2 + w / 2, window: innerWidth };
+  });
+
+for (const [lang, layout, name] of [
+  ["ko", "default", "설정"],
+  ["en", "default", "Settings"],
+  ["ko", "hud", "설정"],
+  ["en", "hud", "Settings"],
+]) {
+  test(`the gear names itself on hover and focus: ${lang} ${layout}`, async ({ page }) => {
+    await page.goto(`/?lang=${lang}&layout=${layout}`);
+    await page.waitForFunction(() => !!window.__stage?.show?.ch);
+    expect((await tip(page)).opacity).toBe("0");
+    await page.hover("#open-settings");
+    await expect.poll(async () => (await tip(page)).opacity).toBe("1");
+    const shown = await tip(page);
+    expect(shown.text).toBe(`"${name}"`);
+    expect(shown.right).toBeLessThanOrEqual(shown.window);
+    await page.mouse.move(0, 0);
+    await expect.poll(async () => (await tip(page)).opacity).toBe("0");
+    // Focus with no click before it counts as the keyboard's (:focus-visible).
+    await page.focus("#open-settings");
+    await expect.poll(async () => (await tip(page)).opacity).toBe("1");
+  });
+}
+
+test("the gear has the cards' pale green, a shade stronger under the mouse; the HUD's stays as it was", async ({
+  page,
+}) => {
+  const bg = () => page.evaluate(() => getComputedStyle(document.querySelector("#open-settings")).backgroundColor);
+  await open(page);
+  expect(await bg()).toBe("rgb(243, 250, 246)"); // --card
+  await page.hover("#open-settings");
+  await expect.poll(bg).toBe("rgb(228, 239, 232)"); // --track
+  await open(page, "&layout=hud");
+  await page.hover("#open-settings");
+  expect(await bg()).toBe("rgb(255, 255, 255)"); // --chip-bg
+});

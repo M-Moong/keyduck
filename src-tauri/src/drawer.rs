@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager, PhysicalPosition, PhysicalSize, State};
+use tauri::{ipc::Channel, AppHandle, Manager, PhysicalPosition, PhysicalSize, State};
 
 use crate::placement::{self, Area};
 
@@ -26,17 +26,29 @@ fn ease(t: f64) -> f64 {
 }
 
 /// `open` with the panel's width in CSS pixels; returns when the window has arrived.
+/// `started` is told, before the window moves, how many CSS pixels of an open panel will lie over the dashboard.
 #[tauri::command]
-pub async fn set_side_panel(app: AppHandle, drawer: State<'_, Drawer>, open: bool, width: f64) -> Result<(), String> {
+pub async fn set_side_panel(
+    app: AppHandle,
+    drawer: State<'_, Drawer>,
+    open: bool,
+    width: f64,
+    started: Channel<f64>,
+) -> Result<(), String> {
     let call = drawer.call.fetch_add(1, Ordering::SeqCst) + 1;
     let window = app.get_webview_window("main").ok_or("the window is missing")?;
     // A window that fills its screen is left alone: the panel covers part of the dashboard.
     if window.is_maximized().unwrap_or(false) || window.is_fullscreen().unwrap_or(false) {
+        let _ = started.send(width);
+        std::thread::sleep(FRAME * FRAMES); // the panel slides over meanwhile
         return Ok(());
     }
-    let from = window.outer_position().map_err(|e| e.to_string())?;
-    let size = window.inner_size().map_err(|e| e.to_string())?;
-    let grown = *drawer.grown.lock().unwrap();
+    // Read together with `grown`, so that an older glide cannot step between the reads.
+    let (from, size, grown) = {
+        let grown = drawer.grown.lock().unwrap();
+        let from = window.outer_position().map_err(|e| e.to_string())?;
+        (from, window.inner_size().map_err(|e| e.to_string())?, *grown)
+    };
     // Where the window would be without the panel.
     let base = (from.x as f64 + grown.0, size.width as f64 - grown.1);
     let to = if open {
@@ -65,15 +77,27 @@ pub async fn set_side_panel(app: AppHandle, drawer: State<'_, Drawer>, open: boo
     } else {
         (0.0, 0.0)
     };
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    let _ = started.send((width - to.1 / scale).max(0.0));
+    std::thread::sleep(FRAME); // the page puts the panel in place before the first step
+
+    // macOS rounds a window to whole points: set only those, or what is read back is off and the window creeps.
+    let step = if cfg!(target_os = "macos") { scale } else { 1.0 };
+    let snap = |v: f64| (v / step).round() * step;
     for frame in 1..=FRAMES {
+        let mut applied = drawer.grown.lock().unwrap();
         if drawer.call.load(Ordering::SeqCst) != call {
             return Ok(());
         }
         let e = ease(frame as f64 / FRAMES as f64);
-        let now = (grown.0 + (to.0 - grown.0) * e, grown.1 + (to.1 - grown.1) * e);
+        let now = (
+            snap(grown.0 + (to.0 - grown.0) * e),
+            snap(grown.1 + (to.1 - grown.1) * e),
+        );
         let _ = window.set_size(PhysicalSize::new((base.1 + now.1).round() as u32, size.height));
         let _ = window.set_position(PhysicalPosition::new((base.0 - now.0).round() as i32, from.y));
-        *drawer.grown.lock().unwrap() = now;
+        *applied = now;
+        drop(applied);
         std::thread::sleep(FRAME);
     }
     Ok(())
