@@ -268,8 +268,8 @@ export const CHARS: Record<BodyId, CharSpec> = {
           : l
             ? 1
             : Math.max(
-                disc(p, 0.5, 1.0, 0.33, 0.35),
-                front(p),
+                // The eye patch is round in depth too: a plain disc would run on over the dished top.
+                (Math.hypot((p[0] - 0.5) / 0.33, (p[1] - 0.95) / 0.31, (p[2] - 0.88) / 0.42) - 1) * 0.31,
                 -0.08 - ellip(p, [0.15, 0.63, 0.86], [0.27, 0.21, 0.27]) + 0.12,
               ),
     // Brown socks: pale feet vanish against the pale body.

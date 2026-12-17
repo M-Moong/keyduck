@@ -337,3 +337,23 @@ for (const who of CHARS)
       if (motion === "idle") expect([name, m.drawn]).toEqual([name, 2]);
     }
   });
+
+// The petting hand is put on whatever `surface` answers, for any place the pointer can be located at. A ray from the
+// front misses the body past its outline, which used to put the hand millions of units away.
+for (const who of CHARS)
+  test(`${who}: there is a place on the body for the petting hand wherever the pointer is`, async ({ page }) => {
+    const off = await page.evaluate(async (who) => {
+      const { show } = window.__stage;
+      window.__stage.sleep();
+      show.character(await window.__stage.built(show, who));
+      const m = show.st.cam.matrix.clone();
+      const out = [];
+      for (let x = -1.35; x <= 1.35; x += 0.15)
+        for (let y = -1.5; y <= 1.7; y += 0.2) {
+          const far = Math.hypot(...show.ch.surface(x, 0.75 + 0.75 * y, m).elements.slice(12, 15));
+          if (!(far < 4)) out.push(`${x.toFixed(2)} ${y.toFixed(1)}: ${far.toPrecision(3)}`);
+        }
+      return out;
+    }, who);
+    expect(off).toEqual([]);
+  });
