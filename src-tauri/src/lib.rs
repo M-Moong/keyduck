@@ -39,6 +39,8 @@ pub struct AppState {
     /// Counting should run: set at launch and by Start, cleared by Pause.
     wanted: AtomicBool,
     rage: Mutex<rage::Rage>,
+    /// The character cannot get up until it is revived: keys are counted as ever, but fill no gauge.
+    fallen: AtomicBool,
     /// What the rage gauge measures time from.
     launched: Instant,
 }
@@ -463,7 +465,7 @@ fn fit_main_window(app: &AppHandle) {
 fn rage_step(state: &AppState, typed: u64, running: bool) -> rage::View {
     let now = state.launched.elapsed();
     let mut gauge = state.rage.lock().unwrap();
-    if gauge.step(now, typed, running) {
+    if gauge.step(now, typed, running && !state.fallen.load(Ordering::Relaxed)) {
         if let Err(e) = record_blow(&state.db.lock().unwrap(), &mut gauge, now) {
             eprintln!("failed to record the blow-up: {e}");
         }
@@ -761,6 +763,12 @@ async fn add_hit(state: State<'_, AppState>, kinds: Vec<String>, combo: u32) -> 
     hit_stats(&conn)
 }
 
+/// The character on screen has every wound it can have and waits to be revived: the gauge fills no further meanwhile.
+#[tauri::command]
+fn hold_rage(state: State<'_, AppState>, on: bool) {
+    state.fallen.store(on, Ordering::Relaxed);
+}
+
 #[tauri::command]
 fn get_rage(state: State<'_, AppState>) -> rage::View {
     state.rage.lock().unwrap().view(state.launched.elapsed())
@@ -935,6 +943,7 @@ pub fn run() {
                 tracker: Mutex::new(None),
                 wanted: AtomicBool::new(true),
                 rage: Mutex::default(),
+                fallen: AtomicBool::new(false),
                 launched: Instant::now(),
             });
 
@@ -1047,6 +1056,7 @@ pub fn run() {
             get_hits,
             add_hit,
             get_rage,
+            hold_rage,
             clear_records,
             overlay::get_overlay,
             overlay::overlay_hit,

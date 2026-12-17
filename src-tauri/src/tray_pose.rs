@@ -303,7 +303,7 @@ mod tests {
         let boom = rage.view(ms(1)).rest.unwrap().boom;
         assert_eq!(matches!(at(100), Pose::Boom(_)), boom);
         assert!(matches!(at(5000), Pose::Wreck(_)));
-        assert!(matches!(at(19_000), Pose::Wreck(_)));
+        assert!(matches!(at(9_000), Pose::Wreck(_)));
     }
 
     #[test]

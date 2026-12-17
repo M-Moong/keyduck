@@ -378,6 +378,12 @@ export class Marks {
     this.held = null;
   }
 
+  /** Where on the stage the mark at `spot` is, or null while it is not drawn. */
+  where(spot: Spot) {
+    const it = this.items.get(spot);
+    return it?.g.visible ? new Vector3().setFromMatrixPosition(it.g.matrix).applyMatrix4(this.root.matrix) : null;
+  }
+
   /**
    * Draws the stage small, in a corner of the canvas that the next frame paints over, to see which marks show: one
    * that stays out of sight moves to the nearest free place that shows. With a new `pose` all start at home again.

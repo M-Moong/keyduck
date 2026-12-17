@@ -65,12 +65,14 @@ Close or minimize the dashboard and your character comes out to sit over your ot
 - Drag it to move it. Right-click to change its size (small, medium, large) or hide it. Clicks anywhere but its body go to the window behind.
 - It dozes off after 2 minutes without input, and stays out of the way of full screen apps.
 
-### Keyboard down and healing
+### Downs and marks
 
-- **Keyboard down**: typing fills the rage gauge; when it is full the character drops and rests a while.
+- **Keyboard down**: typing fills the rage gauge; when it is full the character drops flat.
 - **Mouse down**: hit it enough with the mouse and it drops.
+- **Marks**: either way it lies for 10 seconds and gets up with one more plaster. Pet it up early and it is still one.
 - **Self-care**: from 5 marks a first-aid kit appears. Click it and the character patches itself up.
 - **Hospital visit**: from 10 marks it is an ambulance. Click it to see the doctor.
+- **Revive**: with all 12 marks it cannot get up. Press the revive button and it wakes in a beam of light with none. Keys and hits are counted meanwhile.
 
 ## Install
 

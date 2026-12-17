@@ -62,6 +62,7 @@ const marksOn = (page) =>
 for (const [name, count, kind] of [
   ["the first-aid kit", 6, "healed"],
   ["the ambulance", 10, "hospital"],
+  ["the revive button", 12, "healed"],
 ])
   test(`${name} over the desktop takes the marks off while the dashboard is covered`, async ({ context }) => {
     const { main, overlay, hits } = await app(context);

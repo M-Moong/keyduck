@@ -598,8 +598,8 @@ export const REST_LINES = {
     ["조금만 기다려 봐요.", "Give me a moment."],
     ["지금은 손만 까딱할게요.", "Just a finger for now."],
     ["아직이에요, 아직!", "Not yet, not yet!"],
-    ["치료 먼저 받을게요.", "Treatment first."],
-    ["20초만 쉬게 해 줘요.", "Twenty seconds, please."],
+    ["일단 좀 뻗을게요.", "Flat out for a bit."],
+    ["10초만 뻗어 있을게요.", "Ten seconds, please."],
     ["타수는 잘 세고 있어요.", "I'm still counting your keys."],
     ["손목도 같이 쉬어요.", "Rest your wrists too."],
     ["물 한 잔 어때요?", "How about some water?"],
@@ -611,7 +611,7 @@ export const REST_LINES = {
   ],
   patient: [
     ["환자를 때려요?!", "Hitting a patient?!"],
-    ["치료 중엔 반칙이에요!", "No hits during treatment!"],
+    ["누워 있는데 반칙이에요!", "No hits while I'm down!"],
     ["아픈 애한테 너무해요!", "I'm hurt already!"],
     ["지금은 휴전이에요!", "Truce! Truce!"],
     ["그 손 내려놓으세요!", "Put that hand down!"],
@@ -664,7 +664,16 @@ export interface Day {
   character: "duck" | "dog" | "cat";
 }
 
-// All marks off, by the kit or by the doctor.
+// Every mark it can have: it lies there until the button revives it.
+export const FALLEN_LINES = {
+  asks: [
+    ["꼴까닥… 부활시켜 줘요.", "Keeled over… revive me."],
+    ["영혼 나갔어요… 부활 버튼!", "Soul's out… hit revive!"],
+    ["반창고가 꽉 찼어요…", "No room for plasters…"],
+  ],
+} satisfies Record<string, Line[]>;
+
+// All marks off: by the kit, by the doctor or by a revival.
 export const HEAL_LINES = {
   done: [
     ["다 나았어요! 고마워요!", "All better! Thank you!"],

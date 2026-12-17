@@ -1,4 +1,5 @@
-// Each blow-up or collapse leaves a mark on the character. This file only decides and remembers which; marks.ts draws them.
+// Each time it goes down (keyboard or mouse) leaves a mark on the character; with every spot taken it stays down.
+// This file only decides and remembers which; marks.ts draws them.
 
 export const SPOTS = [
   "head",
@@ -25,6 +26,9 @@ export interface Wound {
 /** From this many the first-aid kit shows up, and from this many an ambulance takes its place. */
 export const KIT_AT = 5;
 export const AMBULANCE_AT = 10;
+/** Seconds down after a full gauge (REST in rage.rs), and seconds a revival takes. */
+export const DOWN_S = 10;
+export const REVIVE_S = 9.5;
 /** Seconds into a rest at which the doctor's visit starts: the ambulance goes straight there. */
 export const VISIT_FROM = 4.2;
 /** And at which the looking after itself starts when no blow-up came before: the first-aid kit goes straight there. */

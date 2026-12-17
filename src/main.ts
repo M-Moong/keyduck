@@ -32,13 +32,15 @@ import { WEAPONS } from "./character/hit";
 import { lookOf } from "./character/look";
 import { Bag, level } from "./character/mood";
 import type { Blown } from "./character/rest";
-import { AMBULANCE_AT, KIT_AT, SPOTS, VISIT_FROM } from "./character/wounds";
+import * as wounds from "./character/wounds";
+import { AMBULANCE_AT, DOWN_S, KIT_AT, SPOTS, VISIT_FROM } from "./character/wounds";
 import { Stage } from "./character/stage";
 import { STILLS } from "./character/still";
 import { PictureError, savePicture } from "./picture";
 import { bindOverlay, holding, OVERLAY, shareStage } from "./overlay";
 import {
   greetings,
+  FALLEN_LINES,
   HEAL_LINES,
   HIT_LINES,
   LINES,
@@ -229,7 +231,7 @@ const sayText = ({ line, goal }: { line: Line; goal: number }) =>
 // Speech bubble: one line of a fitting kind. Global gap plus a repeat window per kind; `force` for state changes.
 function say(cats: Say | Say[], force = false, goal = (Math.floor(counts.keys / MILESTONE) + 1) * MILESTONE) {
   const now = Date.now();
-  if (blown || (!force && now - lastSay < SAY_GAP)) return;
+  if (blown || fallen || (!force && now - lastSay < SAY_GAP)) return;
   const ready = [cats].flat().filter((c) => force || now - (saidAt[c] ?? 0) >= SAY_REPEAT);
   if (!ready.length) return;
   const cat = ready[(Math.random() * ready.length) | 0];
@@ -358,7 +360,7 @@ function startVisit(since: number) {
 function onRage(r: Rage) {
   const next = level(r.heat);
   if (r.rest) {
-    const since = 20 - r.left / 1000;
+    const since = DOWN_S - r.left / 1000;
     const fresh = !blown;
     blown = { ...r.rest, hospital: false, until: performance.now() + r.left };
     visit.forEach(clearTimeout);
@@ -374,35 +376,49 @@ function onRage(r: Rage) {
     blown = null;
     stage.rage(r.heat, null);
     if (!stage.treating) visit.forEach(clearTimeout); // the talk of a visit by ambulance goes on
-    if (was) sayRage("back");
-    else if (next > heatLevel && running) sayRage((["warm", "hot", "boiling"] as const)[next - 1]);
+    // One that stays down is not "back": updateKit has the word then.
+    if (was) {
+      if (!isFallen()) sayRage("back");
+    } else if (next > heatLevel && running) sayRage((["warm", "hot", "boiling"] as const)[next - 1]);
   }
   heatLevel = next;
   updateKit();
 }
 
-// First aid: the kit shows up with enough marks. A click on it, and the character looks after itself.
+// First aid: the kit shows up with enough marks. A click on it, and the character looks after itself; with every
+// spot taken it lies there, and the button revives it.
 let marks = 0;
+let fallen = false; // the chosen character has every mark it can have
+let held: boolean | null = null; // as the backend was last told
+let asking = false;
+const isFallen = () => wounds.wrapped(wounds.load(localStorage, settings.character));
 function updateKit() {
+  fallen = isFallen();
+  // Nothing fills the gauge of one that cannot get up.
+  if (fallen !== held) void invoke("hold_rage", { on: (held = fallen) });
   const kit = $("kit");
-  kit.hidden = marks < KIT_AT || !!blown || stage.treating;
-  const far = marks >= AMBULANCE_AT; // too many to treat at home
-  kit.classList.toggle("loud", far);
-  kit.classList.toggle("siren", marks >= SPOTS.length);
-  kit.dataset.i18nLabel = far ? "ambulance" : "kit";
-  kit.setAttribute("aria-label", t(far ? "ambulance" : "kit"));
-  kit.dataset.tip = t(far ? "ambulance" : "kit");
+  kit.hidden = marks < KIT_AT || !!blown || stage.treating || stage.down;
+  const name = marks >= SPOTS.length ? "revive" : marks >= AMBULANCE_AT ? "ambulance" : "kit";
+  kit.classList.toggle("loud", name === "ambulance"); // too many to treat at home
+  kit.classList.toggle("revive", name === "revive");
+  kit.dataset.i18nLabel = name;
+  kit.setAttribute("aria-label", t(name));
+  kit.dataset.tip = t(name);
+  // It asks once, when the button to revive it comes up.
+  const asks = name === "revive" && !kit.hidden;
+  if (asks && !asking) rageLine("fallen", FALLEN_LINES.asks);
+  asking = asks;
 }
 
 function treat() {
-  const far = marks >= AMBULANCE_AT;
-  if (!(far ? stage.ambulance() : stage.selfCare())) return;
+  const far = marks >= AMBULANCE_AT && marks < SPOTS.length;
+  if (!(marks >= SPOTS.length ? stage.revive() : far ? stage.ambulance() : stage.selfCare())) return;
   visit.forEach(clearTimeout);
   if (far) startVisit(VISIT_FROM);
   updateKit();
 }
 
-function playCare(care: number, boom: boolean) {
+function playFall(care: number, boom: boolean) {
   if (!stage.preview({ care, boom, hospital: false, preview: true })) return false;
   visit.forEach(clearTimeout);
   sayRage(boom ? "boom" : "tired");
@@ -411,13 +427,14 @@ function playCare(care: number, boom: boolean) {
 
 function onReport(r: Report) {
   if (r.type === "pop") return;
+  updateKit(); // down, up again, or cured: the button goes by it
   if (r.type === "stroked") return void record(["pet"], 0); // one petting: from the hand coming down to its lifting
   if (r.type === "healed" || r.type === "visited") {
     rageLine("healdone", HEAL_LINES.done);
     return void record([r.type === "healed" ? "healed" : "hospital"], 0);
   }
   if (r.type === "patient") return sayResting("patient");
-  if (r.type === "up") return sayHit("up", r.variant);
+  if (r.type === "up") return fallen ? undefined : sayHit("up", r.variant);
   if (r.type === "sulk") {
     if (Date.now() - sulkAt < 3500) return;
     sulkAt = Date.now();
@@ -761,7 +778,9 @@ const slider = (k: (typeof FIT)[number]) => $(`pic-${k}`) as HTMLInputElement;
 async function applyLook() {
   const wanted = settings;
   const look = await lookOf(wanted);
-  if (wanted === settings) stage.setLook(look);
+  if (wanted !== settings) return;
+  stage.setLook(look);
+  updateKit();
 }
 
 function buildTiles() {
@@ -1180,7 +1199,7 @@ async function init() {
   if (DEV_PANEL && !overlay)
     (await import("./dev-panel")).mountDevPanel({
       stage,
-      care: playCare,
+      fall: playFall,
       hush: () => visit.forEach(clearTimeout),
       milestone: () => playMilestone((Math.floor(counts.keys / MILESTONE) + 1) * MILESTONE),
       wear: (character) => {

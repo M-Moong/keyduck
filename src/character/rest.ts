@@ -1,6 +1,6 @@
-// After a full rage gauge: the blow-up or the collapse, then twenty seconds of looking after itself. The backend
-// (rage.rs) decides when and which; here it is only played, by the time left. The visit to the doctor, which the
-// ambulance button calls, is played here too.
+// After a full rage gauge: the blow-up or the collapse, and ten seconds flat on the floor. The backend (rage.rs)
+// decides when and which; here it is only played, by the time left. What the button calls is played here too:
+// looking after itself, the visit to the doctor, and the revival.
 import {
   BoxGeometry,
   CapsuleGeometry,
@@ -24,26 +24,41 @@ import {
 import { CHARS, plainSdf } from "./chars";
 import type { Fx } from "./fx";
 import type { Keyboard } from "./keyboard";
-import { crash, hand, headPoint, MOTIONS, sit, stand, throwCaps, topple, type Cue, type MotionId } from "./motions";
+import {
+  crash,
+  flat,
+  hand,
+  headPoint,
+  MOTIONS,
+  sit,
+  stand,
+  throwCaps,
+  topple,
+  type Cue,
+  type MotionId,
+} from "./motions";
+import { purified, REVIVED_AT, Revive } from "./revive";
 import type { Character, Pose } from "./rig";
 import { clamp, grad, lerp, march, smooth } from "./sdf";
 import { CURE_AT, Visit } from "./visit";
-import { CARE_FROM, VISIT_FROM } from "./wounds";
+import { CARE_FROM, DOWN_S, REVIVE_S, VISIT_FROM } from "./wounds";
 
 export interface Blown {
   boom: boolean;
-  care: number; // 0 to 9
-  hospital: boolean; // sent by ambulance: only the doctor's visit, with no blow-up before it
+  care: number; // a treatment: which way of looking after itself, 0 to 9; else which way it goes down
+  hospital: boolean; // sent by ambulance: the doctor's visit
   until: number; // on the performance.now() clock
   preview?: boolean; // only shown: no mark, no record
   cure?: boolean; // called by the button: all marks come off in it
+  revive?: boolean; // the cure for one that cannot get up
 }
 
-const LONG = 20; // seconds, as REST in rage.rs
+const TREAT = 20; // seconds of a treatment's clock, which starts at `careFrom`
+const long = (b: Pick<Blown, "cure" | "revive">) => (b.revive ? REVIVE_S : b.cure ? TREAT : DOWN_S);
 const POP = 1; // the moment it bursts
-const BACK = 19; // gets up again
-const careFrom = (b: Pick<Blown, "boom" | "hospital">) => (b.boom || b.hospital ? VISIT_FROM : CARE_FROM);
-const COLLAPSES: MotionId[] = ["faceplant", "puddle", "timber", "soul", "crawl", "beetle"];
+const BACK = 19; // gets up again from a treatment
+const careFrom = (b: Pick<Blown, "hospital">) => (b.hospital ? VISIT_FROM : CARE_FROM);
+export const COLLAPSES: MotionId[] = ["faceplant", "puddle", "timber", "soul", "crawl", "beetle"];
 const { sin, cos, abs, PI, max } = Math;
 const bump = (u: number) => sin(PI * clamp(u));
 
@@ -240,6 +255,7 @@ export class Rest {
   private spikes: { o: Group; at: Vector3; n: Vector3 }[] = [];
   private furMat = mat("#5d5399", 0.7);
   private visit: Visit;
+  private reviving: Revive;
   /** The doctor's visit is on the stage. */
   visiting = false;
   private kb: Keyboard | null = null;
@@ -254,6 +270,7 @@ export class Rest {
     scene.add(this.root);
     this.makeFur();
     this.visit = new Visit(scene, fx);
+    this.reviving = new Revive(scene);
     this.hide();
   }
 
@@ -285,24 +302,25 @@ export class Rest {
     this.visit.doctor(ch);
   }
 
-  /** When in the rest the mark sticks on. */
-  attachAt(b: Blown) {
-    return careFrom(b) + 3;
+  /** The light of a revival: not in the way of the marks. */
+  get light() {
+    return this.reviving.root;
   }
 
   /** Whether a treatment has got as far as taking the marks off. */
   cured(b: Blown) {
-    return !!b.cure && this.elapsed(b) >= (b.hospital ? VISIT_FROM + CURE_AT : BACK);
+    return !!b.cure && this.elapsed(b) >= (b.revive ? REVIVED_AT : b.hospital ? VISIT_FROM + CURE_AT : BACK);
   }
 
   /** How far a treatment has got with the marks, 0 to 1: the doctor's pats, or the middle of one's own care. */
   healed(b: Blown) {
+    if (b.revive) return purified(this.elapsed(b));
     const u = this.elapsed(b) - careFrom(b);
     return b.hospital ? clamp((u - 8.8) / (CURE_AT - 8.8)) : clamp((u - 2) / 10.5);
   }
 
   elapsed(b: Blown) {
-    return clamp(LONG - (b.until - performance.now()) / 1000, 0, LONG);
+    return clamp(long(b) - (b.until - performance.now()) / 1000, 0, long(b));
   }
 
   /** A key came in while resting. */
@@ -315,6 +333,7 @@ export class Rest {
     for (const o of this.props.all.flat()) o.visible = false;
     this.fur.visible = false;
     this.visit.hide();
+    this.reviving.hide();
     this.visiting = false;
     if (this.kb) this.kb.group.visible = this.kb.loose.visible = true;
   }
@@ -326,64 +345,31 @@ export class Rest {
     const was = this.last < 0 && t > POP + 0.5 ? t : this.last;
     this.last = t;
     const pass = (at: number) => was < at && t >= at;
-    const who = c.ch.id;
-    const from = careFrom(b);
     this.kb = c.kb;
-    c.kb.group.visible = c.kb.loose.visible = t < from || (t > BACK && !b.hospital);
     this.tap += c.dt;
-
-    if (t < POP) {
-      // Swells up on the last key.
-      const k = smooth(0.3, POP, t);
-      const f = c.calm ? 0 : sin(t * 70);
-      p.puff = k * (c.calm ? 0.3 : b.boom ? 1.1 : 0.7);
-      p.hot = 1;
-      p.x = f * 0.05 * k;
-      p.roll = f * 0.03 * k;
-      p.sq = -0.05 + k * 0.12;
-      p.brow = 1;
-      p.browA = 1;
-      p.mouth = 0.4 + k * 0.6;
-      p.earL = p.earR = who === "cat" ? -1 : 0.9 * k;
-      hand(p, "L", -1.3, 0.5 + k * 0.7, 0.2, 1);
-      hand(p, "R", 1.3, 0.5 + k * 0.7, 0.2, 1);
-      if (who === "duck") {
-        p.squint = 1;
-        if (!c.calm && c.every(0.05))
-          for (const s of [-1, 1]) this.fx.steam(c.ch.bodyPoint(s * 0.8, 1.25, 0), 1 + k * 0.6, s);
-      } else if (who === "dog") {
-        p.swirl = 1;
-        p.browA = -1;
-        p.tongue = 1;
-        // Paws together: sorry.
-        hand(p, "L", -0.14, 0.62, 1.28, 1);
-        hand(p, "R", 0.14, 0.62, 1.28, 1);
-      } else {
-        p.open = 1.2;
-        p.tailUp = 1;
-        p.wag = f;
-      }
+    if (b.revive) {
+      c.kb.group.visible = c.kb.loose.visible = t < 0.9 || t > REVIVED_AT;
+      this.reviving.pose(p, c, t);
       return false;
     }
-
-    if (pass(POP)) {
-      crash(c, 0, 0.2, b.boom ? 1.6 : 1);
-      c.shake(b.boom ? 0.22 : 0.1);
-      c.ch.kick("s", -7);
-      c.ch.kick("rip", 4);
-      throwCaps(c, b.boom ? 11 : 6, b.boom ? 1.35 : 0.9);
-      this.fx.hit(0.5, 1.3, 1, 12);
-      this.fx.hit(-0.5, 1.3, 1, 12);
-      for (let i = 0; i < (b.boom ? 22 : 8); i++)
-        this.fx.steam(
-          c.ch.bodyPoint((Math.random() - 0.5) * 1.8, 0.3 + Math.random() * 1.2, 0.6),
-          b.boom ? 2.2 : 1.4,
-          0,
-          b.boom && i % 3 ? "#767b81" : undefined,
-        );
-    }
-
-    if (t < from) {
+    if (b.cure) {
+      const from = careFrom(b);
+      c.kb.group.visible = c.kb.loose.visible = t < from || (t > BACK && !b.hospital);
+      if (b.hospital) this.visit.pose(p, c, t - from);
+      else this.care(p, c, b.care, t - from);
+      if (t > BACK && !b.hospital) {
+        const up = bump((t - BACK) / 0.6);
+        stand(p, up * 0.5);
+        p.sq += up * 0.2;
+        p.happy = 1;
+      }
+    } else {
+      c.kb.group.visible = c.kb.loose.visible = true;
+      if (t < POP) {
+        this.swell(p, c, b.boom, t);
+        return false;
+      }
+      if (pass(POP)) this.burst(c, b.boom);
       if (b.boom) this.charred(p, c, t - POP, pass);
       else
         MOTIONS[COLLAPSES[b.care % COLLAPSES.length]].fn(p, {
@@ -392,25 +378,66 @@ export class Rest {
           pass: (at, u) => u >= at && u - c.dt < at,
           every: (s) => Math.floor((t - POP) / s) !== Math.floor((t - POP - c.dt) / s),
         });
-    } else {
-      if (b.hospital) this.visit.pose(p, c, t - from);
-      else this.care(p, c, b.care, t - from);
-      if (b.boom) p.soot = smooth(from + 4, from, t);
-      if (t > BACK && !b.hospital) {
-        const up = bump((t - BACK) / 0.6);
-        stand(p, up * 0.5);
-        p.sq += up * 0.2;
-        p.happy = 1;
-      }
     }
     if (this.tap < 0.3) {
       p.hRy += bump(this.tap / 0.3) * 0.22;
       p.hRz += bump(this.tap / 0.3) * 0.12;
     }
-    return pass(POP);
+    return !b.cure && pass(POP);
   }
 
-  // Thrown up, spinning, black; lands on its seat and smokes.
+  // Swells up on the last key.
+  private swell(p: Pose, c: Cue, boom: boolean, t: number) {
+    const who = c.ch.id;
+    const k = smooth(0.3, POP, t);
+    const f = c.calm ? 0 : sin(t * 70);
+    p.puff = k * (c.calm ? 0.3 : boom ? 1.1 : 0.7);
+    p.hot = 1;
+    p.x = f * 0.05 * k;
+    p.roll = f * 0.03 * k;
+    p.sq = -0.05 + k * 0.12;
+    p.brow = 1;
+    p.browA = 1;
+    p.mouth = 0.4 + k * 0.6;
+    p.earL = p.earR = who === "cat" ? -1 : 0.9 * k;
+    hand(p, "L", -1.3, 0.5 + k * 0.7, 0.2, 1);
+    hand(p, "R", 1.3, 0.5 + k * 0.7, 0.2, 1);
+    if (who === "duck") {
+      p.squint = 1;
+      if (!c.calm && c.every(0.05))
+        for (const s of [-1, 1]) this.fx.steam(c.ch.bodyPoint(s * 0.8, 1.25, 0), 1 + k * 0.6, s);
+    } else if (who === "dog") {
+      p.swirl = 1;
+      p.browA = -1;
+      p.tongue = 1;
+      // Paws together: sorry.
+      hand(p, "L", -0.14, 0.62, 1.28, 1);
+      hand(p, "R", 0.14, 0.62, 1.28, 1);
+    } else {
+      p.open = 1.2;
+      p.tailUp = 1;
+      p.wag = f;
+    }
+  }
+
+  private burst(c: Cue, boom: boolean) {
+    crash(c, 0, 0.2, boom ? 1.6 : 1);
+    c.shake(boom ? 0.22 : 0.1);
+    c.ch.kick("s", -7);
+    c.ch.kick("rip", 4);
+    throwCaps(c, boom ? 11 : 6, boom ? 1.35 : 0.9);
+    this.fx.hit(0.5, 1.3, 1, 12);
+    this.fx.hit(-0.5, 1.3, 1, 12);
+    for (let i = 0; i < (boom ? 22 : 8); i++)
+      this.fx.steam(
+        c.ch.bodyPoint((Math.random() - 0.5) * 1.8, 0.3 + Math.random() * 1.2, 0.6),
+        boom ? 2.2 : 1.4,
+        0,
+        boom && i % 3 ? "#767b81" : undefined,
+      );
+  }
+
+  // Thrown up, spinning, black; lands on its seat, keels over and lies there smoking.
   private charred(p: Pose, c: Cue, u: number, pass: (at: number) => boolean) {
     const air = clamp(u / 1.3);
     const down = smooth(1.2, 1.5, u);
@@ -419,8 +446,8 @@ export class Rest {
     const up = 4 * air * (1 - air) * (c.calm ? 0.2 : 1.1);
     stand(p, up);
     p.fb = u < 1.3 ? 1 : 0;
-    p.fz = c.calm ? 0 : PI * 2 * smooth(0, 1, air);
-    p.ko = u < 2.4 ? 1 : 0;
+    p.fz = c.calm || air >= 1 ? 0 : PI * 2 * smooth(0, 1, air);
+    p.ko = 1;
     p.lid = 0.4;
     p.mouth = u < 1.3 ? 0.9 : 0.2 + abs(sin(u * 3)) * 0.1;
     p.sq = -0.1 * down + sin(u * 4) * 0.02;
@@ -429,6 +456,8 @@ export class Rest {
     hand(p, "L", -1.2, lerp(1.3, 0.12, down), 0.35, 1);
     hand(p, "R", 1.2, lerp(1.3, 0.12, down), 0.35, 1);
     if (pass(POP + 1.3)) crash(c, 0, 0.3, 1);
+    flat(p, c, smooth(2.0, 2.6, u));
+    if (pass(POP + 2.55)) crash(c, 0.3, 0.2, 0.8);
     if (u > 1.3 && c.every(0.18)) this.fx.steam(headPoint(c, (Math.random() - 0.5) * 0.6), 1, 0, "#8d9297");
     if (u > 2.4 && c.every(1.1)) this.fx.steam(c.ch.bodyPoint(0, 0.6, 1.2), 0.9, 0, "#5f6368");
   }
@@ -576,10 +605,11 @@ export class Rest {
   /** Puts the props, the fur and the doctor in place, after the character has its pose. */
   after(dt: number, ch: Character, now: number, b: Blown | null, heat: number, calm: boolean) {
     const t = b ? this.elapsed(b) : 0;
-    const from = b ? careFrom(b) : LONG;
-    const caring = !!b && t >= from && t <= BACK;
+    const from = b ? careFrom(b) : TREAT;
+    const caring = !!b?.cure && !b.revive && t >= from && t <= BACK;
     const { props } = this;
     this.visiting = !!b && b.hospital && t >= from;
+    this.reviving.after(b?.revive ? t : null, ch, calm);
     if (caring && b!.cure && !b!.hospital && Math.floor(t / 0.6) !== Math.floor((t - dt) / 0.6))
       this.fx.heal(ch.bodyPoint((Math.random() - 0.5) * 1.8, 0.4 + Math.random() * 0.9, 0.9));
     if (this.visiting) this.visit.place(dt, ch, now, t - from);
@@ -589,7 +619,7 @@ export class Rest {
     this.root.matrixWorldNeedsUpdate = true;
     this.root.visible = ch.root.visible;
 
-    this.fur.visible = ch.id === "cat" && ((!b && heat >= 60) || (!!b && t < POP + 0.2));
+    this.fur.visible = ch.id === "cat" && ((!b && heat >= 60) || (!!b && !b.cure && t < POP + 0.2));
     if (this.fur.visible) {
       const grow = b ? 1.3 : heat >= 85 ? 1.15 : 0.7;
       this.furMat.color.set("#5d5399").lerp(RED, b ? 0.55 : heat >= 85 ? 0.45 : 0.2);

@@ -2,9 +2,9 @@
 // Draws only while the window can be seen. Without WebGL, or after losing it, the still picture stays.
 import type { Walls } from "./motions";
 import type { Report } from "./brawl";
-import { CARE_FROM, VISIT_FROM } from "./wounds";
+import { CARE_FROM, DOWN_S, REVIVE_S, VISIT_FROM } from "./wounds";
 
-const CARES = 10; // as in rage.rs
+const CARES = 10; // ways of looking after itself, as in rest.ts
 import { FACE, type BodyId, type CharId } from "./chars";
 import type { Weapon } from "./hit";
 import { cover, type Look } from "./look";
@@ -96,6 +96,11 @@ export class Stage {
 
   /** The first call also starts loading the 3D stage, so only the character that is needed is built. */
   setLook(look: Look) {
+    // A treatment is for the one it was called for: another character calls it off.
+    if (this.previewing?.cure && look.character !== this.look.character) {
+      this.previewing.until = 0;
+      this.rage(this.heat, null);
+    }
     const first = !this.worker;
     this.look = look;
     this.still.set(look);
@@ -118,7 +123,7 @@ export class Stage {
     // A preview goes on to its end, unless a real blow-up comes first.
     if (this.previewing && !blown && this.previewing.until > performance.now()) blown = this.previewing;
     else if (blown !== this.previewing) this.previewing = null;
-    if (blown && !blown.hospital) this.lastCare = blown.care;
+    if (blown?.cure && !blown.hospital && !blown.revive) this.lastCare = blown.care;
     // Over without its treatment having been drawn, as with a hidden window.
     if (treated) this.show?.cure();
     this.heat = heat;
@@ -131,7 +136,7 @@ export class Stage {
   }
 
   /** Plays a rest on the stage without the backend: not counted, no mark left. False when it is no time for it. */
-  preview(rest: Omit<Blown, "until">, until = performance.now() + 20_000) {
+  preview(rest: Omit<Blown, "until">, until = performance.now() + DOWN_S * 1000) {
     if (!this.show || this.blown || this.show.away || this.show.brawl.hits.down) return false;
     this.previewing = { ...rest, until };
     this.rage(this.heat, this.previewing);
@@ -144,15 +149,19 @@ export class Stage {
   }
 
   /** The first-aid kit: one of the ways of looking after itself, not the last one again, and all marks come off. */
-  selfCare() {
-    const care = (this.lastCare + 1 + Math.floor(Math.random() * (CARES - 1))) % CARES;
+  selfCare(care = (this.lastCare + 1 + Math.floor(Math.random() * (CARES - 1))) % CARES) {
     return this.treat(care, false, CARE_FROM);
   }
 
-  private treat(care: number, hospital: boolean, from: number) {
+  /** The only cure with every spot taken: lifted up in a light, and all marks go. */
+  revive() {
+    return this.treat(0, false, 0, true);
+  }
+
+  private treat(care: number, hospital: boolean, from: number, revive = false) {
     if (!this.show?.marked.length) return false;
-    const rest = { boom: false, care, hospital, preview: true, cure: true };
-    if (!this.preview(rest, performance.now() + (20 - from) * 1000)) return false;
+    const rest = { boom: false, care, hospital, preview: true, cure: true, revive };
+    if (!this.preview(rest, performance.now() + (revive ? REVIVE_S : 20 - from) * 1000)) return false;
     this.show.patient = this.show.ch.id;
     return true;
   }
@@ -164,6 +173,11 @@ export class Stage {
 
   get treating() {
     return !!this.previewing?.cure;
+  }
+
+  /** Knocked out and not up yet. */
+  get down() {
+    return !!this.show?.brawl.hits.down;
   }
 
   private cheer() {
@@ -190,7 +204,7 @@ export class Stage {
     if (document.hidden) return;
     if (this.show) {
       this.show.keys(Math.min(n, MAX_KEYS), KEY_SPAN);
-      if (!calm.matches && !this.blown && !this.show.brawl.hits.down) {
+      if (!calm.matches && !this.blown && !this.down && this.show.id !== "gone") {
         // Shake only from about 5 keys/s, up to full at 14, by the keys of the last second.
         const now = performance.now();
         this.recent = this.recent.filter(([t]) => now - t < 1000);
@@ -232,7 +246,12 @@ export class Stage {
     return {
       lastCare: this.lastCare,
       show: this.show?.snapshot() ?? null,
-      cure: cure && { care: cure.care, hospital: cure.hospital, left: cure.until - performance.now() },
+      cure: cure && {
+        care: cure.care,
+        hospital: cure.hospital,
+        revive: cure.revive,
+        left: cure.until - performance.now(),
+      },
     };
   }
 

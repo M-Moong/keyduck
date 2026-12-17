@@ -68,8 +68,12 @@ const reached = ([act, before]) => {
       return b.hits.down && b.react?.outcome === "down";
     case "pet":
       return b.rub.on && (a === "long" || a === "makeup" || b.rub.area === a);
+    case "fall":
+      return !!previewing && !previewing.cure && previewing.boom === (a === "boom") && show.id === "blown";
     case "care":
-      return previewing?.care === Number(a) && previewing.boom === (c === "boom") && show.id === "blown";
+      return !!previewing?.cure && previewing.care === Number(a) && show.id === "blown";
+    case "revive":
+      return !!previewing?.revive && show.id === "blown";
     case "marks":
       return a === "saved"
         ? show.marked.length === 0
