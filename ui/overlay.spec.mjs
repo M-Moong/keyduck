@@ -23,7 +23,8 @@ async function overlay(page, query = "") {
 
 test("only the character, its bubble and the first-aid button are there", async ({ page }) => {
   await overlay(page);
-  for (const sel of [".topbar", ".controls", ".sheet", "#weapons"]) await expect(page.locator(sel)).toBeHidden();
+  for (const sel of [".topbar", ".controls", ".sheet", "#weapons", "#open-settings"])
+    await expect(page.locator(sel)).toBeHidden();
   await expect(page.locator("#say")).toBeVisible();
   expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toBe("rgba(0, 0, 0, 0)");
 });
@@ -350,4 +351,12 @@ test("a weapon picked here is told to the other window; one told from there is t
   await emit(page, "tool", "plunger");
   await expect(page.locator('#weapons [data-weapon="plunger"]')).toHaveAttribute("aria-pressed", "true");
   expect(await sent(page, "tool")).toEqual(["rubber"]);
+});
+
+test("the dashboard's settings gear stays on the dashboard only", async ({ page }) => {
+  await overlay(page, "&layout=hud");
+  await expect(page.locator("#open-settings")).toBeHidden();
+  await page.setViewportSize({ width: 900, height: 700 });
+  await open(page, "&layout=hud");
+  await expect(page.locator("#open-settings")).toBeVisible();
 });

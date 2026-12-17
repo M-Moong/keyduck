@@ -2222,7 +2222,7 @@ number-flow {
   user-select: none;
   -webkit-user-select: none;
 }
-:root[data-overlay] :is(.topbar, .controls, .sheet, .weapons, #error, #toast, .confirm, .side) {
+:root[data-overlay] :is(.topbar, #open-settings, .controls, .sheet, .weapons, #error, #toast, .confirm, .side) {
   display: none !important;
 }
 :root[data-overlay] :is(.app, .scene) {
