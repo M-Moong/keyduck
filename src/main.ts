@@ -2,7 +2,7 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { emit, listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { Key, Lang } from "./i18n";
+import type { Lang } from "./i18n";
 import {
   $,
   anim,
@@ -29,14 +29,14 @@ import {
 import type { Report } from "./character/brawl";
 import type { CharId } from "./character/chars";
 import { WEAPONS } from "./character/hit";
-import { lookOf } from "./character/look";
+import { lookOf, type Own } from "./character/look";
 import { Bag, level } from "./character/mood";
 import type { Blown } from "./character/rest";
 import * as wounds from "./character/wounds";
 import { AMBULANCE_AT, DOWN_S, KIT_AT, SPOTS, VISIT_FROM } from "./character/wounds";
 import { Stage } from "./character/stage";
 import { STILLS } from "./character/still";
-import { PictureError, savePicture } from "./picture";
+import { Maker } from "./own";
 import { bindOverlay, holding, OVERLAY, shareStage } from "./overlay";
 import {
   greetings,
@@ -120,7 +120,8 @@ const SAY_REPEAT = 600_000; // same kind of line again only after this long
 
 let settings = DEFAULTS;
 let stage: Stage;
-let picNote: Key = "pictureHint";
+let maker: Maker;
+let draft: Own | null = null; // the own character being made, shown on the stage until it is saved or given up
 let view: View = "dashboard";
 let sideOpen = false;
 let sideCall = 0;
@@ -192,6 +193,7 @@ async function setSide(open: boolean, tab?: SideTab) {
   if (tab) showSideTab(tab);
   if (open === sideOpen) return;
   sideOpen = open;
+  if (!open) maker.cancel();
   const call = ++sideCall;
   if (open && !root.style.getPropertyValue("--base-w")) {
     root.style.setProperty("--base-w", `${innerWidth}px`);
@@ -722,16 +724,11 @@ function renderSettings() {
   });
   document.querySelectorAll<HTMLButtonElement>(".tile").forEach((b) => {
     const on = b.dataset.char === settings.character;
-    b.setAttribute("aria-checked", String(on));
+    b.setAttribute("aria-checked", String(on && !settings.picture?.on));
     b.tabIndex = on ? 0 : -1;
     b.querySelector("span")!.textContent = t(b.dataset.char as CharId);
   });
-  const pic = settings.picture;
-  setText("pic-choose", t(pic ? "picReplace" : "picChoose"));
-  setText("pic-note", t(picNote));
-  $("pic-note").classList.toggle("warn", picNote !== "pictureHint");
-  $("pic-remove").hidden = $("fit").hidden = !pic;
-  if (pic) for (const k of FIT) slider(k).value = String(pic[k]);
+  maker.render();
   renderUpdate();
 }
 
@@ -771,23 +768,22 @@ async function onUpdateClick() {
   renderUpdate();
 }
 
-const FIT = ["zoom", "x", "y"] as const;
-const slider = (k: (typeof FIT)[number]) => $(`pic-${k}`) as HTMLInputElement;
-
 // Shows the character that the settings ask for. A change made while a picture loads wins.
 async function applyLook() {
   const wanted = settings;
   const look = await lookOf(wanted);
   if (wanted !== settings) return;
-  stage.setLook(look);
+  stage.setLook(draft ? { ...look, own: draft } : look);
   updateKit();
 }
 
 function buildTiles() {
   const ids = Object.keys(STILLS) as CharId[];
   const choose = (id: CharId) => {
-    if (id === settings.character) return;
-    void saveSettings({ ...settings, character: id });
+    const { picture } = settings;
+    if (id === settings.character && !picture?.on) return;
+    // An animal takes the place of the own character, which stays saved.
+    void saveSettings({ ...settings, character: id, picture: picture && { ...picture, on: false } });
     say(id, true);
   };
   ids.forEach((id, i) => {
@@ -808,17 +804,6 @@ function buildTiles() {
     });
     $("tiles").append(b);
   });
-}
-
-async function setPicture(change: () => Promise<Settings>) {
-  try {
-    settings = await change();
-    picNote = "pictureHint";
-    void applyLook();
-  } catch (e) {
-    picNote = e instanceof PictureError ? e.key : "picFailed";
-  }
-  renderSettings();
 }
 
 function renderAll() {
@@ -1147,22 +1132,6 @@ function bindUi() {
       milestone_notifications: (e.target as HTMLInputElement).checked,
     });
   });
-  $("pic-choose").addEventListener("click", () => $("pic-file").click());
-  $("pic-file").addEventListener("change", (e) => {
-    const input = e.target as HTMLInputElement;
-    const file = input.files?.[0];
-    if (file) void setPicture(() => savePicture(file)).finally(() => (input.value = ""));
-  });
-  $("pic-remove").addEventListener("click", () => void setPicture(() => invoke<Settings>("remove_picture")));
-  // The stage follows the sliders at once; the place is saved when one is let go.
-  for (const k of FIT) {
-    slider(k).addEventListener("input", () => {
-      if (!settings.picture) return;
-      settings = { ...settings, picture: { ...settings.picture, [k]: Number(slider(k).value) } };
-      void applyLook();
-    });
-    slider(k).addEventListener("change", () => void saveSettings(settings));
-  }
   document.addEventListener("visibilitychange", () => {
     root.toggleAttribute("data-paused", document.hidden);
     if (document.hidden) showLastKey(null);
@@ -1195,6 +1164,16 @@ async function init() {
   };
   $("kit").addEventListener("click", treat);
   buildTiles();
+  maker = new Maker({
+    t,
+    settings: () => settings,
+    save: saveSettings,
+    preview: (own) => {
+      if (own === draft) return;
+      draft = own;
+      void applyLook();
+    },
+  });
   bindHits();
   if (DEV_PANEL && !overlay)
     (await import("./dev-panel")).mountDevPanel({

@@ -1,3 +1,4 @@
+mod cutout;
 mod db;
 mod drawer;
 mod input;
@@ -877,7 +878,8 @@ async fn set_picture(
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     let conn = state.db.lock().unwrap();
     picture::save(&conn, &dir, png)?;
-    picture_changed(&app, &conn)
+    // Not announced: the page follows up with how the sticker is made of it, and that is what the windows show.
+    load_settings(&conn)
 }
 
 #[tauri::command]
@@ -892,6 +894,18 @@ async fn remove_picture(app: AppHandle, state: State<'_, AppState>) -> Result<Se
 async fn get_picture(app: AppHandle) -> Result<tauri::ipc::Response, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     picture::read(&dir).map(tauri::ipc::Response::new)
+}
+
+/// The subject of the photo the settings page is showing, as one byte a pixel; empty when none was found.
+#[tauri::command]
+async fn cut_picture(request: tauri::ipc::Request<'_>) -> Result<tauri::ipc::Response, String> {
+    let tauri::ipc::InvokeBody::Raw(png) = request.body() else {
+        return Err("expected raw bytes".into());
+    };
+    let (w, h) = picture::check(png)?;
+    let png = png.clone();
+    let mask = tauri::async_runtime::spawn_blocking(move || cutout::mask(&png, w as usize, h as usize));
+    Ok(tauri::ipc::Response::new(mask.await.ok().flatten().unwrap_or_default()))
 }
 
 #[tauri::command]
@@ -1046,6 +1060,7 @@ pub fn run() {
             set_picture,
             remove_picture,
             get_picture,
+            cut_picture,
             send_test_notification,
             hide_toast,
             update::check_update,

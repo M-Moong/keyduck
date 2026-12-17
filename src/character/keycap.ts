@@ -1,7 +1,7 @@
 // The character in the menu bar panel: a soft keycap seen from above, with its word on top. Drawn from
 // pre-rendered pictures on a 2D canvas, so the panel never starts a 3D scene.
 import type { CharId } from "./chars";
-import { cover, type Look } from "./look";
+import type { Look } from "./look";
 import { BOILING, HOT, Mood, WARM } from "./mood";
 import cat from "../assets/top-cat.png";
 import catKo from "../assets/top-cat-ko.png";
@@ -33,9 +33,8 @@ const TOP = 14;
 const WORD = 0.355;
 const EDGE = 0.55;
 const FOOT = 0.9;
-// Corners of the face picture, logged by tools/render.ts; the top is the edge where it starts to show.
-const FACE = { top: 0.561, bottom: 0.917, topLeft: 0.265, bottomLeft: 0.281 };
-const FACE_ASPECT = 1.24 / 1.12;
+// Where the own character's sticker sits on the front of the cap, as shares of the picture.
+const STICKER = { top: 0.5, width: 0.56, height: 0.44 };
 const TRAVEL = 0.14 * SIZE;
 const HOLD = 0.045; // how long a pressed key stays down
 const KEY_SPAN = 0.1; // keys are reported this often; several in one report are spread over it
@@ -110,18 +109,10 @@ export class Keycap {
 
   async set(look: Look) {
     const was = this.look;
-    const [a, b] = [was?.face, look.face];
-    if (
-      was?.character === look.character &&
-      a?.image === b?.image &&
-      a?.zoom === b?.zoom &&
-      a?.x === b?.x &&
-      a?.y === b?.y
-    )
-      return;
+    if (was?.character === look.character && was.own?.image === look.own?.image) return;
     this.look = look;
     const c = CAPS[look.character];
-    const pictures = await Promise.all((look.face ? [c.plain] : FACES.map((f) => c[f])).map(load));
+    const pictures = await Promise.all((look.own ? [c.plain] : FACES.map((f) => c[f])).map(load));
     if (this.look !== look) return;
     this.advance(clock()); // or the time since the last frame would use up the fade
     this.old = this.skins.length ? this.skin() : null;
@@ -301,7 +292,7 @@ export class Keycap {
   }
 
   // The character at the size of the screen, with the user's picture and the word on it.
-  private paint(picture: HTMLImageElement, { character, face }: Look, hot: boolean) {
+  private paint(picture: HTMLImageElement, { character, own }: Look, hot: boolean) {
     const s = SIZE * this.scale;
     const c = canvas(Math.round(s), Math.round(s));
     const g = c.getContext("2d")!;
@@ -310,7 +301,7 @@ export class Keycap {
     if (hot) {
       const red = g.createLinearGradient(0, (EDGE - 0.04) * s, 0, (EDGE + 0.1) * s);
       red.addColorStop(0, "#fff");
-      red.addColorStop(1, face ? "#ffb5a6" : "#ff8a74"); // the own picture stays recognisable
+      red.addColorStop(1, own ? "#ffb5a6" : "#ff8a74"); // the own picture stays recognisable
       g.globalCompositeOperation = "multiply"; // eyes and mouth stay dark
       g.fillStyle = red;
       g.fillRect(0, 0, s, s);
@@ -318,28 +309,11 @@ export class Keycap {
       g.drawImage(picture, 0, 0, c.width, c.height);
       g.globalCompositeOperation = "source-over";
     }
-    if (face) {
-      const { top, bottom, topLeft, bottomLeft } = FACE;
-      const [w, h] = cover(face.image, face.zoom, FACE_ASPECT);
-      const flat = canvas(Math.round((1 - 2 * topLeft) * s), Math.round((bottom - top) * s));
-      const f = flat.getContext("2d")!;
-      f.imageSmoothingQuality = "high";
-      f.beginPath();
-      f.roundRect(0, 0, flat.width, flat.height, 0.055 * s);
-      f.clip();
-      f.drawImage(
-        face.image,
-        (0.5 + (face.x * w) / face.zoom - w / 2) * flat.width,
-        (0.5 - (face.y * h) / face.zoom - h / 2) * flat.height,
-        w * flat.width,
-        h * flat.height,
-      );
-      g.globalCompositeOperation = "multiply"; // keeps the light and shade of the cap
-      for (let y = 0; y < flat.height; y++) {
-        const left = (topLeft + ((bottomLeft - topLeft) * y) / flat.height) * s;
-        g.drawImage(flat, 0, y, flat.width, 1, left, Math.round(top * s) + y, s - 2 * left, 1);
-      }
-      g.globalCompositeOperation = "source-over";
+    if (own) {
+      // Seen from above, so it is foreshortened.
+      const { top, width, height } = STICKER;
+      g.imageSmoothingQuality = "high";
+      g.drawImage(own.image, ((1 - width) / 2) * s, top * s, width * s, height * s);
     }
     g.fillStyle = CAPS[character].ink;
     g.font = `900 ${0.375 * s}px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;

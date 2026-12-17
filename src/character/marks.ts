@@ -236,9 +236,19 @@ const DOWN = 320;
 const taken = new Uint8Array(ACROSS * DOWN);
 const cell = (v: number, n: number) => Math.floor(((v + 1) / 2) * n);
 
-function findFace(face: Object3D, cam: Camera) {
+function findFace(ch: Character, cam: Camera) {
   taken.fill(0);
-  if (!face.visible) return; // a picture is worn instead
+  const face = ch.faceGroup;
+  if (!face.visible) {
+    // A sticker is worn instead, and all of it is the face.
+    for (const p of ch.stickerPoints()) {
+      p.applyMatrix4(ch.root.matrixWorld).project(cam);
+      const x = cell(p.x, ACROSS);
+      const y = cell(p.y, DOWN);
+      if (x >= 0 && x < ACROSS && y >= 0 && y < DOWN) taken[y * ACROSS + x] = 1;
+    }
+    return;
+  }
   for (const part of face.children) {
     // Not what is on the far side of the body: marks seen there cover nothing.
     const out = C.setFromMatrixColumn(part.matrixWorld, 2).normalize();
@@ -430,7 +440,7 @@ export class Marks {
     if (!due && !back && !moved.length) return;
     scene.updateMatrixWorld();
     cam.updateMatrixWorld();
-    findFace(ch.faceGroup, cam);
+    findFace(ch, cam);
     for (const it of moved) {
       if (!onFace(it.g, M.multiplyMatrices(this.root.matrix, it.at), cam, 1)) continue;
       it.off = OFF;
@@ -552,7 +562,13 @@ export class Marks {
       // Not one that is gone or on its way elsewhere since it was drawn.
       if (moving || it.leave !== undefined || it.away !== away || this.items.get(it.spot) !== it) return;
       // Off the face, covered, or only an edge-on sliver left (a wrap has a far side that never shows).
-      const covered = seen[i] <= Math.max(whole[i] * (it.wrapped ? 0.28 : 0.4), full[0] * 0.2);
+      const covered =
+        seen[i] <= Math.max(whole[i] * (it.wrapped ? 0.28 : 0.4), full[0] * 0.2) ||
+        // A sticker reaches further than a face does: what would lie on it at home goes elsewhere.
+        (!!ch.own &&
+          away === undefined &&
+          it.spot in FACE &&
+          onFace(it.g, M.multiplyMatrices(this.root.matrix, it.at), cam, 0));
       it.hid = off ? 2 : covered ? it.hid + 1 : Math.max(0, it.hid - 0.5); // a swinging glove uncovers it now and then
       if (it.hid < 2) return;
       const own = HOME.indexOf(it.spot);
@@ -644,6 +660,7 @@ export class Marks {
     if (this.all)
       for (const s of this.straps.children) {
         const { x, y, turn } = s.userData as { x: number; y: number; turn: number };
+        s.visible = !ch.onSticker(x, y);
         ch.surface(x, y, (s as Group).matrix);
         (s as Group).matrix.multiply(M.makeTranslation(0, 0, 0.05)).multiply(M.makeRotationZ(turn));
         s.matrixWorldNeedsUpdate = true;

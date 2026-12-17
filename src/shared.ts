@@ -1,6 +1,7 @@
 // Code both windows share: language, formatting and DOM translation.
 import NumberFlow, { canAnimate } from "number-flow";
 import type { CharId } from "./character/chars";
+import type { Picture } from "./picture";
 import { DICT, KEY_NAMES, KO_LETTERS, type Key, type Lang } from "./i18n";
 
 export interface TopKey {
@@ -12,8 +13,8 @@ export interface Settings {
   milestone_notifications: boolean;
   character: CharId;
   layout: "default" | "hud";
-  /** The user's own face picture and how it is placed; null shows the normal face. */
-  picture: { id: number; zoom: number; x: number; y: number } | null;
+  /** The user's own sticker character, worn while `on`; null until one is made. */
+  picture: Picture | null;
   /** The character over the desktop, and its size. */
   overlay: boolean;
   overlay_size: "xsmall" | "small" | "medium" | "large" | "xlarge";

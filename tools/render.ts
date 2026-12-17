@@ -9,10 +9,9 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
   SphereGeometry,
-  Vector3,
 } from "three";
 import type { BufferGeometry, Material } from "three";
-import { BILL_BOUNDS, billLow, billUp, charShapes, CHARS, FACE, type CharId } from "../src/character/chars";
+import { BILL_BOUNDS, billLow, billUp, charShapes, CHARS, type CharId } from "../src/character/chars";
 import { Character, REST } from "../src/character/rig";
 import { geometry, makeStage } from "../src/character/scene";
 import { mesh, rbox2, smax, type P3 } from "../src/character/sdf";
@@ -50,10 +49,6 @@ function stills() {
   st.cam.fov = 20;
   st.look([0, 3.1, 8.6], [0, 1.08, 0]);
   st.cam.updateProjectionMatrix();
-  const white = document.createElement("canvas");
-  white.width = white.height = 4;
-  white.getContext("2d")!.fillStyle = "#fff";
-  white.getContext("2d")!.fillRect(0, 0, 4, 4);
   for (const id of ["duck", "dog", "cat"] as CharId[]) {
     const ch = new Character(id, charShapes(id));
     ch.nextBlink = 1e9;
@@ -64,15 +59,10 @@ function stills() {
     for (let i = 0; i < 400; i++) ch.apply({ ...REST, happy: 1, mouth: id === "duck" ? 0.6 : 0.5 }, 1 / 60);
     pictures[`${id}-happy.png`] = shrink(snap(), 384).toDataURL();
     for (let i = 0; i < 400; i++) ch.apply({ ...REST, mouth: id === "duck" ? 0.25 : 0 }, 1 / 60);
-    ch.setPicture(white);
+    ch.bare();
     pictures[`${id}-plain.png`] = shrink(snap(), 384).toDataURL();
     st.scene.remove(ch.root);
   }
-  // Where .still-face in styles.css has to be, in percent.
-  const at = (x: number, y: number) => new Vector3(x, y + 0.36, 0.86).project(st.cam);
-  const [a, b] = [at(-FACE.w / 2, FACE.y + FACE.h), at(FACE.w / 2, FACE.y)];
-  const pct = (v: number) => Math.round(v * 500) / 10;
-  console.log(`still-face left ${pct(a.x + 1)} top ${pct(1 - a.y)} width ${pct(b.x - a.x)} height ${pct(a.y - b.y)}`);
 }
 
 // The keycap of the menu bar panel: seen from high up in front, without the word, which the panel draws itself.
@@ -80,10 +70,6 @@ function keycaps() {
   st.cam.fov = 16.8;
   st.cam.updateProjectionMatrix();
   st.look([0, 8.9, 5.82], [0, 0.94, -0.12]);
-  const white = document.createElement("canvas");
-  white.width = white.height = 4;
-  white.getContext("2d")!.fillStyle = "#fff";
-  white.getContext("2d")!.fillRect(0, 0, 4, 4);
   const faces = {
     "": {},
     "-tired": { mouth: 0.9, tongue: 1, lid: 0.4, brow: 1, browA: -1 },
@@ -99,8 +85,7 @@ function keycaps() {
       l.sdf = (p) => sdf([p[0] - dx, p[1] - dy, p[2] - dz]);
       [l.root, l.mid, l.tip] = [moved(l.root), moved(l.mid), moved(l.tip)];
     }
-    const shapes = charShapes(id);
-    const ch = new Character(id, shapes);
+    const ch = new Character(id, charShapes(id));
     ch.nextBlink = 1e9;
     st.scene.add(ch.root);
     ch.root.traverse((o) => {
@@ -113,16 +98,8 @@ function keycaps() {
       pictures[`top-${id}${name}.png`] = shrink(snap(), 208).toDataURL();
     };
     for (const [name, face] of Object.entries(faces)) take(name, face);
-    ch.setPicture(white);
+    ch.bare();
     take("-plain", {});
-    // Corners of the face picture (FACE in keycap.ts), as shares of the image.
-    const { data } = shapes.picture.attrs.position;
-    const n = Math.sqrt(data.length / 3);
-    const at = (i: number) => {
-      const v = new Vector3(data[i * 3], data[i * 3 + 1] + 0.36, data[i * 3 + 2]).project(st.cam);
-      return [(v.x + 1) / 2, (1 - v.y) / 2].map((k) => k.toFixed(3)).join(" ");
-    };
-    console.log(id, "face", [0, n - 1, n * (n - 1), n * n - 1].map(at).join(" | "));
     st.scene.remove(ch.root);
   }
 }

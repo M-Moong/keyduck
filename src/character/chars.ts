@@ -415,7 +415,7 @@ function buildBody(c: CharSpec, h: number) {
   );
 }
 
-// Grid laid over the body; used for the face picture and the letter on top.
+// Grid laid over the body; used for the letter on top.
 function patch(f: Sdf, n: number, at: (u: number, v: number) => [P3, P3]): Shape {
   const pos: number[] = [];
   const nor: number[] = [];
@@ -473,12 +473,26 @@ export const BILL_BOUNDS = [
   [0.42, 0.3, 0.62],
 ];
 
-/** Where the face picture sits on the body: width, bottom and height in body units. */
-export const FACE = { w: 1.24, y: 0.16, h: 1.12 };
+/** The bodies of the user's own character: a puppy's or a cat's in one colour and without a muzzle, or no ears at all. */
+type OwnId = "own-pointy" | "own-floppy" | "own-none";
+export type MeshId = BodyId | OwnId;
+function ownSpec(id: OwnId): CharSpec {
+  const c = CHARS[id === "own-floppy" ? "dog" : "cat"];
+  return {
+    ...c,
+    bumps: null,
+    maskA: (_, l) => (id === "own-floppy" && l?.startsWith("ear") ? -1 : 1),
+    maskB: () => 1,
+    inner: id === "own-pointy",
+    limbs: id === "own-none" ? c.limbs.filter((l) => !l.name.startsWith("ear")) : c.limbs,
+  };
+}
 
 // Slow (about half a second): called in the mesh worker.
-export function charShapes(id: BodyId): Record<string, Shape> {
-  const c = CHARS[id];
+export function charShapes(mesh_: MeshId): Record<string, Shape> {
+  const own = mesh_.startsWith("own-") ? ownSpec(mesh_ as OwnId) : null;
+  const id: BodyId = own ? (mesh_ === "own-floppy" ? "dog" : "cat") : (mesh_ as BodyId);
+  const c = own ?? CHARS[id];
   const face: Record<string, Shape> =
     id === "duck"
       ? { billUp: mesh(billUp, BILL_BOUNDS, 0.022), billLow: mesh(billLow, BILL_BOUNDS, 0.022) }
@@ -513,10 +527,6 @@ export function charShapes(id: BodyId): Record<string, Shape> {
     legend: patch(bodySdf(c), 14, (u, v) => [
       [(u - 0.5) * 0.56, 2.4, 0.56 - v * 0.78],
       [0, -1, 0],
-    ]),
-    picture: patch(plainSdf(c), 28, (u, v) => [
-      [(u - 0.5) * FACE.w, FACE.y + v * FACE.h, 1.6],
-      [0, 0, -1],
     ]),
     ...face,
   };

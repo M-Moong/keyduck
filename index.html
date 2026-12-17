@@ -356,29 +356,78 @@
             <span id="char-label" data-i18n="character"></span>
             <div id="tiles" class="tiles" role="radiogroup" aria-labelledby="char-label"></div>
           </div>
-          <div class="row-set pick">
-            <div class="pic-head">
+          <div id="own" class="row-set pick own">
+            <input id="own-file" type="file" accept="image/*" hidden />
+            <div id="own-start" class="own-part">
               <div>
-                <div data-i18n="picture"></div>
-                <small id="pic-note" class="muted" role="status"></small>
+                <div data-i18n="own"></div>
+                <small class="muted" data-i18n="ownLocal"></small>
               </div>
-              <div class="pic-buttons">
-                <button id="pic-choose" class="chip" type="button"></button>
-                <button id="pic-remove" class="chip" type="button" data-i18n="picRemove"></button>
+              <div class="own-drop">
+                <small class="muted" data-i18n="ownTip"></small>
+                <button id="own-choose" class="own-main" type="button" data-i18n="picChoose"></button>
               </div>
-              <input id="pic-file" type="file" accept="image/*" hidden />
             </div>
-            <div id="fit" class="fit">
-              <label
-                ><span data-i18n="picZoom"></span><input id="pic-zoom" type="range" min="0.5" max="3" step="0.01"
-              /></label>
-              <label
-                ><span data-i18n="picX"></span><input id="pic-x" type="range" min="-0.5" max="0.5" step="0.005"
-              /></label>
-              <label
-                ><span data-i18n="picY"></span><input id="pic-y" type="range" min="-0.5" max="0.5" step="0.005"
-              /></label>
+            <div id="own-saved" class="own-part" hidden>
+              <div>
+                <div data-i18n="own"></div>
+                <small id="own-state" class="muted"></small>
+              </div>
+              <img id="own-thumb" class="own-art" alt="" draggable="false" />
+              <div class="own-row">
+                <button id="own-edit" class="chip" type="button" data-i18n="ownEdit"></button>
+                <button id="own-new" class="chip" type="button" data-i18n="ownNew"></button>
+                <button id="own-delete" class="chip" type="button"></button>
+              </div>
+              <button id="own-use" class="own-main" type="button" data-i18n="ownUse"></button>
             </div>
+            <div id="own-steps" class="own-part" hidden>
+              <div class="own-head">
+                <div>
+                  <div id="own-title"></div>
+                  <small id="own-hint" class="muted"></small>
+                </div>
+                <small id="own-count" class="muted"></small>
+              </div>
+              <div data-own-step="2" class="own-part">
+                <div class="own-photo"><canvas id="own-crop" tabindex="0" role="application"></canvas></div>
+                <div id="own-bg" class="own-choice">
+                  <span data-i18n="ownBg"></span>
+                  <div class="seg">
+                    <button type="button" data-own-bg="off" data-i18n="ownBgOff"></button>
+                    <button type="button" data-own-bg="on" data-i18n="ownBgOn"></button>
+                  </div>
+                </div>
+              </div>
+              <div data-own-step="3" id="own-swatches" class="own-swatches"></div>
+              <div data-own-step="4" class="own-part">
+                <div class="own-choice">
+                  <span data-i18n="ownEars"></span>
+                  <div class="seg">
+                    <button type="button" data-own-ears="pointy" data-i18n="ownPointy"></button>
+                    <button type="button" data-own-ears="floppy" data-i18n="ownFloppy"></button>
+                    <button type="button" data-own-ears="none" data-i18n="ownNoEars"></button>
+                  </div>
+                </div>
+                <div class="own-choice">
+                  <span data-i18n="ownDeco"></span>
+                  <div class="seg">
+                    <button type="button" data-own-deco="bow" data-i18n="ownBow"></button>
+                    <button type="button" data-own-deco="sprout" data-i18n="ownSprout"></button>
+                    <button type="button" data-own-deco="" data-i18n="ownNoDeco"></button>
+                  </div>
+                </div>
+              </div>
+              <div data-own-step="5" class="own-part">
+                <img id="own-art" class="own-art" alt="" draggable="false" />
+              </div>
+              <div id="own-buttons" class="own-row between">
+                <button id="own-back" class="chip" type="button"></button>
+                <button id="own-next" class="own-main" type="button"></button>
+              </div>
+              <button id="own-cancel" class="own-cancel" type="button" data-i18n="ownCancel"></button>
+            </div>
+            <small id="own-note" class="own-note" role="status" hidden></small>
           </div>
         </section>
         <section id="spage-overlay" class="side-page" role="tabpanel" aria-labelledby="stab-overlay" hidden>

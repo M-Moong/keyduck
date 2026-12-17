@@ -5,9 +5,9 @@ import type { Report } from "./brawl";
 import { CARE_FROM, DOWN_S, REVIVE_S, VISIT_FROM } from "./wounds";
 
 const CARES = 10; // ways of looking after itself, as in rest.ts
-import { FACE, type BodyId, type CharId } from "./chars";
+import type { CharId, MeshId } from "./chars";
 import type { Weapon } from "./hit";
-import { cover, type Look } from "./look";
+import { meshOf, type Look } from "./look";
 import type { Character } from "./rig";
 import type { Blown } from "./rest";
 import type { Shape } from "./sdf";
@@ -34,7 +34,7 @@ const DRAG_PX = 5;
 
 export class Stage {
   private still: Still;
-  private look: Look = { character: "duck", face: null };
+  private look: Look = { character: "duck", own: null };
   private running = true;
   private heat = 0;
   private blown: Blown | null = null;
@@ -43,8 +43,8 @@ export class Stage {
   private shapes = new Map<string, Promise<Shapes>>();
   private show: Show | null = null;
   private canvas: HTMLCanvasElement | null = null;
-  private chars = new Map<CharId, Character>();
-  private on: CharId | null = null; // who is on the stage or on the way there
+  private chars = new Map<MeshId, Character>();
+  private on: MeshId | null = null; // who is on the stage or on the way there
   private losses = 0;
   private raf = 0;
   private last = 0;
@@ -304,7 +304,7 @@ export class Stage {
   }
 
   // Meshes are built once per character, in the worker.
-  private meshes(id: BodyId | "props"): Promise<Shapes> {
+  private meshes(id: MeshId | "props"): Promise<Shapes> {
     let p = this.shapes.get(id);
     if (!p) {
       const w = (this.worker ??= new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }));
@@ -325,7 +325,7 @@ export class Stage {
   private async load() {
     try {
       const props = this.meshes("props");
-      const body = this.meshes(this.look.character);
+      const body = this.meshes(meshOf(this.look));
       const { Show } = await import("./show");
       await Promise.all([props, body]);
       const canvas = document.createElement("canvas");
@@ -346,13 +346,15 @@ export class Stage {
     }
   }
 
-  private async built(show: Show, id: CharId) {
+  private async built(show: Show, id: MeshId) {
     show.setWalls(this.walls);
     let ch = this.chars.get(id);
     if (!ch) {
       const shapes = await this.meshes(id);
       const { Character } = await import("./rig");
-      ch = this.chars.get(id) ?? new Character(id, shapes);
+      // An own character moves as the animal whose ears it has.
+      const body = id === "own-floppy" ? "dog" : id.startsWith("own-") ? "cat" : (id as CharId);
+      ch = this.chars.get(id) ?? new Character(body, shapes, id === "own-none");
       this.chars.set(id, ch);
       await show.st.r.compileAsync(ch.root, show.st.cam, show.st.scene);
     }
@@ -360,21 +362,19 @@ export class Stage {
   }
 
   private wearFace(ch: Character) {
-    const { face } = this.look;
-    ch.setPicture(face?.image ?? null);
-    if (face) ch.setFit(...cover(face.image, face.zoom, FACE.w / FACE.h), face.zoom, face.x, face.y);
+    ch.wear(this.look.own);
   }
 
   // Puts the wanted look on the stage. Of several choices in a row only the last one gets there.
   private async dress(show = this.show) {
     if (!show) return;
     const { look } = this;
-    const id = look.character;
+    const id = meshOf(look);
     const gone = () => this.look !== look || show.st.r.domElement !== this.canvas;
     const soft = !calm.matches;
     if (this.show === show && this.on !== id) {
       this.on = id;
-      if (soft) show.leave(id);
+      if (soft) show.leave(look.character);
       this.wake();
     }
     let ch: Character;
@@ -383,7 +383,7 @@ export class Stage {
     } catch (e) {
       if (gone() || this.show !== show) throw e;
       console.warn("character unavailable", e);
-      this.on = show.ch.id as CharId;
+      this.on = null;
       show.arrive(show.ch);
       return;
     }
@@ -412,7 +412,7 @@ export class Stage {
         this.wearFace(ch);
         show.arrive(ch);
       } else await this.fade(gone, () => show.character(ch));
-    } else if (ch.picture === (look.face?.image ?? null)) {
+    } else if (ch.own?.image === look.own?.image) {
       this.wearFace(ch);
       this.host.classList.add("live");
     } else if (soft) show.twirl(() => this.wearFace(ch));

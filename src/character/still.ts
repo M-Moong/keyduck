@@ -1,6 +1,6 @@
 // A pre-rendered picture of the character. The panel and the toast use only this; the dashboard shows it
 // until the 3D stage is ready and whenever WebGL is not available.
-import { cover, type Look } from "./look";
+import type { Look } from "./look";
 import cat from "../assets/cat.png";
 import catPlain from "../assets/cat-plain.png";
 import dog from "../assets/dog.png";
@@ -14,9 +14,6 @@ import duckPlain from "../assets/duck-plain.png";
 export const STILLS = { duck, dog, cat };
 const HAPPY = { duck: duckHappy, dog: dogHappy, cat: catHappy };
 const PLAIN = { duck: duckPlain, dog: dogPlain, cat: catPlain };
-// Same shape as the 3D face picture (FACE in chars.ts).
-const FACE_ASPECT = 1.24 / 1.12;
-
 const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)");
 
 export class Still {
@@ -30,18 +27,10 @@ export class Still {
   }
 
   // A picture of the user's own covers the face, so it has no smiling version.
-  set({ character, face }: Look, happy = false) {
-    const src = (face ? PLAIN : happy ? HAPPY : STILLS)[character];
-    const image = face?.image ?? null;
+  set({ character, own }: Look, happy = false) {
+    const src = (own ? PLAIN : happy ? HAPPY : STILLS)[character];
+    const image = own?.image ?? null;
     if (this.shown?.src !== src || this.shown.image !== image) this.replace(src, image);
-    if (!face) return;
-    const [w, h] = cover(face.image, face.zoom, FACE_ASPECT);
-    Object.assign(face.image.style, {
-      width: `${w * 100}%`,
-      height: `${h * 100}%`,
-      left: `${(0.5 + (face.x * w) / face.zoom - w / 2) * 100}%`,
-      top: `${(0.5 - (face.y * h) / face.zoom - h / 2) * 100}%`,
-    });
   }
 
   // The new picture fades in over the old one.

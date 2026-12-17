@@ -1,8 +1,8 @@
 // Builds the meshes away from the page, which would otherwise freeze for about half a second per character.
-import { charShapes, type BodyId } from "./chars";
+import { charShapes, type MeshId } from "./chars";
 import { propShapes } from "./props";
 
-self.onmessage = (e: MessageEvent<BodyId | "props">) => {
+self.onmessage = (e: MessageEvent<MeshId | "props">) => {
   const shapes = e.data === "props" ? propShapes() : charShapes(e.data);
   const buffers = Object.values(shapes).flatMap((s) => [
     s.index.buffer,

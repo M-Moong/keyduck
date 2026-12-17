@@ -1,25 +1,43 @@
-// What the character looks like: the animal, and the user's picture as its face.
-import type { CharId } from "./chars";
+// What the character looks like: one of the animals, or the user's own sticker character.
+import type { CharId, MeshId } from "./chars";
 import type { Settings } from "../shared";
-import { loadPicture } from "../picture";
+import { loadPicture, oldRegion, photoColor, stickerArt, type Deco, type Ears, type Picture } from "../picture";
+
+/** The user's own character: the sticker on its front, and the body around it. */
+export interface Own {
+  image: HTMLCanvasElement;
+  color: string;
+  ears: Ears;
+  deco: Deco;
+}
 
 export interface Look {
   character: CharId;
-  face: { image: HTMLCanvasElement; zoom: number; x: number; y: number } | null;
+  own: Own | null;
 }
 
-let cached: { id: number; image: HTMLCanvasElement | null } = { id: 0, image: null };
+export const earsFor = (character: CharId): Ears =>
+  character === "cat" ? "pointy" : character === "dog" ? "floppy" : "none";
 
-/** Reads the picture from the backend only when it is another one than last time. */
+/** Which meshes a look is drawn with. */
+export const meshOf = (look: Look): MeshId => (look.own ? `own-${look.own.ears}` : look.character);
+
+let photo: { id: number; image: HTMLCanvasElement | null } = { id: 0, image: null };
+let art: { key: string; image: HTMLCanvasElement | null; color: string } = { key: "", image: null, color: "" };
+
+async function ownOf(p: Picture, character: CharId): Promise<Own | null> {
+  if (photo.id !== p.id || !photo.image) photo = { id: p.id, image: await loadPicture() };
+  const image = photo.image;
+  if (!image) return null;
+  const region = p.region ?? oldRegion(image, p);
+  const key = `${p.id} ${region.join()}`;
+  // The same canvas for the same sticker: the stage turns the character round only for another one.
+  if (art.key !== key) art = { key, image: stickerArt(image, region), color: photoColor(image, region) };
+  return (
+    art.image && { image: art.image, color: p.color || art.color, ears: p.ears || earsFor(character), deco: p.deco }
+  );
+}
+
 export async function lookOf(s: Settings): Promise<Look> {
-  const p = s.picture;
-  if (!p) return { character: s.character, face: null };
-  if (cached.id !== p.id || !cached.image) cached = { id: p.id, image: await loadPicture() };
-  return { character: s.character, face: cached.image && { image: cached.image, zoom: p.zoom, x: p.x, y: p.y } };
-}
-
-/** Width and height of the picture in face sizes: it fills the face and keeps its proportions. */
-export function cover(image: HTMLCanvasElement, zoom: number, faceAspect: number): [number, number] {
-  const a = image.width / image.height / faceAspect;
-  return [zoom * Math.max(1, a), zoom * Math.max(1, 1 / a)];
+  return { character: s.character, own: s.picture?.on ? await ownOf(s.picture, s.character) : null };
 }

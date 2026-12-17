@@ -1,4 +1,5 @@
-//! The user's own face picture: one small PNG in the app's data folder, its placement in the settings table.
+//! The user's own keycap character: one small PNG (their photo, cut out or not) in the app's data folder, and how
+//! the sticker is made of it in the settings table.
 //! The chosen file itself is decoded and shrunk in the web view, whose process is separate from the one that
 //! counts; only the resulting PNG gets here, and it is checked again.
 
@@ -19,27 +20,74 @@ const MAX_BYTES: usize = 4 * 1024 * 1024;
 pub struct Placed {
     /// Changes with every new picture, so a window knows when to read the file again.
     id: u64,
+    /// The character is worn; off keeps it saved while a normal character is shown.
+    on: bool,
+    /// The oval of the photo that the sticker keeps: centre and radii, as shares of its width and height.
+    /// None for a picture saved by 1.4 or older; the page works it out of `zoom`, `x` and `y`.
+    #[serde(default)]
+    region: Option<[f64; 4]>,
+    /// Body colour as #rrggbb; empty is taken from the photo.
+    #[serde(default)]
+    color: String,
+    /// "pointy", "floppy" or "none"; empty follows the chosen character.
+    #[serde(default)]
+    ears: String,
+    /// "bow", "sprout" or empty.
+    #[serde(default)]
+    deco: String,
     zoom: f64,
     x: f64,
     y: f64,
 }
 
+impl Placed {
+    fn new(id: u64, zoom: f64, x: f64, y: f64) -> Self {
+        Placed {
+            id,
+            on: true,
+            region: None,
+            color: String::new(),
+            ears: String::new(),
+            deco: String::new(),
+            zoom,
+            x,
+            y,
+        }
+    }
+}
+
 pub fn load(conn: &Connection) -> rusqlite::Result<Option<Placed>> {
     Ok(db::get_setting(conn, KEY)?.and_then(|v| {
+        if let Ok(p) = serde_json::from_str(&v) {
+            return Some(p);
+        }
+        // As 1.4 and older wrote it.
         let mut parts = v.split(' ');
-        Some(Placed {
-            id: parts.next()?.parse().ok()?,
-            zoom: parts.next()?.parse().ok()?,
-            x: parts.next()?.parse().ok()?,
-            y: parts.next()?.parse().ok()?,
-        })
+        Some(Placed::new(
+            parts.next()?.parse().ok()?,
+            parts.next()?.parse().ok()?,
+            parts.next()?.parse().ok()?,
+            parts.next()?.parse().ok()?,
+        ))
     }))
 }
 
 fn store(conn: &Connection, p: &Placed) -> rusqlite::Result<()> {
     let within = |v: f64, lo: f64, hi: f64| if v.is_finite() { v.clamp(lo, hi) } else { lo.max(0.0) };
-    let (zoom, x, y) = (within(p.zoom, 0.5, 3.0), within(p.x, -0.5, 0.5), within(p.y, -0.5, 0.5));
-    db::set_setting(conn, KEY, &format!("{} {zoom} {x} {y}", p.id))
+    let hex = |c: &str| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit());
+    let one_of = |v: &str, all: &[&str]| if all.contains(&v) { v.to_string() } else { String::new() };
+    let kept = Placed {
+        id: p.id,
+        on: p.on,
+        region: p.region.map(|r| r.map(|v| within(v, -1.0, 2.0))),
+        color: if hex(&p.color) { p.color.clone() } else { String::new() },
+        ears: one_of(&p.ears, &["pointy", "floppy", "none"]),
+        deco: one_of(&p.deco, &["bow", "sprout"]),
+        zoom: within(p.zoom, 0.5, 3.0),
+        x: within(p.x, -0.5, 0.5),
+        y: within(p.y, -0.5, 0.5),
+    };
+    db::set_setting(conn, KEY, &serde_json::to_string(&kept).unwrap())
 }
 
 /// Moves the saved picture. Does nothing when `p` is about a picture that has been replaced or removed since.
@@ -50,7 +98,8 @@ pub fn place(conn: &Connection, p: &Placed) -> rusqlite::Result<()> {
     }
 }
 
-fn check(png: &[u8]) -> Result<(), String> {
+/// Width and height of `png`, if it is a PNG small enough to keep.
+pub fn check(png: &[u8]) -> Result<(u32, u32), String> {
     if png.len() > MAX_BYTES {
         return Err("picture is too large".into());
     }
@@ -63,7 +112,7 @@ fn check(png: &[u8]) -> Result<(), String> {
         (Some(w @ 1..=MAX_SIDE), Some(h @ 1..=MAX_SIDE)) => {
             let image = Image::from_bytes(png).map_err(|e| e.to_string())?;
             if (image.width(), image.height()) == (w, h) {
-                Ok(())
+                Ok((w, h))
             } else {
                 Err("not a PNG picture".into())
             }
@@ -80,16 +129,7 @@ pub fn save(conn: &Connection, dir: &Path, png: &[u8]) -> Result<(), String> {
         .and_then(|_| std::fs::rename(&part, dir.join(FILE)))
         .map_err(|e| e.to_string())?;
     let id = chrono::Utc::now().timestamp_millis() as u64;
-    store(
-        conn,
-        &Placed {
-            id,
-            zoom: 1.0,
-            x: 0.0,
-            y: 0.0,
-        },
-    )
-    .map_err(|e| e.to_string())
+    store(conn, &Placed::new(id, 1.0, 0.0, 0.0)).map_err(|e| e.to_string())
 }
 
 pub fn remove(conn: &Connection, dir: &Path) -> Result<(), String> {
@@ -154,6 +194,29 @@ mod tests {
         assert_eq!(load(&conn).unwrap(), None);
         assert!(read(&dir).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn keeps_a_picture_saved_by_an_older_version() {
+        let conn = db::open(":memory:").unwrap();
+        db::set_setting(&conn, KEY, "17 1.5 0.1 -0.2").unwrap();
+        let old = load(&conn).unwrap().unwrap();
+        assert_eq!(old, Placed::new(17, 1.5, 0.1, -0.2));
+        // What the page then makes of it is kept, and nonsense is not.
+        let made = Placed {
+            region: Some([0.5, 0.4, 0.3, f64::NAN]),
+            color: "#c49a6c".into(),
+            ears: "floppy".into(),
+            deco: "crown".into(),
+            ..old
+        };
+        place(&conn, &made).unwrap();
+        let now = load(&conn).unwrap().unwrap();
+        assert_eq!(now.region, Some([0.5, 0.4, 0.3, 0.0]));
+        assert_eq!(
+            (now.color.as_str(), now.ears.as_str(), now.deco.as_str()),
+            ("#c49a6c", "floppy", "")
+        );
     }
 
     #[test]

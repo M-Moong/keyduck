@@ -93,7 +93,10 @@ export function installMock(params: URLSearchParams) {
     milestone_notifications: true,
     character: params.get("char") ?? "duck",
     layout: params.get("layout") === "hud" ? "hud" : "default",
-    picture: params.has("pic") ? { id: 1, zoom: 1, x: 0, y: 0 } : null,
+    // As a picture saved by 1.4 comes: no oval, no colour, no ears.
+    picture: params.has("pic")
+      ? { id: 1, on: true, region: null, color: "", ears: "", deco: "", zoom: 1, x: 0, y: 0 }
+      : null,
     overlay: true,
     overlay_size: "medium",
     overlay_bubble: !params.has("quiet"),
@@ -177,8 +180,13 @@ export function installMock(params: URLSearchParams) {
     set_settings: (a: { settings: typeof settings }) => Object.assign(settings, a.settings),
     set_picture: (png: Uint8Array) => {
       picture = png;
-      return Object.assign(settings, { picture: { id: Date.now(), zoom: 1, x: 0, y: 0 } });
+      return {
+        ...settings,
+        picture: { id: Date.now(), on: true, region: null, color: "", ears: "", deco: "", zoom: 1, x: 0, y: 0 },
+      };
     },
+    // Set by a test to what the system would answer; without it nothing is found, as on Windows.
+    cut_picture: async (png: Uint8Array) => (await (window as any).__cut?.(png)) ?? new ArrayBuffer(0),
     remove_picture: () => Object.assign(settings, { picture: null }),
     get_picture: () => picture.buffer,
     clear_records: ({ all }: { all: boolean }) => {

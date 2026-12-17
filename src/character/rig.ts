@@ -26,6 +26,8 @@ import {
   type Material,
   type Object3D,
 } from "three";
+import type { Own } from "./look";
+import { stickerShape } from "./sticker";
 import { bodySdf, CHARS, H, plainSdf, type BodyId, type CharSpec } from "./chars";
 import { geometry } from "./scene";
 import { clamp, grad, lerp, march, smooth, type P3, type Sdf, type Shape } from "./sdf";
@@ -250,6 +252,7 @@ const stretch = (a: Vector3, k: number, o: Matrix4) => {
   );
 };
 
+const B3 = new Vector3();
 const HOT = new Color("#f0432c");
 const SOOT = new Color("#2a2420");
 
@@ -322,6 +325,7 @@ export class Character {
   readonly j = { ...REST_JELLY };
   nextBlink = 1.5;
   private c: CharSpec;
+  private colors: Record<"base" | "a" | "b" | "blush", Color>;
   private u = {
     uB: { value: this.bones },
     uJ0: { value: new Vector4(1, 0, 0, 0) },
@@ -360,17 +364,24 @@ export class Character {
   private lipAt = [NaN, NaN];
   private whisk: { g: Group; x: number; y: number }[] = [];
   private stem!: Group;
-  private fit = { value: new Vector4(0, 0, 1, 1) };
-  private pic?: Mesh<BufferGeometry, MeshPhysicalMaterial>;
+  private sticker?: {
+    mesh: Mesh<BufferGeometry, MeshPhysicalMaterial>;
+    on: ReturnType<typeof stickerShape>;
+  };
+  private deco?: { kind: Own["deco"]; g: Group; at: Vector3; n: Vector3 };
 
   constructor(
     readonly id: BodyId,
     private shapes: Record<string, Shape>,
+    earless = false,
   ) {
-    const c = (this.c = CHARS[id]);
+    const spec = CHARS[id];
+    // The ears are the last limbs, so leaving them out moves no other limb's bones.
+    const c = (this.c = earless ? { ...spec, limbs: spec.limbs.filter((l) => !l.name.startsWith("ear")) } : spec);
     this.f = bodySdf(c);
     this.plain = plainSdf(c);
     const col = c.colors;
+    this.colors = { base: new Color(col.base), a: new Color(col.a), b: new Color(col.b), blush: new Color(col.blush) };
     const mat = new MeshPhysicalMaterial({
       color: "#fff",
       roughness: 0.46,
@@ -382,7 +393,7 @@ export class Character {
     });
     mat.onBeforeCompile = (s) => {
       inject(s, this.u, true);
-      for (const k of ["base", "a", "b", "blush"] as const) s.uniforms["c_" + k] = { value: new Color(col[k]) };
+      for (const k of ["base", "a", "b", "blush"] as const) s.uniforms["c_" + k] = { value: this.colors[k] };
       s.fragmentShader = s.fragmentShader
         .replace(
           "#include <common>",
@@ -733,26 +744,9 @@ export class Character {
     return this.frame(at, out, n);
   }
 
-  private skinPatch<M extends Material>(shape: Shape, material: M, fit?: IUniform) {
-    material.onBeforeCompile = (s) => {
-      inject(s, this.u, false);
-      if (fit) {
-        s.uniforms.uFit = fit;
-        s.fragmentShader = s.fragmentShader
-          .replace("#include <common>", "#include <common>\nuniform vec4 uFit;")
-          .replace(
-            "#include <map_fragment>",
-            /* glsl */ `
-      vec2 q = vMapUv - 0.5, uvp = q / uFit.zw + 0.5 + uFit.xy;
-      vec2 b = abs(q) - 0.5 + 0.24; float sd = length(max(b, 0.0)) + min(max(b.x, b.y), 0.0) - 0.24, w = fwidth(sd);
-      if (sd > 0.0) discard;
-      vec2 inside = step(vec2(0.0), uvp) * step(uvp, vec2(1.0));
-      vec4 px = texture2D(map, clamp(uvp, 0.0, 1.0)); px.rgb = mix(vec3(1.0), px.rgb, px.a * inside.x * inside.y);
-      diffuseColor.rgb = mix(px.rgb, vec3(1.0), smoothstep(-0.03 - w, -0.03, sd)); diffuseColor.a *= 1.0 - smoothstep(-w * 1.5, 0.0, sd);`,
-          );
-      }
-    };
-    material.customProgramCacheKey = () => "patch" + !!fit;
+  private skinPatch<M extends Material>(shape: Shape, material: M) {
+    material.onBeforeCompile = (s) => inject(s, this.u, false);
+    material.customProgramCacheKey = () => "patch";
     const m = new Mesh(geometry(shape), material);
     m.frustumCulled = false;
     m.receiveShadow = true;
@@ -785,41 +779,95 @@ export class Character {
     );
   }
 
-  /** The picture on the face now. */
-  picture: HTMLCanvasElement | null = null;
-
-  /** Puts a picture on the front of the keycap instead of the face; null brings the face back. */
-  setPicture(source: HTMLCanvasElement | null) {
-    if (source === this.picture) return;
-    this.picture = source;
-    if (source) {
-      this.pic ??= this.skinPatch(
-        this.shapes.picture,
-        new MeshPhysicalMaterial({
-          roughness: 0.4,
-          clearcoat: 0.5,
-          clearcoatRoughness: 0.3,
-          transparent: true,
-          polygonOffset: true,
-          polygonOffsetFactor: -2,
-        }),
-        this.fit,
-      );
-      const mat = this.pic.material;
-      mat.map?.dispose();
-      mat.map = new CanvasTexture(source);
-      mat.map.colorSpace = SRGBColorSpace;
-      mat.map.anisotropy = 8;
-      mat.needsUpdate = true;
-    }
-    if (this.pic) this.pic.visible = !!source;
-    this.faceGroup.visible = !source;
-    this.u.uFlat.value = source ? 1 : 0;
+  /** No face at all, for the pictures that get one drawn on later (tools/render.ts). */
+  bare() {
+    this.faceGroup.visible = false;
+    this.u.uFlat.value = 1;
   }
 
-  /** x and y move the picture by a share of its own size; w and h are its size in face sizes. */
-  setFit(w: number, h: number, zoom: number, x: number, y: number) {
-    this.fit.value.set(-x / zoom, -y / zoom, w, h);
+  /** What the character wears of the user's own, or null. */
+  own: Own | null = null;
+
+  /** Puts the sticker on the front of the keycap instead of the face, in its body colour and with its extra. */
+  wear(own: Own | null) {
+    if (own?.image !== this.own?.image) {
+      if (this.sticker) {
+        this.root.remove(this.sticker.mesh);
+        this.sticker.mesh.geometry.dispose();
+        this.sticker.mesh.material.map?.dispose();
+        this.sticker.mesh.material.dispose();
+        this.sticker = undefined;
+      }
+      if (own) {
+        const map = new CanvasTexture(own.image);
+        map.colorSpace = SRGBColorSpace;
+        map.anisotropy = 8;
+        const on = stickerShape(own.image, this.plain);
+        const mesh = this.skinPatch(
+          on.shape,
+          new MeshPhysicalMaterial({ map, alphaTest: 0.5, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.2 }),
+        );
+        mesh.geometry.computeVertexNormals();
+        this.sticker = { mesh, on };
+      }
+    }
+    this.own = own;
+    const col = this.c.colors;
+    this.colors.base.set(own?.color ?? col.base);
+    this.colors.a.set(own?.color ?? col.a);
+    if (own) this.colors.a.multiplyScalar(0.55); // floppy ears, a shade darker
+    this.colors.b.set(own?.color ?? col.b);
+    (this.stem.children[0] as Mesh<BufferGeometry, MeshStandardMaterial>).material.color
+      .copy(this.colors.base)
+      .multiplyScalar(0.75);
+    if ((own?.deco || "") !== (this.deco?.kind ?? "")) {
+      if (this.deco) this.root.remove(this.deco.g);
+      this.deco = own?.deco ? this.makeDeco(own.deco) : undefined;
+    }
+    this.faceGroup.visible = !own;
+    this.u.uFlat.value = own ? 1 : 0;
+    // The animal's word stays off a character with no animal's ears.
+    this.legend.material.visible = own?.ears !== "none";
+  }
+
+  private makeDeco(kind: "bow" | "sprout") {
+    const g = this.part(this.root);
+    const ball = new SphereGeometry(1, 32, 24);
+    const blob = (color: string, p: P3, s: P3, rz = 0) => {
+      const o = new Mesh(ball, new MeshPhysicalMaterial({ color, roughness: 0.4, clearcoat: 0.6 }));
+      o.position.fromArray(p);
+      o.scale.fromArray(s);
+      o.rotation.z = rz;
+      o.castShadow = true;
+      g.add(o);
+    };
+    if (kind === "bow") {
+      blob("#ff5a6e", [-0.19, 0, 0.07], [0.2, 0.135, 0.09], -0.35);
+      blob("#ff5a6e", [0.19, 0, 0.07], [0.2, 0.135, 0.09], 0.35);
+      blob("#e83d55", [0, 0, 0.09], [0.09, 0.095, 0.11]);
+      // On the rim of the top, clear of the marks on the front.
+      const p = march(this.plain, [0.6, 2.4, 0.42], [0, -1, 0]);
+      return { kind, g, at: new Vector3(p[0], p[1], p[2]), n: new Vector3(0, 0.45, 0.89) };
+    }
+    blob("#4c9a3f", [0, 0.13, 0], [0.04, 0.17, 0.04]);
+    blob("#6fc25b", [-0.17, 0.33, 0], [0.21, 0.1, 0.07], -0.5);
+    blob("#85d36d", [0.17, 0.36, 0], [0.21, 0.1, 0.07], 0.5);
+    // Standing in the dish on the top.
+    const p = march(this.plain, [0, 2.4, -0.25], [0, -1, 0]);
+    return { kind, g, at: new Vector3(p[0], p[1], p[2]), n: new Vector3(0, 0, 1) };
+  }
+
+  /** Whether a sticker is over this point of the body's front. */
+  onSticker(x: number, y: number) {
+    return this.sticker?.on.front(x, y) != null;
+  }
+
+  /** Points of the soft body that the sticker covers now, in the root's space. */
+  stickerPoints() {
+    const out = m4();
+    return (this.sticker?.on.points ?? []).map((p) =>
+      new Vector3().setFromMatrixPosition(this.frame(B3.fromArray(p), out)),
+    );
   }
 
   // Matrix of the deformed body at a point given in body space.
@@ -940,6 +988,8 @@ export class Character {
   surface(x: number, y: number, out: Matrix4) {
     // Higher up a ray from the front passes over the dish and meets nothing.
     const a = this.anchor(x, Math.min(y, 1.33), this.plain);
+    // On a sticker, what is stuck to the face is stuck to the sticker.
+    a.p[2] = Math.max(a.p[2], this.sticker?.on.front(x, y) ?? -9);
     return this.frame(new Vector3().fromArray(a.p), out, a.n);
   }
 
@@ -1066,7 +1116,7 @@ export class Character {
     this.u.uFlash.value *= Math.exp(-dt * 25);
     this.u.uBlush.value = clamp(p.blush);
     this.u.uSoot.value = clamp(p.soot);
-    this.pic?.material.color
+    this.sticker?.mesh.material.color
       .set("#fff")
       .lerp(HOT, clamp(p.hot) * 0.45)
       .lerp(SOOT, clamp(p.soot) * 0.8);
@@ -1153,6 +1203,10 @@ export class Character {
     if (this.id === "goat")
       for (const s of [-1, 1])
         this.floppy(s < 0 ? "earL" : "earR", new Quaternion(), new Quaternion(), 4, 0.25, Math.min(dt, 1 / 60));
+    if (this.deco) {
+      this.frame(this.deco.at, this.deco.g.matrix, this.deco.kind === "bow" ? this.deco.n : undefined);
+      this.deco.g.matrixWorldNeedsUpdate = true;
+    }
     this.stem.matrix.copy(this.frame(A.set(0, 0.12, 0).clone(), m4()));
   }
 
