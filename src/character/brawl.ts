@@ -189,7 +189,10 @@ export class Brawl {
       if (r.outcome === "hit" || r.outcome === "crit") {
         this.feel(weapon, style, -from, at, head, x, y, r.outcome === "crit", r.combo, typing);
         if (!THROWN.has(weapon)) swing.beats = [...(style.beats ?? [])];
-        this.freeze = this.calm ? 0 : hitStop(r.outcome, r.ko);
+        // Stopping time for every plain hit of a barrage would stop all that is still flying, and it stutters. Those of
+        // one click share `at`.
+        const barrage = r.outcome === "hit" && !r.ko && this.swings.some((o) => o.at !== at);
+        this.freeze = this.calm || barrage ? 0 : hitStop(r.outcome, r.ko);
       } else {
         if (r.outcome === "block") {
           ch.kick("belly", 1.5);
@@ -283,6 +286,11 @@ export class Brawl {
   }
 
   /** A weapon is on its way, or the character still shows what a blow did to it. */
+  /** Something thrown is in the air. */
+  get throwing() {
+    return this.swings.some((s) => THROWN.has(s.id));
+  }
+
   get busy() {
     return !!(this.swings.length || this.react || this.dodge) || this.tears > 0 || this.hits.dizzy !== "fine";
   }

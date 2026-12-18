@@ -53,6 +53,75 @@ test("the rubber duck is on the bar and is thrown", async ({ page }) => {
   expect(await inTheAir(page, "rubber", 4)).toBeGreaterThanOrEqual(4);
 });
 
+// Throwing on and on: what is in the air stays within the six copies of each, and no geometry, material or mesh piles up.
+test("thrown keycaps and ducks do not pile up", async ({ page }) => {
+  const rounds = await page.evaluate(() => {
+    const { show } = window.__stage;
+    window.__stage.sleep();
+    const { brawl, st } = show;
+    const count = () => {
+      const mats = new Set();
+      let meshes = 0;
+      st.scene.traverse((o) => {
+        if (!o.isMesh) return;
+        meshes++;
+        for (const m of [o.material].flat()) mats.add(m);
+      });
+      return { geo: st.r.info.memory.geometries, mats: mats.size, meshes };
+    };
+    const out = [];
+    for (let round = 0; round < 5; round++) {
+      let most = 0;
+      for (const w of ["cap", "rubber"]) {
+        // Eight throws are fewer than a KO, and a few seconds of peace clear the head again.
+        for (let i = 0; i < 8; i++) {
+          brawl.strike(w, 0.2, 0, 0, 0);
+          show.step(0.05);
+          show.draw();
+          most = Math.max(most, brawl.swings.filter((s) => s.g.visible).length);
+        }
+        for (let i = 0; i < 60; i++) show.step(0.05);
+      }
+      show.draw();
+      out.push({ ...count(), most, left: brawl.swings.length, kept: show.marked.length });
+    }
+    return out;
+  });
+  for (const r of rounds) {
+    expect(r.most).toBeGreaterThanOrEqual(6);
+    expect(r.most).toBeLessThanOrEqual(12);
+    expect(r).toMatchObject({ left: 0, kept: 0 });
+  }
+  const [first, ...rest] = rounds;
+  for (const r of rest) expect(r).toMatchObject({ mats: first.mats, meshes: first.meshes });
+  // Geometries are uploaded the first time they are drawn, so props of the idle tricks still show up late (six at a
+  // time); a leak would add some with every throw, and there are sixty-four after the first round.
+  expect(rounds.at(-1).geo - first.geo).toBeLessThanOrEqual(30);
+});
+
+// A hit stops time for a moment; in a barrage that would stop everything still flying, again and again.
+test("one throw stops time when it lands, a barrage does not", async ({ page }) => {
+  const frozen = await page.evaluate(() => {
+    const { show } = window.__stage;
+    window.__stage.sleep();
+    Math.random = () => 0.5; // every blow a plain hit
+    const run = (throws) => {
+      show.brawl.reset();
+      let n = 0;
+      for (let i = 0; i < 90; i++) {
+        if (i % 8 === 0 && i / 8 < throws) show.brawl.strike("rubber", 0.2, 0, 0, 0);
+        if (show.brawl.freeze > 0) n++;
+        show.step(1 / 60);
+      }
+      return n;
+    };
+    return { one: run(1), many: run(8) };
+  });
+  expect(frozen.one).toBeGreaterThan(0);
+  // Only the last of them, with nothing else left in the air, may stop it.
+  expect(frozen.many).toBeLessThanOrEqual(frozen.one);
+});
+
 test("there is no fish, and a saved one becomes the palm", async ({ page }) => {
   await expect(page.locator('[data-weapon="fish"], #w-fish')).toHaveCount(0);
   await page.evaluate(() => localStorage.setItem("weapon", "fish"));

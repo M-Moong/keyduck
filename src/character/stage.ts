@@ -24,7 +24,8 @@ const FAST_MS = 500; // drawn at the screen's rate this long after an input or t
 // shortcut: 72 on 144 Hz and 50 on 100 Hz; keep a frame deadline if such screens matter.
 const QUIET_GAP_MS = 10.5;
 
-// Over the desktop it is always there, so it draws less: 30 frames a second, reactions too.
+// Over the desktop it is always there, so it draws less: 30 frames a second, reactions too. Thrown things move fast,
+// and at 30 they jump: while any is in the air it draws as often as the dashboard waits.
 const OVERLAY_GAP_MS = 30;
 
 type Shapes = Record<string, Shape>;
@@ -619,7 +620,13 @@ export class Stage {
     const show = this.show;
     if (!show) return;
     if (show.lively) this.fastUntil = now + FAST_MS;
-    const gap = this.dozeAfter ? OVERLAY_GAP_MS : now > this.fastUntil ? QUIET_GAP_MS : 0;
+    const gap = this.dozeAfter
+      ? show.brawl.throwing
+        ? QUIET_GAP_MS
+        : OVERLAY_GAP_MS
+      : now > this.fastUntil
+        ? QUIET_GAP_MS
+        : 0;
     if (now - this.last < gap) return this.next();
     const dt = Math.min((now - this.last) / 1000, 0.1);
     this.last = now;

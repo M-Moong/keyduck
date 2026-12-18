@@ -28,16 +28,21 @@ function add(
   pos: number[] = [0, 0, 0],
   scale: number[] = [1, 1, 1],
   rot: number[] = [0, 0, 0],
+  shadow = true,
 ) {
   const o = new Mesh(geo, m);
   o.position.fromArray(pos);
   o.scale.fromArray(scale);
   o.rotation.set(rot[0], rot[1], rot[2]);
-  o.castShadow = true;
+  o.castShadow = shadow;
   g.add(o);
   return o;
 }
 const ball = new SphereGeometry(1, 48, 32);
+// The thrown ones are copied six times over and drawn twice (shadow too), so they get a coarser ball and share their
+// materials: a duck was 68k triangles and 23 draw calls, six of them in the air 410k and 138.
+const coarse = new SphereGeometry(1, 32, 20);
+const speck = new SphereGeometry(1, 12, 8);
 
 // An open palm that slaps flat: one soft piece with the fingers together and the thumb along the side, on a short
 // wrist. Fingers go to +y, the thumb to +z, and the palm faces -x.
@@ -106,27 +111,32 @@ function hammer() {
   return g;
 }
 
+let orange: MeshPhysicalMaterial | null = null; // shared by every copy
 function keycap(key: BufferGeometry) {
   const g = new Group();
-  add(g, key, soft("#ff6b35"), [0, -0.2, 0], [1.7, 1.9, 1.7]);
+  add(g, key, (orange ??= soft("#ff6b35")), [0, -0.2, 0], [1.7, 1.9, 1.7]);
   return g;
 }
 
 // A chubby bath duck, looking towards +z, its middle at the origin.
+let paint: Record<"yellow" | "orange" | "ink" | "shine", MeshPhysicalMaterial> | null = null;
 function rubber() {
   const g = new Group();
-  const yellow = soft("#ffd42e", 0.3),
-    orange = soft("#ff8a2a", 0.3),
-    ink = soft("#1c2a3a", 0.2),
-    shine = soft("#ffffff", 0.2);
-  add(g, ball, yellow, [0, -0.09, -0.02], [0.27, 0.21, 0.32]);
-  add(g, ball, yellow, [0, 0.19, 0.11], [0.21, 0.2, 0.2]);
-  add(g, ball, yellow, [0, 0.02, -0.31], [0.11, 0.1, 0.14], [-0.7, 0, 0]);
-  add(g, ball, orange, [0, 0.14, 0.31], [0.12, 0.055, 0.11]);
+  const { yellow, orange, ink, shine } = (paint ??= {
+    yellow: soft("#ffd42e", 0.3),
+    orange: soft("#ff8a2a", 0.3),
+    ink: soft("#1c2a3a", 0.2),
+    shine: soft("#ffffff", 0.2),
+  });
+  add(g, coarse, yellow, [0, -0.09, -0.02], [0.27, 0.21, 0.32]);
+  add(g, coarse, yellow, [0, 0.19, 0.11], [0.21, 0.2, 0.2]);
+  add(g, coarse, yellow, [0, 0.02, -0.31], [0.11, 0.1, 0.14], [-0.7, 0, 0]);
+  add(g, coarse, orange, [0, 0.14, 0.31], [0.12, 0.055, 0.11]);
   for (const s of [-1, 1]) {
-    add(g, ball, yellow, [s * 0.25, -0.06, -0.04], [0.07, 0.11, 0.18], [-0.3, 0, 0]);
-    add(g, ball, ink, [s * 0.095, 0.25, 0.28], [0.038, 0.048, 0.03]);
-    add(g, ball, shine, [s * 0.095 - 0.012, 0.268, 0.306], [0.013, 0.013, 0.008]);
+    add(g, coarse, yellow, [s * 0.25, -0.06, -0.04], [0.07, 0.11, 0.18], [-0.3, 0, 0]);
+    // The eyes are too small to throw a shadow of their own.
+    add(g, speck, ink, [s * 0.095, 0.25, 0.28], [0.038, 0.048, 0.03], [0, 0, 0], false);
+    add(g, speck, shine, [s * 0.095 - 0.012, 0.268, 0.306], [0.013, 0.013, 0.008], [0, 0, 0], false);
   }
   return g;
 }
