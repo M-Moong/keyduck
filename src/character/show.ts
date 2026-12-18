@@ -545,7 +545,8 @@ export class Show {
     this.running = on;
     this.due = [];
     this.mood.reset();
-    if (on !== (MOTIONS[this.id].group === "paused")) return;
+    // Still being built, with nobody on it yet: Stage says it again once there is.
+    if (!this.ch || on !== (MOTIONS[this.id].group === "paused")) return;
     // Another one every time counting stops; with reduced motion only the quiet sit.
     if (!on) this.pause = this.calm ? "rest" : pickPause(this.ch.id as CharId, this.pause);
     this.home();

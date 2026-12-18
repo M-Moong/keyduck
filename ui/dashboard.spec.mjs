@@ -137,3 +137,9 @@ for (const [lang, name] of [
     await page.goto(`/?lang=${lang}`);
     await expect(page.locator("#tab-hits")).toHaveText(name);
   });
+
+// Counting stopped before the 3D stage is built: it still comes up, sitting a pause out.
+test("opened with counting stopped, the 3D character is there", async ({ page }) => {
+  await open(page, "&mock=stopped");
+  expect(await page.evaluate(() => window.__stage.show.id)).not.toBe("idle");
+});
