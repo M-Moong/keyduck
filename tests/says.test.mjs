@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { greetings, HEAL_LINES, LINES, occasions, RAGE_LINES, REST_LINES, VISIT_LINES } from "../src/says.ts";
+import {
+  greetings,
+  HEAL_LINES,
+  HIT_LINES,
+  LINES,
+  occasions,
+  RAGE_LINES,
+  REST_LINES,
+  VISIT_LINES,
+} from "../src/says.ts";
 
 const DAY = {
   hour: 15,
@@ -64,4 +73,19 @@ test("every rage, rest and visit line has both languages and fits the bubble", (
   ].flat();
   assert.ok(REST_LINES.keys.length >= 12);
   for (const [ko, en] of all) assert.ok(ko && en && ko.length <= 24 && en.length <= 34, `${ko} / ${en}`);
+});
+
+test("the photo keycap speaks without any animal's cry, and the animals keep theirs", () => {
+  const cry = /꽥|꽈|냥|멍|Quack|QUA|Meow|Woof/i;
+  const all = (t) =>
+    Object.values(t)
+      .flatMap((c) => (Array.isArray(c) ? [c] : Object.values(c)))
+      .flat(2);
+  for (const t of [HIT_LINES.own, RAGE_LINES.own, VISIT_LINES.own]) {
+    assert.ok(all(t).length);
+    for (const s of all(t)) assert.ok(!cry.test(s), s);
+  }
+  for (const k of Object.keys(RAGE_LINES.cat)) assert.ok(RAGE_LINES.own[k].length, k);
+  assert.deepEqual(occasions({ ...DAY, character: "own" }), ["chat", "afternoon"]);
+  assert.ok(HIT_LINES.cat.hit.some(([ko]) => cry.test(ko)));
 });

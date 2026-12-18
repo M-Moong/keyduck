@@ -203,10 +203,7 @@ export class Maker {
     }
     const s = this.page.settings();
     if (!s.picture) return;
-    // The animal follows the ears, as when it is made.
-    const ears = part.ears;
-    const character = ears === "floppy" ? "dog" : ears === "pointy" ? "cat" : s.character;
-    void this.page.save({ ...s, character, picture: { ...s.picture, ...part } });
+    void this.page.save({ ...s, picture: { ...s.picture, ...part } });
   }
 
   private go(step: Step) {
@@ -246,11 +243,8 @@ export class Maker {
       let id = d.saved ? this.page.settings().picture?.id : undefined;
       if (id === undefined) id = (await savePicture(this.source(d))).picture!.id;
       const s = this.page.settings();
-      // The animal follows the ears, for its word and for what it says.
-      const character = d.ears === "floppy" ? "dog" : d.ears === "pointy" ? "cat" : s.character;
       await this.page.save({
         ...s,
-        character,
         picture: { id, on: true, region: d.region, color: d.color, ears: d.ears, deco: d.deco, zoom: 1, x: 0, y: 0 },
       });
       this.draft = null;

@@ -208,7 +208,7 @@ export type Say = keyof typeof LINES;
 
 // Lines for being hit and petted: each character takes it its own way.
 // `up` has one line for each of the three ways to get up (c.m.v of the getup motion in motions.ts), in that order.
-export const HIT_LINES = {
+const HIT_ANIMALS = {
   duck: {
     hit: [
       ["안 아픈데요? 꽥!", "Didn't hurt. Quack!"],
@@ -496,11 +496,24 @@ export const HIT_LINES = {
       ["콩콩만 하냐냥. 쓰다듬기도 있다냥.", "Hitting only? There's petting too."],
     ],
   },
-} satisfies Record<Day["character"], Record<string, Line[]>>;
-export type HitSay = keyof (typeof HIT_LINES)["cat"];
+} satisfies Record<Animal, Record<string, Line[]>>;
+// The photo keycap is no animal: it gets the animals' lines that have no cry or animal part in them.
+const ANIMAL = /꽥|꽈|냥|멍|Quack|QUA|Meow|Woof|duck|오리|꼬리|수염|wag|whisker|집사|waddl|뒤뚱/i;
+const plain = (lines: Line[]) => lines.filter((l) => !ANIMAL.test(l.join("|")));
+const neutral = (by: Record<string, Record<string, Line[]>>) =>
+  Object.fromEntries(
+    Object.keys(by.cat)
+      .map((k) => [k, plain(Object.values(by).flatMap((w) => w[k] ?? []))] as const)
+      .filter(([, l]) => l.length),
+  );
+export const HIT_LINES = {
+  ...HIT_ANIMALS,
+  own: neutral(HIT_ANIMALS) as (typeof HIT_ANIMALS)["cat"],
+};
+export type HitSay = keyof (typeof HIT_ANIMALS)["cat"];
 
 // The rage gauge: what each says on the way up, at the top and back again.
-export const RAGE_LINES = {
+const RAGE_ANIMALS = {
   duck: {
     warm: [
       ["하나도 안 힘든데요?", "Me? Not tired at all."],
@@ -588,8 +601,9 @@ export const RAGE_LINES = {
       ["털 다 골랐다냥.", "Fur's in order again."],
     ],
   },
-} satisfies Record<Day["character"], Record<string, Line[]>>;
-export type RageSay = keyof (typeof RAGE_LINES)["cat"];
+} satisfies Record<Animal, Record<string, Line[]>>;
+export const RAGE_LINES = { ...RAGE_ANIMALS, own: neutral(RAGE_ANIMALS) as (typeof RAGE_ANIMALS)["cat"] };
+export type RageSay = keyof (typeof RAGE_ANIMALS)["cat"];
 
 // While resting: what a key or a blow gets.
 export const REST_LINES = {
@@ -621,7 +635,7 @@ export const REST_LINES = {
 } satisfies Record<string, Line[]>;
 
 // The doctor's visit: the old goat, then the patient answers in its own way.
-export const VISIT_LINES = {
+const VISIT_ANIMALS = {
   greet: [
     ["에헴, 또 왔구먼… 메에", "Ahem, you again… meeeh."],
     ["어디 보세… 자네구먼, 메에.", "Let's see… ah, you. Meeh."],
@@ -651,6 +665,12 @@ export const VISIT_LINES = {
   ],
 } satisfies Record<string, Line[]>;
 
+export const VISIT_LINES = {
+  ...VISIT_ANIMALS,
+  own: plain([...VISIT_ANIMALS.duck, ...VISIT_ANIMALS.dog, ...VISIT_ANIMALS.cat]),
+};
+
+type Animal = "duck" | "dog" | "cat";
 export interface Day {
   hour: number;
   weekday: number; // 0 is Sunday
@@ -661,7 +681,7 @@ export interface Day {
   top?: string; // code of the most pressed key
   minutes: number; // at the computer without a real break
   rate: number; // keys per second
-  character: "duck" | "dog" | "cat";
+  character: Animal | "own"; // own: the photo keycap
 }
 
 // Every mark it can have: it lies there until the button revives it.
@@ -695,7 +715,7 @@ export function greetings({ hour, weekday }: Pick<Day, "hour" | "weekday">): Say
 /** Kinds of line that are true while typing now. A rush leaves no time for small talk. */
 export function occasions(d: Day): Say[] {
   if (d.rate >= 9) return ["rush"];
-  const says: Say[] = ["chat", d.character, ...greetings(d).slice(1)];
+  const says: Say[] = ["chat", ...(d.character === "own" ? [] : [d.character]), ...greetings(d).slice(1)];
   if (d.rate >= 4) says.push("fast");
   if (d.minutes >= 50) says.push("long");
   if (d.keys >= 30_000) says.push("many");

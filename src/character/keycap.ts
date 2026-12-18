@@ -315,6 +315,7 @@ export class Keycap {
       g.imageSmoothingQuality = "high";
       g.drawImage(own.image, ((1 - width) / 2) * s, top * s, width * s, height * s);
     }
+    if (own) return c;
     g.fillStyle = CAPS[character].ink;
     g.font = `900 ${0.375 * s}px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
     g.textAlign = "center";
