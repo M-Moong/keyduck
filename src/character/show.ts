@@ -96,6 +96,8 @@ export class Show {
   private walls: Walls = {};
   private wasHanging = false;
   private perched: MotionId | null = null;
+  private alone = false; // doing something by itself at an edge (see wander)
+  private aloneAt = 0;
   private sink = 0; // how far the ground is brought down to the bottom edge of the screen
   /** Percent of the rage gauge. */
   heat = 0;
@@ -394,7 +396,7 @@ export class Show {
   // With nothing to do, it makes use of the edge it is at; away from it again, it gets on as usual.
   private settle() {
     const { group } = MOTIONS[this.id];
-    if (MOTIONS[this.id].asleep || (group !== "idle" && group !== "paused")) return;
+    if (MOTIONS[this.id].asleep || (group !== "idle" && group !== "paused") || this.alone) return;
     const want = this.edge;
     if (want?.id === this.id && (want.side === undefined || want.side === this.c.m.v)) return;
     const stirred = this.lastStir;
@@ -555,6 +557,7 @@ export class Show {
     const m = MOTIONS[id];
     old.exit?.(this.c);
     this.id = id;
+    this.alone = false;
     this.fid = null;
     Object.assign(this.c, {
       t: 0,
@@ -692,6 +695,7 @@ export class Show {
       if (this.id === "nook") this.play((this.perched = "corner"), this.c.m.v);
       else this.play(this.calm || this.edge ? "sleep" : SLEEPS[(Math.random() * SLEEPS.length) | 0]);
     this.settle();
+    this.wander();
     if (this.id === "idle" && !this.calm && !this.fid && this.c.t > this.playNext && this.free) {
       const stirred = this.lastStir;
       this.play((this.bags.idle ??= new Bag(PLAYS)).next());
@@ -710,6 +714,39 @@ export class Show {
       const all = FAVOURITES[this.ch.id as CharId];
       this.fid = { ...FIDGETS[all[(Math.random() * all.length) | 0]], t: 0, side: Math.random() < 0.5 ? -1 : 1 };
     }
+  }
+
+  /** At an edge, now and then it gets up and does something by itself, and goes back to the edge pose after. */
+  private wander() {
+    const edge = this.edge;
+    if (this.alone) {
+      // Whatever needs it takes over at once.
+      if (this.pet.shown || this.petTool || this.brawl.busy || this.resting || this.away || !this.running) this.home();
+      return;
+    }
+    if (!edge || this.id !== edge.id || edge.id === "hang" || edge.id === "ceil" || this.id === "corner" || this.calm)
+      return;
+    if (this.c.t < 3 || this.now < this.aloneAt || this.fid || this.face || this.brawl.busy || this.pet.shown) return;
+    if (this.petTool || this.resting || this.away || !this.running || this.change.phase !== "done") return;
+    // Along the floor: from the pose's own place to the far side, as far as the window and the screen allow.
+    const x0 = edge.side ? edge.side * ((edge.side < 0 ? this.walls.left : this.walls.right)! - 1.02) : 0; // as in wall
+    const half = ((this.frame.width / 2) * 3.5) / this.frame.box.width - 1.1;
+    const room = (d: number) =>
+      d * Math.min(d < 0 ? (this.walls.left ?? 9) - 1.1 : (this.walls.right ?? 9) - 1.1, half);
+    const d = edge.side ? -edge.side : Math.abs(room(-1) - x0) > Math.abs(room(1) - x0) ? -1 : 1;
+    const far = Math.min(Math.abs(room(d) - x0), 2.4);
+    const picks: MotionId[] = ["glance", "reach", "bounce"];
+    if (far > 0.8) picks.push("stroll", "stroll", "stroll");
+    if (edge.id === "wall") picks.push(...PLAYS);
+    const id = picks[(Math.random() * picks.length) | 0];
+    // Not so late that it would put off falling asleep.
+    if (this.now - this.lastStir + (MOTIONS[id].dur ?? 5) > this.sleepAfter) return;
+    const stirred = this.lastStir;
+    this.play(id, d);
+    Object.assign(this.c.m, { a: x0, p: x0 + d * far });
+    this.alone = true;
+    this.lastStir = stirred;
+    this.aloneAt = this.now + (MOTIONS[id].dur ?? 5) + 4 + Math.random() * 9;
   }
 
   // Nothing else is going on that a game with the keyboard would get in the way of.
