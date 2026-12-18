@@ -103,9 +103,17 @@ export const REST = {
 };
 export const LEG = 0.36;
 
+const SWELL_REACH = 1.4; // squared
 const GLSL = /* glsl */ `
 uniform mat4 uB[17]; uniform vec4 uJ0; uniform vec4 uJ1;
+uniform vec4 uHit; uniform vec4 uPush; uniform vec4 uFar;
 attribute vec3 aLimb;
+// A critical's press: hollow about the contact (uHit: point, reach), swelling on the far side. Same as Character.dent.
+vec3 dent(vec3 p) {
+  vec3 h = p - uHit.xyz, r = p - uFar.xyz;
+  float a = max(0.0, 1.0 - dot(h, h) / (uHit.w * uHit.w)), b = max(0.0, 1.0 - dot(r, r) / ${SWELL_REACH.toFixed(3)});
+  return p + uPush.xyz * (uPush.w * a * a) + (r - uPush.xyz * dot(r, uPush.xyz)) * (uFar.w * b * b);
+}
 vec3 jelly(vec3 p) {
   float t = clamp(p.y / ${H.toFixed(3)}, -0.1, 1.25), a = uJ0.w * smoothstep(0.0, 1.1, t), c = cos(a), s = sin(a);
   p.xz = mat2(c, -s, s, c) * p.xz;
@@ -164,7 +172,7 @@ function inject(shader: Program, u: Record<string, IUniform>, colours: boolean, 
       int bi = int(aLimb.x + 0.5);
       mat4 m1 = uB[bi], m2 = uB[bi + 1];
       vec4 pL = mix(m1 * vec4(position, 1.0), m2 * vec4(position, 1.0), aLimb.z);
-      vec3 transformed = mix((uB[0] * vec4(jelly(pos), 1.0)).xyz, pL.xyz, aLimb.y);
+      vec3 transformed = dent(mix((uB[0] * vec4(jelly(pos), 1.0)).xyz, pL.xyz, aLimb.y));
       ${colours ? "vMask = aMask; vTop = aTop; vUp = position.y;" : ""}`,
     );
   if (shader.vertexShader.includes("#include <beginnormal_vertex>"))
@@ -172,8 +180,8 @@ function inject(shader: Program, u: Record<string, IUniform>, colours: boolean, 
       "#include <beginnormal_vertex>",
       /* glsl */ `
       vec3 t1 = normalize(abs(normal.y) < 0.9 ? cross(normal, vec3(0., 1., 0.)) : cross(normal, vec3(1., 0., 0.))), t2 = cross(normal, t1);
-      vec3 jp = jelly(position);
-      vec3 nB = mat3(uB[0]) * normalize(cross(jelly(position + t1 * 0.01) - jp, jelly(position + t2 * 0.01) - jp));
+      vec3 jp = dent((uB[0] * vec4(jelly(position), 1.0)).xyz);
+      vec3 nB = normalize(cross(dent((uB[0] * vec4(jelly(position + t1 * 0.01), 1.0)).xyz) - jp, dent((uB[0] * vec4(jelly(position + t2 * 0.01), 1.0)).xyz) - jp));
       int bn = int(aLimb.x + 0.5);
       vec3 nL = normalize(mix(mat3(uB[bn]) * normal, mat3(uB[bn + 1]) * normal, aLimb.z));
       vec3 objectNormal = normalize(mix(nB, nL, aLimb.y));`,
@@ -229,9 +237,8 @@ const A = v(),
   e1 = new Euler(0, 0, 0, "YXZ"),
   M = m4(),
   N = m4();
-const stretch = (a: Vector3, k: number, o: Matrix4) => {
-  const l = Math.min(1.35, 1 / Math.sqrt(k)),
-    d = k - l;
+const stretch = (a: Vector3, k: number, o: Matrix4, l = Math.min(1.35, 1 / Math.sqrt(k))) => {
+  const d = k - l;
   return o.set(
     l + d * a.x * a.x,
     d * a.x * a.y,
@@ -323,6 +330,12 @@ export class Character {
     tong: new Spring(),
   };
   readonly j = { ...REST_JELLY };
+  // A critical's press: the contact and the way in (both as modelled), and what is left of the body along it.
+  private blow: { at: Vector3; dir: Vector3 } | null = null;
+  readonly squash = new Spring(1);
+  private held = false;
+  /** How far the press has carried the contact, on the stage. */
+  readonly sink = new Vector3();
   nextBlink = 1.5;
   private c: CharSpec;
   private colors: Record<"base" | "a" | "b" | "blush", Color>;
@@ -330,6 +343,9 @@ export class Character {
     uB: { value: this.bones },
     uJ0: { value: new Vector4(1, 0, 0, 0) },
     uJ1: { value: new Vector4() },
+    uHit: { value: new Vector4(0, 0, 0, 1) },
+    uPush: { value: new Vector4() },
+    uFar: { value: new Vector4() },
     uFlat: { value: 0 },
     uHot: { value: 0 },
     uFlash: { value: 0 },
@@ -871,19 +887,110 @@ export class Character {
     );
   }
 
+  // A point of the body (as modelled) where the soft body has it now, on the stage.
+  private skin(x: number, y: number, z: number, out: Vector3) {
+    return this.dent(jellyCPU(this.j, x, y, z, out).applyMatrix4(this.body));
+  }
+
+  // The shader's dent(), for what is pinned to the skin.
+  private dent(p: Vector3) {
+    const { x: dx, y: dy, z: dz, w: push } = this.u.uPush.value,
+      h = this.u.uHit.value,
+      f = this.u.uFar.value;
+    if (!push && !f.w) return p;
+    const a = Math.max(0, 1 - ((p.x - h.x) ** 2 + (p.y - h.y) ** 2 + (p.z - h.z) ** 2) / h.w ** 2),
+      rx = p.x - f.x,
+      ry = p.y - f.y,
+      rz = p.z - f.z,
+      b = Math.max(0, 1 - (rx * rx + ry * ry + rz * rz) / SWELL_REACH),
+      along = rx * dx + ry * dy + rz * dz,
+      s = f.w * b * b,
+      k = push * a * a;
+    return p.set(
+      p.x + dx * k + (rx - dx * along) * s,
+      p.y + dy * k + (ry - dy * along) * s,
+      p.z + dz * k + (rz - dz * along) * s,
+    );
+  }
+
+  /** Where on the body a blow at `at` (on the stage) lands, and the way out of it there; both as modelled. */
+  contact(at: Vector3) {
+    const { x, y } = at.clone().applyMatrix4(N.copy(this.body).invert()),
+      side = Math.sign(x) || 1;
+    // From above on the head, from the side on a flank, otherwise from the front.
+    if (y > 0.98) return this.keycapPoint([x, 3, 0.15], [x, 0, 0.15]);
+    if (Math.abs(x) > 0.34) return this.keycapPoint([side * 3, y, 0.1], [0, y, 0.1]);
+    return this.keycapPoint([x, y, 3], [x, y, 0]);
+  }
+
+  /** A direction on the stage, as modelled. */
+  bodyDirection(d: Vector3) {
+    return d.transformDirection(N.copy(this.body).invert());
+  }
+
+  /** Holds the body pressed in at `at` going `dir` (see contact), `tall` of its depth left; it springs back after. */
+  press(at: Vector3, dir: Vector3, tall: number) {
+    this.blow = { at, dir };
+    this.squash.x = tall;
+    this.squash.v = 0;
+    this.held = true;
+  }
+
+  unpress() {
+    this.blow = null;
+    this.squash.x = 1;
+    this.squash.v = 0;
+  }
+
+  // Flattens the posed body along the blow, the far side and the feet staying put, and dents it at the contact.
+  private pressIn() {
+    this.sink.set(0, 0, 0);
+    const k = 1 - this.squash.x;
+    if (!this.blow) return;
+    if (!this.held && Math.abs(k) < 0.004 && Math.abs(this.squash.v) < 0.05) return this.unpress();
+    this.held = false;
+    const { at, dir } = this.blow,
+      B = this.body,
+      d = dir.clone().transformDirection(B),
+      up = new Vector3(0, 1, 0).transformDirection(B),
+      low = H / 2 + LEG,
+      reach = Math.abs(dir.x) * 0.95 + Math.abs(dir.y) * low + Math.abs(dir.z) * 0.85;
+    const contact = jellyCPU(this.j, at.x, at.y, at.z, new Vector3()).applyMatrix4(B),
+      was = contact.clone();
+    const far = this.bodyPoint(0, H / 2, 0).addScaledVector(d, reach);
+    const pivot = up.clone().multiplyScalar(-1).addScaledVector(d, up.dot(d)).multiplyScalar(low).add(far);
+    // From the front the depth it loses is not seen: there it spreads sideways and does not grow upwards.
+    const front = Math.abs(dir.z),
+      wide = 1 + k * (0.4 + 0.3 * front);
+    const flat = stretch(d, this.squash.x, m4(), wide);
+    const rise = up.clone().addScaledVector(d, -up.dot(d)).normalize();
+    flat.premultiply(stretch(rise, 1 - front * (1 - (1 - 0.15 * k) / wide), M, 1));
+    flat.premultiply(N.makeTranslation(pivot.x, pivot.y, pivot.z));
+    flat.multiply(N.makeTranslation(-pivot.x, -pivot.y, -pivot.z));
+    B.premultiply(flat);
+    this.bones[0].premultiply(flat);
+    for (const l of Object.values(this.limbs)) {
+      this.bones[l.i].premultiply(flat);
+      this.bones[l.i + 1].premultiply(flat);
+    }
+    contact.applyMatrix4(flat);
+    far.applyMatrix4(flat);
+    this.u.uHit.value.set(contact.x, contact.y, contact.z, 0.65);
+    this.u.uPush.value.set(d.x, d.y, d.z, 0.55 * k);
+    this.u.uFar.value.set(far.x, far.y, far.z, 0.3 * k);
+    this.sink.copy(this.dent(contact)).sub(was);
+  }
+
   // Matrix of the deformed body at a point given in body space.
   private frame(p: Vector3, out: Matrix4, normal?: Vector3) {
-    const j = this.j,
-      e = 0.02;
-    jellyCPU(j, p.x, p.y, p.z, A);
-    const o = C.copy(A);
+    const e = 0.02;
+    const o = C.copy(this.skin(p.x, p.y, p.z, A));
     const cols: number[] = [];
     for (let i = 0; i < 3; i++) {
-      jellyCPU(j, p.x + (i === 0 ? e : 0), p.y + (i === 1 ? e : 0), p.z + (i === 2 ? e : 0), A);
+      this.skin(p.x + (i === 0 ? e : 0), p.y + (i === 1 ? e : 0), p.z + (i === 2 ? e : 0), A);
       cols.push((A.x - o.x) / e, (A.y - o.y) / e, (A.z - o.z) / e);
     }
     out.set(cols[0], cols[3], cols[6], o.x, cols[1], cols[4], cols[7], o.y, cols[2], cols[5], cols[8], o.z, 0, 0, 0, 1);
-    out.premultiply(this.body);
     if (normal) {
       const n = normal,
         x = Bv.set(0, 1, 0).cross(n).normalize(),
@@ -1027,7 +1134,7 @@ export class Character {
     const z = n.clone().transformDirection(one).lerp(n.transformDirection(two), w).normalize();
     const x = A.set(0, 1, 0).cross(z).normalize().clone();
     out.makeBasis(x, z.clone().cross(x), z);
-    return out.setPosition(p.clone().applyMatrix4(one).lerp(p.applyMatrix4(two), w));
+    return out.setPosition(this.dent(p.clone().applyMatrix4(one).lerp(p.applyMatrix4(two), w)));
   }
 
   /** Where a hand is now; `s` -1 left, 1 right. */
@@ -1055,6 +1162,7 @@ export class Character {
 
   apply(p: Pose, dt: number) {
     this.time += dt;
+    this.u.uPush.value.w = this.u.uFar.value.w = 0; // limbs and ears are posed unpressed
     // Rigid body matrix: tilt about the base, flips about the middle.
     const B = this.body,
       cy = H * 0.5;
@@ -1106,6 +1214,7 @@ export class Character {
       S.mz.step(0, 6, 0.14, h);
       S.belly.step(0, 6.5, 0.13, h);
       S.rip.step(0, 9, 0.12, h);
+      if (!this.held) this.squash.step(1, 4.6, 0.2, h);
     }
     j.s = S.s.x = clamp(S.s.x, 0.4, 1.5);
     j.bx = clamp(S.bx.x, -0.95, 0.95);
@@ -1200,6 +1309,7 @@ export class Character {
       const tip = cat ? Q(Math.sin(w * 1.3) * 0.22, 0, Math.sin(w * 1.7) * 0.4 + p.wag * 0.5) : Q(0, 0, p.wag * 0.6);
       this.floppy("tail", tail, tip, cat ? 2.2 : 4.5, cat ? 0.3 : 0.18, d);
     }
+    this.pressIn();
     this.face(p, dt);
     for (const d of this.doctor) {
       this.frame(d.at, d.g.matrix);

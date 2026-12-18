@@ -137,7 +137,6 @@ export const hitStop = (outcome: Outcome, ko: boolean) =>
 
 /**
  * A critical's close-up, in real seconds: the scene runs at `scale` from `lead` before the landing, stands still for
- * its hitStop, and stays that slow for `press` while the character is squashed. After that one of the ends.
+ * its hitStop, and stays that slow for `press` while the character is squashed. After that, `end`: off and back.
  */
-export const CRIT_SHOW = { scale: 0.25, lead: 0.2, press: 0.6, end: { fly: 1.3, boing: 0.85 } };
-export type CritEnd = keyof typeof CRIT_SHOW.end;
+export const CRIT_SHOW = { scale: 0.25, lead: 0.2, press: 0.6, end: 1.3 };

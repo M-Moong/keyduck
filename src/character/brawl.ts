@@ -8,7 +8,7 @@ import { MOTIONS, type Cue, type MotionId } from "./motions";
 import type { Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 import type { Show } from "./show";
-import { CRIT_SHOW, hitStop, pickStyle, STYLES, swingK, type CritEnd, type Style } from "./strikes";
+import { CRIT_SHOW, hitStop, pickStyle, STYLES, swingK, type Style } from "./strikes";
 import { aim, MOVES } from "./swing";
 import { bruise, glove, makeWeapon, swelling } from "./weapons";
 
@@ -28,7 +28,6 @@ const IMPACT = 0.2; // seconds of swing, unless its style takes another
 const AFTER = 0.34; // the weapon stays this long after it landed
 const AIR = 6; // copies of a thrown weapon; beyond that the oldest is thrown again
 const FLIGHT = 1.15;
-const HOP = 0.55; // the other end of a critical: up from the spot and down again
 const DODGE_TIME = 0.75;
 const MARKS = 14; // seconds a bump or bruise stays
 const { sin, cos, abs, PI, max, min } = Math;
@@ -53,7 +52,7 @@ interface Reaction {
   style?: Style;
   outcome: Outcome;
   combo: number;
-  end?: "press" | CritEnd; // a critical with its close-up: squashed, then how it ends
+  end?: "press" | "fly"; // a critical with its close-up: squashed, then off and back
 }
 
 export class Brawl {
@@ -61,10 +60,14 @@ export class Brawl {
   onReport?: (r: Report) => void;
   calm = false;
   freeze = 0;
-  /** How a critical's close-up ends; the dev panel switches it. */
-  ending: CritEnd = "fly";
-  // A critical on its way or being shown; `left` is in real seconds.
-  private crit: { swing: Swing; ko: boolean; phase: "coming" | "press" | "end"; left: number } | null = null;
+  // A critical on its way or being shown; `left` is in real seconds, `spot` where it presses and which way.
+  private crit: {
+    swing: Swing;
+    ko: boolean;
+    phase: "coming" | "press" | "end";
+    left: number;
+    spot: { p: Vector3; dir: Vector3 };
+  } | null = null;
   private now = 0;
   private swings: Swing[] = []; // one swung weapon at a time, or any number of thrown ones
   private last: Partial<Record<Weapon, string>> = {}; // each weapon's latest style, not to be repeated
@@ -129,6 +132,7 @@ export class Brawl {
     this.hits.reset();
     this.clear();
     this.react = this.dodge = this.crit = null;
+    this.show.ch?.unpress();
     this.rub.on = false;
     this.rub.k = this.rub.t = 0;
     this.tears = this.freeze = this.gloved = this.lumpLeft = this.patchLeft = 0;
@@ -161,7 +165,13 @@ export class Brawl {
     const style = STYLES[weapon].find((s) => s.id === only) ?? pickStyle(weapon, x, y, r.combo, this.last[weapon]);
     this.last[weapon] = style.id;
     const from = abs(x) < 0.12 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(x);
-    const click = ch.bodyPoint(clamp((x + 1) / 2) * 1.5 - 0.75, 0.75 + max(-0.6, min(y, 1)) * 0.65, 1.05);
+    const closeUp = r.outcome === "crit" && !this.calm;
+    let click = ch.bodyPoint(clamp((x + 1) / 2) * 1.5 - 0.75, 0.75 + max(-0.6, min(y, 1)) * 0.65, 1.05);
+    // A critical is aimed at the skin itself, so that the press is under the weapon.
+    if (closeUp) {
+      const { p, n } = ch.contact(click);
+      click = ch.bodyPoint(...p.addScaledVector(n, 0.1).toArray());
+    }
     const at = aim(style.id, ch, x, from, click);
     const typing = show.typing;
     // Out of the way while the weapon is still coming.
@@ -169,7 +179,6 @@ export class Brawl {
       this.react = null;
       this.dodge = { t: 0, push: -from };
     }
-    const closeUp = r.outcome === "crit" && !this.calm;
     // A swung blow before is cut short, felt at once if it had not landed, and its time stop with it. Thrown ones
     // fly on beside a new throw, but not beside a critical: that one has the scene to itself.
     for (const s of [...this.swings])
@@ -226,7 +235,15 @@ export class Brawl {
       this.onReport?.({ type: "hit", weapon, typing, x: px, y: py, ...r });
     };
     this.swings.push(swing);
-    if (closeUp) this.crit = { swing, ko: r.ko, phase: "coming", left: 0 };
+    if (closeUp) {
+      // In where it lands, tilted by the way the weapon comes (its path just before the landing).
+      const spot = ch.contact(at);
+      const path = (k: number) => (MOVES[style.id]({ g, at, from, n: 0, k, u: 0 }), g.position.clone());
+      const before = path(0.85);
+      const come = ch.bodyDirection(path(1).sub(before).normalize());
+      const dir = spot.n.negate().addScaledVector(come, 0.3).normalize();
+      this.crit = { swing, ko: r.ko, phase: "coming", left: 0, spot: { p: spot.p, dir } };
+    }
     // A handful: the others follow the first, which alone is the hit.
     if (THROWN.has(weapon))
       (style.beats ?? []).forEach((wait, i) => {
@@ -268,8 +285,8 @@ export class Brawl {
   // The press is over: at full speed again, on to the end.
   private letUp(c: NonNullable<Brawl["crit"]>) {
     c.phase = "end";
-    c.left = CRIT_SHOW.end[this.ending];
-    if (this.react) Object.assign(this.react, { t: 0, end: this.ending });
+    c.left = CRIT_SHOW.end;
+    if (this.react) Object.assign(this.react, { t: 0, end: "fly" });
     this.flew = false;
     if (c.ko) this.show.fall();
   }
@@ -661,13 +678,12 @@ export class Brawl {
     }
 
     if (r.end === "press") {
-      // Squashed flat: further and further down, trembling at the bottom. The spring is held there, so that it
-      // bounces up when let go.
+      // Pressed in where it was hit: further and further, trembling at the end. It is held there, so that it
+      // bounces back when let go.
       const u = 1 - this.crit!.left / CRIT_SHOW.press;
       const tall = lerp(0.78, 0.48, smooth(0, 0.8, u)) + sin(u * 90) * 0.012 * smooth(0.6, 1, u);
-      p.sq = tall - 1;
-      c.ch.sp.s.x = tall;
-      c.ch.sp.s.v = 0;
+      const { spot } = this.crit!;
+      c.ch.press(spot.p, spot.dir, tall);
       p.roll -= d * 0.08 * smooth(0, 0.5, u);
       p.happy = p.tongue = 0;
       p.squint = p.mouth = 1;
@@ -678,13 +694,11 @@ export class Brawl {
     const crit = r.outcome === "crit";
     const strong = crit || r.combo >= 5;
     const ow = t < (crit ? 0.5 : 0.28);
-    const boing = r.end === "boing";
-    const air = boing ? HOP : FLIGHT;
-    const flying = crit && !this.calm && !boing && t < FLIGHT;
+    const flying = crit && !this.calm && t < FLIGHT;
     // In the air the feet go with the body; set before any shift, or they would stay behind like rubber bands.
     if (flying) p.fb = 1;
     // Shoved to the other side and back.
-    const shove = boing ? 0 : smooth(0, 0.05, t) * smooth(crit ? 0.9 : 0.6, 0.05, t) * soft;
+    const shove = smooth(0, 0.05, t) * smooth(crit ? 0.9 : 0.6, 0.05, t) * soft;
     const give = r.style?.give ?? {};
     shift(p, d * 0.28 * shove * (give.side ?? 1), shove * (give.y ?? 0));
     p.roll -= d * 0.2 * shove * (give.roll ?? 1);
@@ -706,26 +720,14 @@ export class Brawl {
         p.hbL = p.hbR = 1;
       }
     }
-    if (boing) {
-      // Springs up where it stands, and once more, lower.
-      p.fb = 1;
-      shift(p, 0, 0.9 * bump(t / HOP) + 0.22 * bump((t - HOP) / 0.28));
-      p.sq += 0.18 * bump(t / HOP);
-      if (!hurt && !typing && t < HOP) {
-        p.hLy = p.hRy = 1.4;
-        p.hLx = -1.25;
-        p.hRx = 1.25;
-        p.hbL = p.hbR = 1;
-      }
-    }
-    if (crit && !this.calm && !this.flew && t >= air) {
+    if (crit && !this.calm && !this.flew && t >= FLIGHT) {
       this.flew = true;
       c.fx.dust(p.x, 0, 0.3, 14, 1.4);
       c.ch.kick("s", -5);
       c.shake(0.08);
     }
     if (hurt) return;
-    if (ow || (crit && t < air)) {
+    if (ow || (crit && t < FLIGHT)) {
       p.happy = 0;
       p.squint = 1;
       p.mouth = crit ? 1 : 0.75;
@@ -824,7 +826,7 @@ export class Brawl {
       const press = this.crit?.phase === "press" && s.style === this.crit.swing.style;
       const held = press && !THROWN.has(s.id);
       MOVES[s.style.id]({ g: s.g, at: s.at, from: s.from, n: s.n, k: held ? 1 : k, u: held ? 0 : max(0, u) });
-      if (press) s.g.position.y -= s.at.y * max(0, 1 - this.show.ch.sp.s.x);
+      if (press) s.g.position.add(this.show.ch.sink);
       if (s.land && u >= 0) {
         const land = s.land;
         s.land = null;

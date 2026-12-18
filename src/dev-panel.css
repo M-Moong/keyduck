@@ -50,9 +50,6 @@ body:has(> #devpanel) > .app {
   background: var(--track);
   font-size: 11px;
 }
-#devpanel button[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 2px var(--sub);
-}
 #devpanel strong {
   flex-basis: 100%;
   margin: 0 -10px;

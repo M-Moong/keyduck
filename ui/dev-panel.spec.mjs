@@ -47,8 +47,6 @@ const reached = ([act, before]) => {
       return b.react?.weapon === a && b.react.outcome === "crit";
     case "critnow":
       return b.react?.outcome === "crit";
-    case "end":
-      return b.ending === a && b.react?.outcome === "crit";
     case "style":
       return b.react?.weapon === a && b.react.style.id === c;
     case "combo":

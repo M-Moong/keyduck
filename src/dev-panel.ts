@@ -10,7 +10,7 @@ import type { Marks } from "./character/marks";
 import { COLLAPSES, type Blown } from "./character/rest";
 import type { Show } from "./character/show";
 import type { Stage } from "./character/stage";
-import { STYLES, type CritEnd } from "./character/strikes";
+import { STYLES } from "./character/strikes";
 import * as wounds from "./character/wounds";
 
 export interface DevHooks {
@@ -347,14 +347,6 @@ export function mountDevPanel(h: DevHooks) {
   const hit = (weapon: Weapon, outcome?: Outcome, opts?: Parameters<typeof blow>[3], ms = 2500) =>
     play(ms, (show) => blow(show, weapon, outcome, opts));
   const critNow = () => hit(stage.tool === "pet" ? "hand" : stage.tool, "crit", {}, 3500);
-  // Which end a critical's close-up has, on this window; then one, to see it.
-  const ending = (end: CritEnd) => {
-    if (!inside.show) return;
-    inside.show.brawl.ending = end;
-    for (const b of document.querySelectorAll<HTMLButtonElement>('#devpanel [data-act^="end:"]'))
-      b.setAttribute("aria-pressed", String(b.dataset.act === `end:${end}`));
-    critNow();
-  };
   const knockOut = (then?: (show: Show) => void, ms = 13_000) =>
     play(ms, (show) => {
       keep(show);
@@ -517,14 +509,7 @@ export function mountDevPanel(h: DevHooks) {
         ["counter", "반격 (고양이)", () => hit("hand", "counter")],
       ],
     ],
-    [
-      "크리티컬",
-      [
-        ["critnow", "크리티컬 바로 일으키기", critNow],
-        ["end:fly", "끝 (가) 날아갔다 돌아오기", () => ending("fly")],
-        ["end:boing", "끝 (나) 띠용 튀어 오르기", () => ending("boing")],
-      ],
-    ],
+    ["크리티컬", [["critnow", "크리티컬 바로 일으키기", critNow]]],
     [
       "타격 방식",
       WEAPONS.flatMap((w) =>
@@ -642,7 +627,6 @@ export function mountDevPanel(h: DevHooks) {
       const b = el("button", label);
       b.type = "button";
       b.dataset.act = id;
-      if (id.startsWith("end:")) b.setAttribute("aria-pressed", String(id === "end:fly"));
       b.addEventListener("click", () => {
         pressed = b;
         run();
