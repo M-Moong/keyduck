@@ -376,9 +376,11 @@ export class Stage {
     const id = meshOf(look);
     const gone = () => this.look !== look || show.st.r.domElement !== this.canvas;
     const soft = !calm.matches;
+    // Other ears on the same own character change only its body, without the keycap turning.
+    const ears = this.on?.startsWith("own-") && id.startsWith("own-") && this.on !== id;
     if (this.show === show && this.on !== id) {
       this.on = id;
-      if (soft) show.leave(look.character, look.own?.color);
+      if (soft && !ears) show.leave(look.character, look.own?.color);
       this.wake();
     }
     let ch: Character;
@@ -411,6 +413,9 @@ export class Stage {
       show.draw();
       this.host.classList.add("live");
       if (this.look !== look) void this.dress(); // so may the choice
+    } else if (show.ch !== ch && show.ch.own && look.own && !show.away) {
+      this.wearFace(ch);
+      show.character(ch);
     } else if (show.ch !== ch || show.away) {
       if (soft) {
         this.wearFace(ch);

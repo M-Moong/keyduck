@@ -63,6 +63,8 @@ const mix = (hex: string, to: number, k: number) =>
     )
     .join("");
 
+const palette = (auto: string) => [auto, mix(auto, 255, 0.55), mix(auto, 0, 0.3), "#8f86c9", "#ffd21a", "#7cc6a4"];
+
 export class Maker {
   private draft: Draft | null = null;
   private step: Step = 2;
@@ -71,9 +73,12 @@ export class Maker {
   private sure = false; // Delete was pressed once
   private run = 0; // a photo that takes long to open loses to anything done since
   private thumb = "";
+  private swatches: string[] = []; // the colours offered for the saved photo
+  private home: [HTMLElement, HTMLElement]; // where the colour and the ears and extra sit while it is made
 
   constructor(private page: Page) {
     const file = $("own-file") as HTMLInputElement;
+    this.home = [$("own-swatches").parentElement!, $("own-parts").parentElement!];
     const choose = () => file.click();
     file.addEventListener("change", () => {
       const f = file.files?.[0];
@@ -189,9 +194,19 @@ export class Maker {
     this.render();
   }
 
-  private change(part: Partial<Draft>) {
-    Object.assign(this.draft!, part);
-    this.show();
+  /** A choice of colour, ears or extra: on the draft while one is made, else on the saved character at once. */
+  private change(part: Partial<Pick<Draft, "color" | "ears" | "deco">>) {
+    const d = this.draft;
+    if (d) {
+      Object.assign(d, part);
+      return this.show();
+    }
+    const s = this.page.settings();
+    if (!s.picture) return;
+    // The animal follows the ears, as when it is made.
+    const ears = part.ears;
+    const character = ears === "floppy" ? "dog" : ears === "pointy" ? "cat" : s.character;
+    void this.page.save({ ...s, character, picture: { ...s.picture, ...part } });
   }
 
   private go(step: Step) {
@@ -216,7 +231,7 @@ export class Maker {
       }
       this.note = null;
       const auto = photoColor(this.source(d), d.region);
-      d.swatches = [auto, mix(auto, 255, 0.55), mix(auto, 0, 0.3), "#8f86c9", "#ffd21a", "#7cc6a4"];
+      d.swatches = palette(auto);
       const kept = d.saved ? this.page.settings().picture?.color : "";
       if (kept && !d.swatches.includes(kept)) d.swatches[5] = kept;
       d.color ||= kept || auto;
@@ -375,30 +390,40 @@ export class Maker {
       $("own-delete").classList.toggle("danger", this.sure);
       void this.drawThumb();
     } else this.thumb = "";
+    if (!p) this.swatches = [];
+    // The colour, ears and extra are one set of buttons: under the saved character, or in the steps while one is made.
+    const [sw, parts] = [$("own-swatches"), $("own-parts")];
+    const spot = d ? this.home : [$("own-look"), $("own-look")];
+    if (sw.parentElement !== spot[0]) spot[0].append(sw);
+    if (parts.parentElement !== spot[1]) spot[1].append(parts);
+    sw.hidden = !d && !this.swatches.length;
+    const now = d ?? (p && { ...p, ears: p.ears || earsFor(this.page.settings().character), swatches: this.swatches });
+    if (!now) return;
+    const color = d ? d.color : p!.color || this.swatches[0];
+    for (const b of document.querySelectorAll<HTMLButtonElement>("[data-own-ears]"))
+      b.setAttribute("aria-pressed", String(b.dataset.ownEars === now.ears));
+    for (const b of document.querySelectorAll<HTMLButtonElement>("[data-own-deco]"))
+      b.setAttribute("aria-pressed", String(b.dataset.ownDeco === now.deco));
+    $("own-swatches").replaceChildren(
+      ...now.swatches.map((c, i) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "own-swatch";
+        b.style.background = c;
+        b.setAttribute("aria-label", t("ownSwatch", { n: String(i + 1) }));
+        b.setAttribute("aria-pressed", String(c === color));
+        b.addEventListener("click", () => this.change({ color: c }));
+        return b;
+      }),
+    );
     if (!d) return;
     setText("own-back", t(step === 2 ? "ownOther" : "ownBack"));
     setText("own-next", t(NEXT[step]));
     $("own-bg").hidden = !d.cut;
     for (const b of document.querySelectorAll<HTMLButtonElement>("[data-own-bg]"))
       b.setAttribute("aria-pressed", String((b.dataset.ownBg === "off") === d.useCut));
-    for (const b of document.querySelectorAll<HTMLButtonElement>("[data-own-ears]"))
-      b.setAttribute("aria-pressed", String(b.dataset.ownEars === d.ears));
-    for (const b of document.querySelectorAll<HTMLButtonElement>("[data-own-deco]"))
-      b.setAttribute("aria-pressed", String(b.dataset.ownDeco === d.deco));
     $("own-crop").setAttribute("aria-label", t("ownDrag"));
     if (step === 2 && !this.busy) this.drawOval(d);
-    $("own-swatches").replaceChildren(
-      ...d.swatches.map((color, i) => {
-        const b = document.createElement("button");
-        b.type = "button";
-        b.className = "own-swatch";
-        b.style.background = color;
-        b.setAttribute("aria-label", t("ownSwatch", { n: String(i + 1) }));
-        b.setAttribute("aria-pressed", String(color === d.color));
-        b.addEventListener("click", () => this.change({ color }));
-        return b;
-      }),
-    );
     if (step === 5 && d.art) ($("own-art") as HTMLImageElement).src = d.art.toDataURL();
   }
 
@@ -411,6 +436,10 @@ export class Maker {
     if (this.thumb !== key || !photo) return;
     const art = stickerArt(photo, p.region ?? oldRegion(photo, p));
     if (art) ($("own-thumb") as HTMLImageElement).src = art.toDataURL();
+    const auto = photoColor(photo, p.region ?? oldRegion(photo, p));
+    this.swatches = palette(auto);
+    if (p.color && !this.swatches.includes(p.color)) this.swatches[5] = p.color;
+    this.render();
   }
 }
 

@@ -217,6 +217,37 @@ test("a picture saved by 1.4 comes on as a sticker, can be edited, left, taken a
   await expect.poll(() => worn(page)).toBeNull();
 });
 
+test("a saved character's colour, ears and extra change at once, without making it again", async ({ page }) => {
+  await open(page, "&pic&char=cat");
+  await panel(page);
+  await expect(page.locator(".own-swatch")).toHaveCount(6);
+  await page.evaluate(() => {
+    const show = window.__stage.show;
+    window.__left = 0;
+    const leave = show.leave.bind(show);
+    show.leave = (...a) => (window.__left++, leave(...a));
+  });
+  await page.click('.own-swatch[aria-label="색 4"]');
+  await page.click('[data-own-ears="floppy"]');
+  await page.click('[data-own-deco="bow"]');
+  await expect.poll(() => worn(page)).toMatchObject({ ears: "floppy", deco: "bow" });
+  const now = (await saved(page)).picture;
+  expect(now).toMatchObject({ id: 1, ears: "floppy", deco: "bow", on: true });
+  expect(now.color).toBe("#8f86c9");
+  expect((await saved(page)).character).toBe("dog");
+  expect(await page.evaluate(() => window.__left)).toBe(0); // no keycap turning for the ears
+  await expect(page.locator('[data-own-ears="floppy"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#own-thumb")).toHaveAttribute("src", /^data:image\/png/);
+
+  // Making it anew: the same buttons are in the steps, not twice.
+  await page.click("#own-edit");
+  await expect(page.locator("[data-own-ears='floppy']")).toHaveCount(1);
+  await expect(page.locator("#own-saved [data-own-ears]")).toHaveCount(0);
+  await page.click("#own-cancel");
+  await expect(page.locator("#own-saved [data-own-ears='floppy']")).toHaveCount(1);
+  await expect(page.locator('.own-swatch[aria-label="색 4"]')).toHaveAttribute("aria-pressed", "true");
+});
+
 // A PNG of one grey colour, large in pixels and small in bytes.
 function png(w, h) {
   const chunk = (type, data) => {

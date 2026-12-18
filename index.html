@@ -379,6 +379,7 @@
                 <button id="own-new" class="chip" type="button" data-i18n="ownNew"></button>
                 <button id="own-delete" class="chip" type="button"></button>
               </div>
+              <div id="own-look" class="own-part"></div>
               <button id="own-use" class="own-main" type="button" data-i18n="ownUse"></button>
             </div>
             <div id="own-steps" class="own-part" hidden>
@@ -399,22 +400,24 @@
                   </div>
                 </div>
               </div>
-              <div data-own-step="3" id="own-swatches" class="own-swatches"></div>
-              <div data-own-step="4" class="own-part">
-                <div class="own-choice">
-                  <span data-i18n="ownEars"></span>
-                  <div class="seg">
-                    <button type="button" data-own-ears="pointy" data-i18n="ownPointy"></button>
-                    <button type="button" data-own-ears="floppy" data-i18n="ownFloppy"></button>
-                    <button type="button" data-own-ears="none" data-i18n="ownNoEars"></button>
+              <div data-own-step="3"><div id="own-swatches" class="own-swatches"></div></div>
+              <div data-own-step="4">
+                <div id="own-parts" class="own-part">
+                  <div class="own-choice">
+                    <span data-i18n="ownEars"></span>
+                    <div class="seg">
+                      <button type="button" data-own-ears="pointy" data-i18n="ownPointy"></button>
+                      <button type="button" data-own-ears="floppy" data-i18n="ownFloppy"></button>
+                      <button type="button" data-own-ears="none" data-i18n="ownNoEars"></button>
+                    </div>
                   </div>
-                </div>
-                <div class="own-choice">
-                  <span data-i18n="ownDeco"></span>
-                  <div class="seg">
-                    <button type="button" data-own-deco="bow" data-i18n="ownBow"></button>
-                    <button type="button" data-own-deco="sprout" data-i18n="ownSprout"></button>
-                    <button type="button" data-own-deco="" data-i18n="ownNoDeco"></button>
+                  <div class="own-choice">
+                    <span data-i18n="ownDeco"></span>
+                    <div class="seg">
+                      <button type="button" data-own-deco="bow" data-i18n="ownBow"></button>
+                      <button type="button" data-own-deco="sprout" data-i18n="ownSprout"></button>
+                      <button type="button" data-own-deco="" data-i18n="ownNoDeco"></button>
+                    </div>
                   </div>
                 </div>
               </div>
