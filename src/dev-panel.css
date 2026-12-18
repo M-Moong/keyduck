@@ -76,7 +76,12 @@ body:has(> #devpanel) > .app {
   color: #fff;
   font-weight: 700;
 }
-/* The settings sheet ends where the panel begins, so neither lies over the other. */
+/* The settings sheet is as tall as the app and scrolls with it, so it ends where the panel begins. */
+body:has(> #devpanel) {
+  position: relative;
+}
 body:has(> #devpanel) > .side {
-  bottom: 280px;
+  position: absolute;
+  bottom: auto;
+  height: max(700px, 100dvh - 280px);
 }

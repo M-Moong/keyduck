@@ -70,7 +70,7 @@ test("a layout or a character picked in the panel shows at once, behind it", asy
   await expect.poll(() => page.evaluate(() => window.__stage.show.ch.id)).toBe("cat");
 });
 
-test("the dashboard keeps its size next to the panel; with no room the panel covers part of it", async ({ page }) => {
+test("the dashboard keeps its size next to the panel", async ({ page }) => {
   await resize(page, 880, 740);
   await open(page);
   const app = () => rectOf(page, ".app");
@@ -83,16 +83,39 @@ test("the dashboard keeps its size next to the panel; with no room the panel cov
   const side = await rectOf(page, "#settings");
   expect(side.l).toBe(before.r);
   expect(side.r).toBe(880 + 360);
-  // No room: the window stays as it is, and the panel is over the dashboard.
-  await page.setViewportSize({ width: 880, height: 712 });
-  const covered = await rectOf(page, "#settings");
-  expect(covered.r).toBe(880);
-  expect(covered.l).toBe(880 - 360);
-  expect(await app()).toEqual(before);
   await page.click("#close-settings");
   await expect(page.locator("#settings")).toBeHidden();
   await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--base-w"))).toBe("");
 });
+
+for (const layout of ["default", "hud"]) {
+  test(`a window resized with the settings open keeps the layout: ${layout}`, async ({ page }) => {
+    await resize(page, 880, 740);
+    await open(page, `&layout=${layout}`);
+    await page.evaluate(() => document.querySelector("#devpanel")?.remove());
+    await page.click("#open-settings");
+    await resize(page, 1240, 740); // the window grows by the panel
+    for (const [w, h] of [
+      [1600, 1000],
+      [1160, 700],
+      [1240, 1100],
+      [880, 740], // too narrow for both: the panel covers part of the smallest dashboard
+      [1400, 800],
+    ]) {
+      await resize(page, w, h);
+      // the page hears of the new size a frame later
+      await expect.poll(async () => (await rectOf(page, ".app")).r).toBe(Math.max(800, w - 360));
+      await settled(page);
+      const side = await rectOf(page, "#settings");
+      expect([side.l, side.r, side.t, side.b]).toEqual([w - 360, w, 0, h - 28]);
+      // the HUD keeps its gear in the corner of the window, under the panel, which has its own close button
+      if (layout === "default") expect((await rectOf(page, "#open-settings")).r).toBeLessThanOrEqual(side.l);
+    }
+    await page.click("#close-settings");
+    await settled(page);
+    expect((await rectOf(page, ".app")).r).toBe(1400);
+  });
+}
 
 test("the game HUD uses the same panel", async ({ page }) => {
   await open(page, "&layout=hud");

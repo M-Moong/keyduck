@@ -113,6 +113,7 @@ const root = document.documentElement;
 const VIEWS: View[] = ["onboarding", "dashboard"];
 const SIDE_TABS: SideTab[] = ["look", "overlay", "general"];
 const PANEL_W = 360; // the settings panel, in CSS pixels
+const MIN_W = 800; // the smallest window (tauri.conf.json)
 const IDLE_MS = 6000;
 const AWAY_MS = 300_000; // a pause this long is a real break
 const SAY_GAP = 45_000; // minimum gap between any two bubble lines
@@ -188,6 +189,22 @@ function showSideTab(tab: SideTab) {
   }
 }
 
+let grown = 0; // CSS pixels the window was made wider by for the panel
+
+// A window resized with the panel open: the dashboard takes the new width, less what the window grew by. Never
+// narrower than the smallest window, so the panel covers part of it instead.
+function fitSide() {
+  if (!sideOpen || !root.hasAttribute("data-side") || root.hasAttribute("data-glide")) return;
+  const base = Math.max(Math.min(MIN_W, innerWidth), innerWidth - grown);
+  setBase(base);
+  root.style.setProperty("--cover", `${Math.max(0, base + PANEL_W - innerWidth)}px`);
+}
+
+function setBase(width: number) {
+  root.style.setProperty("--base-w", `${width}px`);
+  root.style.setProperty("--vw", `${width / 100}px`);
+}
+
 // The settings panel grows the window to the right by its width (drawer.rs). The dashboard keeps its width meanwhile.
 async function setSide(open: boolean, tab?: SideTab) {
   if (tab) showSideTab(tab);
@@ -195,15 +212,13 @@ async function setSide(open: boolean, tab?: SideTab) {
   sideOpen = open;
   if (!open) maker.cancel();
   const call = ++sideCall;
-  if (open && !root.style.getPropertyValue("--base-w")) {
-    root.style.setProperty("--base-w", `${innerWidth}px`);
-    root.style.setProperty("--vw", `${innerWidth / 100}px`);
-  }
+  if (open && !root.style.getPropertyValue("--base-w")) setBase(innerWidth);
   $("open-settings").setAttribute("aria-expanded", String(open));
   // The panel moves when the window starts to, not before: otherwise it lies over the dashboard meanwhile.
   const started = new Channel<number>((cover) => {
     if (call !== sideCall) return;
     if (open) {
+      grown = PANEL_W - cover;
       root.style.setProperty("--cover", `${cover}px`);
       $("settings").getBoundingClientRect(); // styles apply here, so the slide starts from this cover
     }
@@ -1051,6 +1066,7 @@ function bindUi() {
     if (sideOpen) say("settings", true);
   });
   $("close-settings").addEventListener("click", () => void setSide(false));
+  addEventListener("resize", fitSide);
   document.querySelectorAll<HTMLButtonElement>("[data-stab]").forEach((b, i, all) => {
     b.addEventListener("click", () => showSideTab(b.dataset.stab as SideTab));
     b.addEventListener("keydown", (e) => {

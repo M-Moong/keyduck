@@ -10,6 +10,7 @@ use tauri::{ipc::Channel, AppHandle, Manager, PhysicalPosition, PhysicalSize, St
 
 use crate::placement::{self, Area};
 
+const MIN_WIDTH: f64 = 800.0; // tauri.conf.json
 const FRAMES: u32 = 14;
 const FRAME: Duration = Duration::from_millis(16);
 
@@ -49,8 +50,12 @@ pub async fn set_side_panel(
         let from = window.outer_position().map_err(|e| e.to_string())?;
         (from, window.inner_size().map_err(|e| e.to_string())?, *grown)
     };
-    // Where the window would be without the panel.
-    let base = (from.x as f64 + grown.0, size.width as f64 - grown.1);
+    let scale = window.scale_factor().map_err(|e| e.to_string())?;
+    // Where the window would be without the panel. A window the user made narrower meanwhile is not shrunk below
+    // the smallest one.
+    let base_w = placement::without_panel(size.width as f64, grown.1, MIN_WIDTH * scale);
+    let grown = (grown.0, size.width as f64 - base_w);
+    let base = (from.x as f64 + grown.0, base_w);
     let to = if open {
         let monitor = window
             .current_monitor()
@@ -71,13 +76,12 @@ pub async fn set_side_panel(
             w: (base.1 + frame).round() as i32,
             h: outer.height as i32,
         };
-        let need = (width * window.scale_factor().map_err(|e| e.to_string())?).round() as i32;
+        let need = (width * scale).round() as i32;
         let (shift, added) = placement::widen_window(work, win, need);
         (shift as f64, added as f64)
     } else {
         (0.0, 0.0)
     };
-    let scale = window.scale_factor().map_err(|e| e.to_string())?;
     let _ = started.send((width - to.1 / scale).max(0.0));
     std::thread::sleep(FRAME); // the page puts the panel in place before the first step
 
