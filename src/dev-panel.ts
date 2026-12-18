@@ -346,12 +346,14 @@ export function mountDevPanel(h: DevHooks) {
 
   const hit = (weapon: Weapon, outcome?: Outcome, opts?: Parameters<typeof blow>[3], ms = 2500) =>
     play(ms, (show) => blow(show, weapon, outcome, opts));
-  // Which end a critical's close-up has, on this window.
+  const critNow = () => hit(stage.tool === "pet" ? "hand" : stage.tool, "crit", {}, 3500);
+  // Which end a critical's close-up has, on this window; then one, to see it.
   const ending = (end: CritEnd) => {
     if (!inside.show) return;
     inside.show.brawl.ending = end;
     for (const b of document.querySelectorAll<HTMLButtonElement>('#devpanel [data-act^="end:"]'))
       b.setAttribute("aria-pressed", String(b.dataset.act === `end:${end}`));
+    critNow();
   };
   const knockOut = (then?: (show: Show) => void, ms = 13_000) =>
     play(ms, (show) => {
@@ -518,7 +520,7 @@ export function mountDevPanel(h: DevHooks) {
     [
       "크리티컬",
       [
-        ["critnow", "크리티컬 바로 일으키기", () => hit(stage.tool === "pet" ? "hand" : stage.tool, "crit", {}, 3500)],
+        ["critnow", "크리티컬 바로 일으키기", critNow],
         ["end:fly", "끝 (가) 날아갔다 돌아오기", () => ending("fly")],
         ["end:boing", "끝 (나) 띠용 튀어 오르기", () => ending("boing")],
       ],

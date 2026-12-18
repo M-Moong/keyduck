@@ -103,15 +103,36 @@ test("over the desktop it comes a little less close", async ({ page }) => {
   expect(await page.evaluate(() => window.__stage.show.closeUp)).toBe(1.1);
 });
 
-test("the dev panel switches the end and brings on a critical at once", async ({ page }) => {
+test("each end button of the dev panel brings on a critical with that end, and so does the one after it", async ({
+  page,
+}) => {
   await open(page);
   const click = (act) => page.evaluate((a) => document.querySelector(`#devpanel [data-act="${a}"]`).click(), act);
+  // How far it goes back and up through the end, from the press on.
+  const seen = () =>
+    page.evaluate(async () => {
+      const { show } = window.__stage;
+      const out = { z: 0, y: 0 };
+      while (show.brawl.locked) {
+        const end = show.brawl.react?.end;
+        if (end && end !== "press") {
+          out.end = end;
+          out.z = Math.min(out.z, show.pose.z);
+          out.y = Math.max(out.y, show.pose.y);
+        }
+        await new Promise(requestAnimationFrame);
+      }
+      return out;
+    });
   await expect(page.locator('#devpanel [data-act="end:fly"]')).toHaveAttribute("aria-pressed", "true");
   for (const end of ["boing", "fly"]) {
-    await click(`end:${end}`);
-    await expect(page.locator(`#devpanel [data-act="end:${end}"]`)).toHaveAttribute("aria-pressed", "true");
-    await click("critnow");
-    await page.waitForFunction((e) => window.__stage.show.brawl.react?.end === e, end, { polling: 50 });
+    for (const act of [`end:${end}`, "critnow"]) {
+      await click(act);
+      const r = await seen();
+      expect([act, r.end, r.z < -2], act).toEqual([act, end, end === "fly"]);
+      if (end === "boing") expect(r.y, act).toBeGreaterThan(0.6);
+      await expect(page.locator(`#devpanel [data-act="end:${end}"]`)).toHaveAttribute("aria-pressed", "true");
+    }
   }
 });
 
