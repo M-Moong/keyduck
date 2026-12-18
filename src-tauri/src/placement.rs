@@ -113,6 +113,11 @@ pub fn widen_window(work: Area, win: Area, need: i32) -> (i32, i32) {
     (shift, need.min(free + shift).max(0))
 }
 
+/// The window's width once the panel's `added` pixels are taken off again, but not below `min`, nor wider than now.
+pub fn without_panel(width: f64, added: f64, min: f64) -> f64 {
+    (width - added).max(min.min(width))
+}
+
 /// Top-right corner of the work area, below the menu bar. Used by the toast.
 pub fn top_right_origin(size_pt: (f64, f64), scale: f64, work: Area) -> (i32, i32) {
     let (w, _h) = to_px(size_pt, scale);
@@ -194,6 +199,13 @@ mod tests {
         assert_eq!(widen_window(work, win(-1900, 1800), 360), (20, 120));
         // Already as wide as the screen: nothing to add.
         assert_eq!(widen_window(work, win(-1920, 1920), 360), (0, 0));
+    }
+
+    #[test]
+    fn closing_the_panel_never_leaves_less_than_the_smallest_window() {
+        assert_eq!(without_panel(1240.0, 360.0, 800.0), 880.0);
+        assert_eq!(without_panel(900.0, 360.0, 800.0), 800.0);
+        assert_eq!(without_panel(700.0, 360.0, 800.0), 700.0);
     }
 
     #[test]

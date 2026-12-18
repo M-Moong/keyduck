@@ -254,3 +254,11 @@ test("with the settings open, the panel and the whole of the settings can both b
     await settled(page);
   }
 });
+
+test("a short window leaves no hole under the settings", async ({ page }) => {
+  await resize(page, 1240, 800);
+  await open(page);
+  await page.click("#open-settings");
+  await settled(page);
+  expect((await rectOf(page, "#settings")).b).toBe((await rectOf(page, ".app")).b);
+});
