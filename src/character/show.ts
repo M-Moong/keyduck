@@ -923,7 +923,7 @@ export class Show {
     legend.position.set(p.x - C * p.x + S * p.z, 0, p.z - C * p.z - S * p.x);
     // Once the keycap covers the head, the word is on the keycap instead: never two, never none.
     const covered = phase === "cap" || (phase !== "done" && size < 0.5);
-    legend.visible = !covered;
+    legend.visible = !covered && !this.ch.own;
     const { cap } = this;
     const k = phase === "cap" ? 1 : phase === "done" ? 0 : Math.min(1, Math.max(0, 1 - size) * 1.4);
     cap.visible = k > 0.01;

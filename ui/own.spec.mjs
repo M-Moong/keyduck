@@ -101,7 +101,7 @@ test("from a photo to the character: circle, colour, ears and extra, done", asyn
   await expect(page.locator("#own-saved")).toBeVisible();
   await expect(page.locator("#own-state")).toHaveText("지금 쓰는 캐릭터예요.");
   const s = await saved(page);
-  expect(s.character).toBe("dog");
+  expect(s.character).toBe("duck");
   expect(s.picture).toMatchObject({ on: true, color: "#8f86c9", ears: "floppy", deco: "bow" });
   const [cx, cy, rx, ry] = s.picture.region;
   expect(cx).toBeCloseTo(0.55, 1);
@@ -234,7 +234,7 @@ test("a saved character's colour, ears and extra change at once, without making 
   const now = (await saved(page)).picture;
   expect(now).toMatchObject({ id: 1, ears: "floppy", deco: "bow", on: true });
   expect(now.color).toBe("#8f86c9");
-  expect((await saved(page)).character).toBe("dog");
+  expect((await saved(page)).character).toBe("cat");
   expect(await page.evaluate(() => window.__left)).toBe(0); // no keycap turning for the ears
   await expect(page.locator('[data-own-ears="floppy"]')).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator("#own-thumb")).toHaveAttribute("src", /^data:image\/png/);
@@ -351,4 +351,31 @@ test("a photo keycap is no cat: no cat keycap on the way to it, and it never str
     return got.outcome;
   });
   expect(outcome).toBe("miss");
+});
+
+test("the ears only change the shape: no animal's word, and the chosen animal stays", async ({ page }) => {
+  await open(page, "&pic&char=cat");
+  await panel(page);
+  const word = () =>
+    page.evaluate(() => {
+      const { legend } = window.__stage.show.ch;
+      return legend.visible && legend.material.visible;
+    });
+  for (const ears of ["floppy", "none", "pointy"]) {
+    await page.click(`[data-own-ears="${ears}"]`);
+    await expect.poll(() => worn(page)).toMatchObject({ ears });
+    expect(await word()).toBe(false);
+    expect((await saved(page)).character).toBe("cat");
+  }
+  await page.click('[data-own-ears="floppy"]');
+  await expect.poll(() => worn(page)).toMatchObject({ ears: "floppy" });
+  await page.click('[data-own-ears="pointy"]');
+  await expect.poll(() => worn(page)).toMatchObject({ ears: "pointy" });
+
+  // Without the photo character, the animal that was picked is back.
+  await page.click("#own-delete");
+  await page.click("#own-delete");
+  await expect.poll(() => worn(page)).toBeNull();
+  expect((await saved(page)).character).toBe("cat");
+  expect(await word()).toBe(true);
 });

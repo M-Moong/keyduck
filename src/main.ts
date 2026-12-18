@@ -299,7 +299,7 @@ let hitSaidAt = 0;
 function sayHit(cat: HitSay, pick?: number) {
   if (!AT_ONCE.includes(cat) && Date.now() - hitSaidAt < HIT_SAY_GAP) return;
   hitSaidAt = Date.now();
-  const who = settings.character;
+  const who = voice();
   const own: Partial<Record<HitSay, Line[]>> = HIT_LINES[who];
   lastSay = Date.now();
   const lines = own[cat] ?? HIT_LINES[who].dodge;
@@ -327,6 +327,8 @@ function markHinted() {
     // no storage: it may say it once more next time
   }
 }
+// Whose lines it speaks: the animal's, or the photo keycap's own, which has no animal's cry.
+const voice = () => (settings.picture?.on ? "own" : settings.character);
 const petted = new Set<string>(); // who has been petted since the window opened
 
 function onPet(r: Extract<Report, { type: "pet" }>) {
@@ -350,7 +352,7 @@ const rageLine = (key: string, lines: Line[], goal = 0, line = (hitBags[key] ??=
   lastSay = Date.now();
   bubble({ line, goal });
 };
-const sayRage = (cat: RageSay) => rageLine(`rage${settings.character}${cat}`, RAGE_LINES[settings.character][cat]);
+const sayRage = (cat: RageSay) => rageLine(`rage${voice()}${cat}`, RAGE_LINES[voice()][cat]);
 // Quick keys or blows during the rest leave a line up long enough to read.
 function sayResting(cat: "keys" | "patient") {
   if (Date.now() - hitSaidAt < HIT_SAY_GAP) return;
@@ -360,7 +362,7 @@ function sayResting(cat: "keys" | "patient") {
 
 // The doctor's visit is a short talk, timed as from the start of a rest.
 function startVisit(since: number) {
-  const who = settings.character;
+  const who = voice();
   const talk: [number, string, Line[]][] = [
     [7.6, "greet", VISIT_LINES.greet],
     [9.2, "consult", VISIT_LINES.consult],
@@ -900,7 +902,7 @@ function noteKeys(n: number) {
       top: counts.top[0]?.key,
       minutes: activeSince ? (Date.now() - activeSince) / 60_000 : 0,
       rate: kps,
-      character: settings.character,
+      character: voice(),
     }),
   );
 }

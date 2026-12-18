@@ -100,7 +100,7 @@ test("every character has its own lines for everything, in both languages", () =
     for (const cat of cats) assert.ok(cat in HIT_LINES[who], `${who} ${cat}`);
     for (const lines of Object.values(HIT_LINES[who])) assert.ok(lines.length >= 3);
   }
-  const all = [...Object.values(LINES), ...Object.values(HIT_LINES).flatMap(Object.values)].flat();
+  const all = [...Object.values(LINES), ...["duck", "dog", "cat"].flatMap((w) => Object.values(HIT_LINES[w]))].flat(); // own reuses these
   for (const i of [0, 1]) assert.equal(new Set(all.map((l) => l[i])).size, all.length);
 });
 

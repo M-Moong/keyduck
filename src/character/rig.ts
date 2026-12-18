@@ -843,8 +843,8 @@ export class Character {
     }
     this.faceGroup.visible = !own;
     this.u.uFlat.value = own ? 1 : 0;
-    // The animal's word stays off a character with no animal's ears.
-    this.legend.material.visible = own?.ears !== "none";
+    // The photo keycap has no animal's word, whatever its ears.
+    this.legend.material.visible = !own;
   }
 
   private makeDeco(kind: "bow" | "sprout") {
