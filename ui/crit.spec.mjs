@@ -1,23 +1,22 @@
-// The critical's close-up: decided as the blow starts, slow motion around the landing, two ways to end.
+// The critical's close-up: decided as the blow starts, slow motion around the landing, pressed in where it was hit.
 import { expect, test } from "@playwright/test";
 import { open } from "./helpers.mjs";
 
 const WEAPONS = ["hand", "hammer", "cap", "rubber", "plunger"];
 
 // A critical with `weapon`, stepped by hand at 120 steps a second until it is over. Runs in the page.
-function crit([weapon, ending]) {
+function crit(weapon) {
   const stage = window.__stage;
   const { show } = stage;
   const { brawl } = show;
   stage.sleep();
   brawl.reset();
   show.home();
-  brawl.ending = ending;
   const random = Math.random;
   Math.random = () => 0; // the critical, and what would otherwise be a miss
   brawl.strike(weapon, 0.2, 0, 0, 0);
   Math.random = () => 0.999;
-  const out = { atStart: brawl.hits.combo, lead: 0, freeze: 0, press: 0, flat: 1, scales: new Set(), z: 0, y: 0 };
+  const out = { atStart: brawl.hits.combo, lead: 0, freeze: 0, press: 0, flat: 1, scales: new Set(), z: 0 };
   for (let i = 0; i < 600 && brawl.locked; i++) {
     const frozen = brawl.freeze > 0;
     const landed = !!brawl.react;
@@ -27,11 +26,8 @@ function crit([weapon, ending]) {
       out[landed ? "press" : "lead"] += 1 / 120;
       if (show.timeScale < 0.26) out.scales.add(Math.round(show.timeScale * 100) / 100);
     }
-    if (brawl.react?.end === "press") out.flat = Math.min(out.flat, show.ch.sp.s.x);
-    else if (brawl.react?.end) {
-      out.z = Math.min(out.z, show.pose.z);
-      out.y = Math.max(out.y, show.pose.y);
-    }
+    if (brawl.react?.end === "press") out.flat = Math.min(out.flat, show.ch.squash.x);
+    else if (brawl.react?.end) out.z = Math.min(out.z, show.pose.z);
   }
   Math.random = random;
   return { ...out, scales: [...out.scales], end: brawl.react?.end, outcome: brawl.react?.outcome };
@@ -40,7 +36,7 @@ function crit([weapon, ending]) {
 test("decided as it starts, it lands without a dodge, slow around the landing, with every weapon", async ({ page }) => {
   await open(page);
   for (const w of WEAPONS) {
-    const r = await page.evaluate(crit, [w, "fly"]);
+    const r = await page.evaluate(crit, w);
     expect([w, r.atStart, r.outcome, r.scales]).toEqual([w, 1, "crit", [0.25]]);
     expect(r.lead, w).toBeCloseTo(0.2, 1);
     expect(r.freeze, w).toBeCloseTo(0.08, 1);
@@ -51,12 +47,56 @@ test("decided as it starts, it lands without a dodge, slow around the landing, w
   }
 });
 
-test("the other end springs up where it stands", async ({ page }) => {
+// The press at its deepest, after a critical at x, y: how far the contact has been carried, on the stage.
+function pressed([weapon, style, x, y]) {
+  const stage = window.__stage;
+  const { show } = stage;
+  const { brawl } = show;
+  stage.sleep();
+  brawl.reset();
+  show.home();
+  for (let i = 0; i < 60; i++) show.step(1 / 60);
+  const random = Math.random;
+  Math.random = () => 0;
+  brawl.strike(weapon, x, y, 0, 0, style);
+  Math.random = () => 0.999;
+  let sink = [0, 0, 0];
+  for (let i = 0; i < 600 && brawl.locked; i++) {
+    show.step(1 / 120);
+    const now = show.ch.sink.toArray();
+    if (brawl.react?.end === "press" && Math.hypot(...now) > Math.hypot(...sink)) sink = now;
+  }
+  for (let i = 0; i < 200; i++) show.step(1 / 60);
+  Math.random = random;
+  return { sink, after: show.ch.sink.length(), squash: show.ch.squash.x };
+}
+
+test("it presses in where it was hit: the head downwards, a flank inwards, the belly back", async ({ page }) => {
   await open(page);
-  const r = await page.evaluate(crit, ["hammer", "boing"]);
-  expect(r.end).toBe("boing");
-  expect(r.y).toBeGreaterThan(0.6);
-  expect(r.z).toBeGreaterThan(-0.3);
+  // The ways that really strike there; some go for one place wherever the click was (a flick, the forehead).
+  const ways = {
+    hand: ["flick", "cheek", "flurry"],
+    hammer: ["bonk", "sweep", "bonk"],
+    cap: ["lob", "lob", "lob"],
+    rubber: ["toss", "toss", "toss"],
+    plunger: ["jab", "jab", "jab"],
+  };
+  for (const w of WEAPONS) {
+    for (const [where, part, x, y, axis, way] of [
+      ["head", 0, 0.1, 0.8, 1, -1],
+      ["right flank", 1, 0.9, 0, 0, -1],
+      ["left flank", 1, -0.9, 0, 0, 1],
+      ["belly", 2, 0.1, -0.3, 2, -1],
+    ]) {
+      const r = await page.evaluate(pressed, [w, ways[w][part], x, y]);
+      const main = r.sink[axis] * way;
+      expect(main, `${w} ${where} ${r.sink}`).toBeGreaterThan(0.3);
+      // More that way than any other.
+      for (const other of [0, 1, 2].filter((i) => i !== axis))
+        expect(Math.abs(r.sink[other]), `${w} ${where} ${r.sink}`).toBeLessThan(main);
+      expect([r.after, r.squash], `${w} ${where}`).toEqual([0, 1]); // sprung back
+    }
+  }
 });
 
 test("no click, throw or petting is taken while it plays", async ({ page }) => {
@@ -84,7 +124,7 @@ test("no click, throw or petting is taken while it plays", async ({ page }) => {
 test("with reduced motion there is no slow motion, zoom or lines", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await open(page);
-  const r = await page.evaluate(crit, ["hand", "fly"]);
+  const r = await page.evaluate(crit, "hand");
   expect(r).toMatchObject({ lead: 0, freeze: 0, press: 0 });
   const after = await page.evaluate(() => {
     const { show } = window.__stage;
@@ -103,37 +143,11 @@ test("over the desktop it comes a little less close", async ({ page }) => {
   expect(await page.evaluate(() => window.__stage.show.closeUp)).toBe(1.1);
 });
 
-test("each end button of the dev panel brings on a critical with that end, and so does the one after it", async ({
-  page,
-}) => {
+test("the dev panel's button brings on a critical at once", async ({ page }) => {
   await open(page);
-  const click = (act) => page.evaluate((a) => document.querySelector(`#devpanel [data-act="${a}"]`).click(), act);
-  // How far it goes back and up through the end, from the press on.
-  const seen = () =>
-    page.evaluate(async () => {
-      const { show } = window.__stage;
-      const out = { z: 0, y: 0 };
-      while (show.brawl.locked) {
-        const end = show.brawl.react?.end;
-        if (end && end !== "press") {
-          out.end = end;
-          out.z = Math.min(out.z, show.pose.z);
-          out.y = Math.max(out.y, show.pose.y);
-        }
-        await new Promise(requestAnimationFrame);
-      }
-      return out;
-    });
-  await expect(page.locator('#devpanel [data-act="end:fly"]')).toHaveAttribute("aria-pressed", "true");
-  for (const end of ["boing", "fly"]) {
-    for (const act of [`end:${end}`, "critnow"]) {
-      await click(act);
-      const r = await seen();
-      expect([act, r.end, r.z < -2], act).toEqual([act, end, end === "fly"]);
-      if (end === "boing") expect(r.y, act).toBeGreaterThan(0.6);
-      await expect(page.locator(`#devpanel [data-act="end:${end}"]`)).toHaveAttribute("aria-pressed", "true");
-    }
-  }
+  await page.evaluate(() => document.querySelector('#devpanel [data-act="critnow"]').click());
+  expect(await page.evaluate(() => window.__stage.show.brawl.locked)).toBe(true);
+  await expect(page.locator('#devpanel [data-act^="end:"]')).toHaveCount(0);
 });
 
 test("a critical that knocks out lets the press be seen before the fall", async ({ page }) => {
@@ -153,4 +167,22 @@ test("a critical that knocks out lets the press be seen before the fall", async 
     return [...out];
   });
   expect(seen).toEqual(["coming:false", "press:false", "fly:true"]);
+});
+
+test("so do the dog, the cat and a keycap of one's own, on both windows", async ({ page }) => {
+  const errors = [];
+  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+  for (const query of ["&char=dog", "&char=cat", "&pic&char=cat", "&pic&char=cat&window=overlay"]) {
+    await open(page, query);
+    if (query.includes("pic")) await page.waitForFunction(() => !!window.__stage.show.ch.own);
+    for (const [x, y, axis] of [
+      [0.1, 0.8, 1],
+      [0.9, 0, 0],
+      [0.1, -0.3, 2],
+    ]) {
+      const { sink } = await page.evaluate(pressed, ["cap", "lob", x, y]);
+      expect(sink[axis], `${query} ${x},${y} ${sink}`).toBeLessThan(-0.3);
+    }
+  }
+  expect(errors).toEqual([]);
 });
