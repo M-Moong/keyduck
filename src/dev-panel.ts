@@ -10,7 +10,7 @@ import type { Marks } from "./character/marks";
 import { COLLAPSES, type Blown } from "./character/rest";
 import type { Show } from "./character/show";
 import type { Stage } from "./character/stage";
-import { STYLES } from "./character/strikes";
+import { STYLES, type CritEnd } from "./character/strikes";
 import * as wounds from "./character/wounds";
 
 export interface DevHooks {
@@ -336,7 +336,7 @@ export function mountDevPanel(h: DevHooks) {
       delete (hits as Partial<Hits>).hit;
       if (outcome === "miss" || outcome === "block" || outcome === "counter") return { outcome, combo: 0, ko: false };
       if (daze) hits.daze = daze(hits);
-      const rolls = [0.999, outcome === "crit" ? 0 : 0.999]; // no dodge, then the critical or not
+      const rolls = [outcome === "crit" ? 0 : 0.999, 0.999]; // the critical or not, then no dodge
       return Hits.prototype.hit.call(hits, now, who, () => rolls.shift()!);
     };
     const c = canvas();
@@ -346,6 +346,13 @@ export function mountDevPanel(h: DevHooks) {
 
   const hit = (weapon: Weapon, outcome?: Outcome, opts?: Parameters<typeof blow>[3], ms = 2500) =>
     play(ms, (show) => blow(show, weapon, outcome, opts));
+  // Which end a critical's close-up has, on this window.
+  const ending = (end: CritEnd) => {
+    if (!inside.show) return;
+    inside.show.brawl.ending = end;
+    for (const b of document.querySelectorAll<HTMLButtonElement>('#devpanel [data-act^="end:"]'))
+      b.setAttribute("aria-pressed", String(b.dataset.act === `end:${end}`));
+  };
   const knockOut = (then?: (show: Show) => void, ms = 13_000) =>
     play(ms, (show) => {
       keep(show);
@@ -484,7 +491,7 @@ export function mountDevPanel(h: DevHooks) {
       [
         ...WEAPONS.flatMap((w): Act[] => [
           [`hit:${w}`, WEAPON_NAMES[w], () => hit(w)],
-          [`crit:${w}`, `${WEAPON_NAMES[w]} 치명타·날아가기`, () => hit(w, "crit")],
+          [`crit:${w}`, `${WEAPON_NAMES[w]} 치명타`, () => hit(w, "crit", {}, 3500)],
         ]),
         [
           "combo",
@@ -506,6 +513,14 @@ export function mountDevPanel(h: DevHooks) {
         ["miss", "피하기 (MISS)", () => hit("hand", "miss")],
         ["block", "막기 (고양이)", () => hit("hand", "block")],
         ["counter", "반격 (고양이)", () => hit("hand", "counter")],
+      ],
+    ],
+    [
+      "크리티컬",
+      [
+        ["critnow", "크리티컬 바로 일으키기", () => hit(stage.tool === "pet" ? "hand" : stage.tool, "crit", {}, 3500)],
+        ["end:fly", "끝 (가) 날아갔다 돌아오기", () => ending("fly")],
+        ["end:boing", "끝 (나) 띠용 튀어 오르기", () => ending("boing")],
       ],
     ],
     [
@@ -625,6 +640,7 @@ export function mountDevPanel(h: DevHooks) {
       const b = el("button", label);
       b.type = "button";
       b.dataset.act = id;
+      if (id.startsWith("end:")) b.setAttribute("aria-pressed", String(id === "end:fly"));
       b.addEventListener("click", () => {
         pressed = b;
         run();

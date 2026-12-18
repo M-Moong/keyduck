@@ -143,6 +143,11 @@ export class Show {
   private orbit = 0;
   orbitTo = 0;
   private tall = 0;
+  /** How close a critical's close-up comes; less over the desktop, where the window is small. */
+  closeUp = 1.15;
+  private zoom = 1;
+  /** How fast the scene runs against the clock: under 1 in the slow part of a critical. */
+  timeScale = 1;
   private frame: Frame = { width: 1, height: 1, box: { x: 0, y: 0, width: 1, height: 1 } };
   private sized = "";
   private c: Cue;
@@ -768,6 +773,11 @@ export class Show {
       this.brawl.freeze -= dt;
       return;
     }
+    // Everything below lives in the scene's own time.
+    this.zoom += ((this.brawl.slow ? this.closeUp : 1) - this.zoom) * ease(dt, 14);
+    const real = dt;
+    dt = this.brawl.tempo(real);
+    this.timeScale = dt / real;
     const since = this.id === "blown" ? this.rest.elapsed(this.resting!) : -1;
     // A third of a second with everything stopped on the last key.
     if (since >= 0 && since < 0.3 && this.held) return;
@@ -988,13 +998,18 @@ export class Show {
     const t = 2 * Math.tan((cam.fov * Math.PI) / 360); // canvas height in world units at distance 1
     const tallest = ((3.0 + this.tall * 0.95) * height) / box.height;
     const widest = (3.5 * width) / box.width / cam.aspect;
-    const d = Math.max(tallest, widest) / t + 1;
+    const d = (Math.max(tallest, widest) / t + 1) / this.zoom;
     const a = 0.13 + this.orbit;
     const e = 0.25;
     const y = 0.9 + this.sink + this.tall * 0.36 + Math.sin(this.now * 90) * this.quake;
+    // Coming closer, a screen edge the character is at stays where it is, so that nothing of it goes past.
+    const { left = 9, right = 9, top = 9, bottom = 9 } = this.walls;
+    const k = 1 - 1 / this.zoom;
+    const x = k * (left < 1.9 ? -left : right < 1.9 ? right : 0);
+    const v = y + k * (bottom < 1.9 ? 0.9 - bottom - y : top < 1.9 ? 0.9 + top - y : 0);
     this.st.look(
-      [Math.sin(a) * Math.cos(e) * d, y + Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d + 0.3],
-      [Math.cos(this.now * 70) * this.quake * 0.4, y, 0.3],
+      [x + Math.sin(a) * Math.cos(e) * d, v + Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d + 0.3],
+      [x + Math.cos(this.now * 70) * this.quake * 0.4, v, 0.3],
     );
     const { r, scene } = this.st;
     // Stroking is a pose of its own: marks that its paws moved elsewhere go back home when it ends.

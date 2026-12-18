@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { open, rectOf, resize, settled } from "./helpers.mjs";
 
-const GROUPS = 14;
+const GROUPS = 15;
 const invoke = (page, cmd) => page.evaluate((c) => window.__TAURI_INTERNALS__.invoke(c), cmd);
 const click = (page, act) => page.evaluate((a) => document.querySelector(`#devpanel [data-act="${a}"]`).click(), act);
 const playing = (page) =>
@@ -45,6 +45,10 @@ const reached = ([act, before]) => {
       return b.react?.weapon === a && b.react.outcome === "hit";
     case "crit":
       return b.react?.weapon === a && b.react.outcome === "crit";
+    case "critnow":
+      return b.react?.outcome === "crit";
+    case "end":
+      return b.ending === a;
     case "style":
       return b.react?.weapon === a && b.react.style.id === c;
     case "combo":

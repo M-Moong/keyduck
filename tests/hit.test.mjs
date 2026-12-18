@@ -4,7 +4,7 @@ import { CRIT, DOWN, GRUDGE, Hits, KO_MAX, KO_MIN, WEAPONS } from "../src/charac
 import { DICT } from "../src/i18n.ts";
 import { HIT_LINES, LINES } from "../src/says.ts";
 
-// Rolls in the order asked: first the dodge, then the critical.
+// Rolls in the order asked: first the critical, then the dodge.
 const rolls =
   (...r) =>
   () =>
@@ -28,10 +28,21 @@ test("the KO comes at 30 to 50, drawn at the start and again after getting up", 
   assert.equal(h.koAt, 40);
 });
 
-test("a critical is 2%", () => {
-  const at = (r) => new Hits().hit(0, "dog", rolls(0.99, r)).outcome;
-  assert.equal(CRIT, 0.02);
-  assert.deepEqual([at(0.019), at(0.021)], ["crit", "hit"]);
+test("a critical is 1%, however long the combo", () => {
+  const h = new Hits();
+  for (let i = 0; i < 5; i++) plain(h, i * 0.1);
+  assert.equal(CRIT, 0.01);
+  assert.deepEqual([h.hit(1, "dog", rolls(0.009)).outcome, h.hit(1.1, "dog", rolls(0.011)).outcome], ["crit", "hit"]);
+});
+
+test("a critical cannot be dodged, blocked or countered, not even by the cat on its guard", () => {
+  // The dodge roll of 0 would be a miss or a block for any other blow.
+  for (const who of ["duck", "dog", "cat"]) assert.equal(new Hits().hit(0, who, rolls(0, 0)).outcome, "crit");
+  const h = new Hits();
+  for (let i = 0; i < h.koAt; i++) plain(h, 0);
+  h.step(DOWN, 0.1);
+  assert.ok(h.grudge);
+  assert.equal(h.hit(DOWN + 0.1, "cat", rolls(0, 0)).outcome, "crit");
 });
 
 test("hits in a row go from fine to wobbly, stars and KO", () => {
@@ -71,7 +82,7 @@ test("up again after the KO, forgiving after the grudge, at once when petted", (
 });
 
 test("the cat on its guard blocks and strikes back far more", () => {
-  const outcome = (h, r) => h.hit(30, "cat", rolls(r, 0.99)).outcome;
+  const outcome = (h, r) => h.hit(30, "cat", rolls(0.99, r)).outcome;
   assert.equal(outcome(new Hits(), 0.3), "hit");
   const guard = new Hits();
   for (let i = 0; i < guard.koAt; i++) guard.hit(25, "cat", rolls(0.99, 0.99));
@@ -80,7 +91,7 @@ test("the cat on its guard blocks and strikes back far more", () => {
   // The others never block or strike back.
   for (const who of ["duck", "dog"])
     for (let r = 0; r < 1; r += 0.01)
-      assert.ok(["miss", "hit"].includes(new Hits().hit(0, who, rolls(r, 0.99)).outcome));
+      assert.ok(["miss", "hit"].includes(new Hits().hit(0, who, rolls(0.99, r)).outcome));
 });
 
 test("every character has its own lines for everything, in both languages", () => {

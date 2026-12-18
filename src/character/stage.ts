@@ -70,6 +70,8 @@ export class Stage {
   constructor(private host: HTMLElement) {
     this.still = new Still(host);
     this.still.set(this.look);
+    // Behind the character: the dimmed surroundings and focus lines of a critical (styles.css).
+    host.prepend(Object.assign(document.createElement("div"), { className: "focus" }));
     calm.addEventListener("change", () => {
       this.show?.setCalm(calm.matches);
       this.wake();
@@ -340,6 +342,7 @@ export class Stage {
       show.setRunning(this.running);
       show.elsewhere = this.mirror;
       if (this.dozeAfter) show.sleepAfter = this.dozeAfter;
+      if (this.dozeAfter) show.closeUp = 1.1;
       await this.dress(show);
     } catch (e) {
       console.warn("3D stage unavailable, showing the still picture", e);
@@ -530,7 +533,9 @@ export class Stage {
     });
     const end = (e: PointerEvent) => {
       if (this.show) this.show.pet.down = false;
-      if (from !== null && !moved && this.chosen !== "pet" && e.type === "pointerup") {
+      // A critical has the scene: the click is dropped.
+      const locked = this.show?.brawl.locked;
+      if (from !== null && !moved && this.chosen !== "pet" && e.type === "pointerup" && !locked) {
         const { px, py } = where(e);
         const at = this.show?.locate(px, py);
         if (at) {
@@ -628,10 +633,11 @@ export class Stage {
     this.last = now;
     for (let left = dt; left > 1e-5; left -= 1 / 30) show.step(Math.min(left, 1 / 30));
     show.draw();
+    this.host.classList.toggle("slow", show.brawl.slow);
     if (this.previewing && this.previewing.until <= performance.now()) this.rage(this.heat, null);
     if (show.marked.length !== this.marked) this.onMarks?.((this.marked = show.marked.length));
     if (this.shake.some(Boolean)) {
-      const k = Math.exp(-dt * 11);
+      const k = Math.exp(-dt * show.timeScale * 11);
       this.shake = this.shake.map((v) => (Math.abs(v * k) < 0.05 ? 0 : v * k));
       const [x, y, r] = this.shake;
       this.host.style.transform = this.shake.some(Boolean) ? `translate3d(${x}px,${y}px,0) rotate(${r}deg)` : "";

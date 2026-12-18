@@ -542,6 +542,30 @@ button:focus-visible,
   }
 }
 
+/* A critical in slow motion: the surroundings dim and focus lines close in. Behind the canvas, so never over the
+   character; it fades out before its own edges. One still picture, so it costs no frames. */
+.focus {
+  position: absolute;
+  inset: -76px -18px -22px;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(closest-side, transparent 45%, rgba(24, 10, 44, 0.3) 72%, transparent);
+  transition: opacity 0.15s;
+  will-change: opacity; /* its own layer, drawn once: fading it in repaints nothing */
+}
+.focus::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-conic-gradient(rgba(30, 14, 52, 0.7) 0 0.9deg, transparent 0.9deg 7deg),
+    repeating-conic-gradient(from 3.5deg, rgba(255, 255, 255, 0.8) 0 0.5deg, transparent 0.5deg 11deg);
+  mask-image: radial-gradient(closest-side, transparent 55%, #000 75%, transparent);
+}
+.stage.slow .focus {
+  opacity: 1;
+}
+
 /* Words that pop up over the stage: fat letters with a thick rim, like in a party game. */
 .pop {
   position: absolute;
@@ -2251,6 +2275,7 @@ number-flow {
   height: var(--box, 190px);
 }
 /* The whole window, so that confetti and dust have room. */
+:root[data-overlay] .focus,
 :root[data-overlay] .stage canvas:not(.still canvas) {
   inset: auto;
   left: calc(var(--box, 190px) / 2 - 50vw);

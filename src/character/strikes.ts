@@ -133,4 +133,11 @@ export function swingK(u: number, hit: number) {
 
 /** Seconds the stage stands still as a blow lands. */
 export const hitStop = (outcome: Outcome, ko: boolean) =>
-  ko ? 0.12 : outcome === "crit" ? 0.1 : outcome === "hit" ? 0.06 : 0;
+  outcome === "crit" ? 0.08 : ko ? 0.12 : outcome === "hit" ? 0.06 : 0;
+
+/**
+ * A critical's close-up, in real seconds: the scene runs at `scale` from `lead` before the landing, stands still for
+ * its hitStop, and stays that slow for `press` while the character is squashed. After that one of the ends.
+ */
+export const CRIT_SHOW = { scale: 0.25, lead: 0.2, press: 0.6, end: { fly: 1.3, boing: 0.85 } };
+export type CritEnd = keyof typeof CRIT_SHOW.end;

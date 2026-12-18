@@ -8,7 +8,7 @@ export type Weapon = (typeof WEAPONS)[number];
 /** Let go of rather than swung: any number can be in the air at once. */
 export const THROWN: ReadonlySet<Weapon> = new Set<Weapon>(["cap", "rubber"]);
 
-export const CRIT = 0.02;
+export const CRIT = 0.01;
 /** A KO comes at a dizziness drawn from this range: a hit adds 1, a critical 3. */
 export const KO_MIN = 30;
 export const KO_MAX = 50;
@@ -71,10 +71,11 @@ export class Hits {
     this.last = now;
     if (this.grudge) this.grudgeUntil = now + GRUDGE;
     const [block, counter, miss] = DODGE[who === "cat" && this.grudge ? "guard" : who];
-    const r = random();
+    // Rolled when the blow starts, and before the dodge: a critical cannot be dodged, blocked or countered.
+    const crit = random() < CRIT; // the same for every weapon
+    const r = crit ? 1 : random();
     const dodge = r < block ? "block" : r < block + counter ? "counter" : r < block + counter + miss ? "miss" : null;
     if (dodge) return { outcome: dodge, combo: this.combo, ko: false };
-    const crit = random() < CRIT; // the same for every weapon
     this.combo++;
     let ko = false;
     this.daze += crit ? 3 : 1;

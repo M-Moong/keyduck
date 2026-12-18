@@ -8,7 +8,7 @@ import { MOTIONS, type Cue, type MotionId } from "./motions";
 import type { Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 import type { Show } from "./show";
-import { hitStop, pickStyle, STYLES, swingK, type Style } from "./strikes";
+import { CRIT_SHOW, hitStop, pickStyle, STYLES, swingK, type CritEnd, type Style } from "./strikes";
 import { aim, MOVES } from "./swing";
 import { bruise, glove, makeWeapon, swelling } from "./weapons";
 
@@ -28,6 +28,7 @@ const IMPACT = 0.2; // seconds of swing, unless its style takes another
 const AFTER = 0.34; // the weapon stays this long after it landed
 const AIR = 6; // copies of a thrown weapon; beyond that the oldest is thrown again
 const FLIGHT = 1.15;
+const HOP = 0.55; // the other end of a critical: up from the spot and down again
 const DODGE_TIME = 0.75;
 const MARKS = 14; // seconds a bump or bruise stays
 const { sin, cos, abs, PI, max, min } = Math;
@@ -52,6 +53,7 @@ interface Reaction {
   style?: Style;
   outcome: Outcome;
   combo: number;
+  end?: "press" | CritEnd; // a critical with its close-up: squashed, then how it ends
 }
 
 export class Brawl {
@@ -59,6 +61,10 @@ export class Brawl {
   onReport?: (r: Report) => void;
   calm = false;
   freeze = 0;
+  /** How a critical's close-up ends; the dev panel switches it. */
+  ending: CritEnd = "fly";
+  // A critical on its way or being shown; `left` is in real seconds.
+  private crit: { swing: Swing; ko: boolean; phase: "coming" | "press" | "end"; left: number } | null = null;
   private now = 0;
   private swings: Swing[] = []; // one swung weapon at a time, or any number of thrown ones
   private last: Partial<Record<Weapon, string>> = {}; // each weapon's latest style, not to be repeated
@@ -122,7 +128,7 @@ export class Brawl {
   reset() {
     this.hits.reset();
     this.clear();
-    this.react = this.dodge = null;
+    this.react = this.dodge = this.crit = null;
     this.rub.on = false;
     this.rub.k = this.rub.t = 0;
     this.tears = this.freeze = this.gloved = this.lumpLeft = this.patchLeft = 0;
@@ -143,6 +149,7 @@ export class Brawl {
   /** `x`, `y` as in Show.locate; `px`, `py` are only handed back for the words on screen. `only`: this style. */
   strike(weapon: Weapon, x: number, y: number, px: number, py: number, only?: string) {
     const { show } = this;
+    if (this.locked) return;
     if (show.blown) return this.onReport?.({ type: "patient" });
     const ch = show.ch;
     if (MOTIONS[show.id].asleep) show.home();
@@ -162,10 +169,11 @@ export class Brawl {
       this.react = null;
       this.dodge = { t: 0, push: -from };
     }
+    const closeUp = r.outcome === "crit" && !this.calm;
     // A swung blow before is cut short, felt at once if it had not landed, and its time stop with it. Thrown ones
-    // fly on beside a new throw.
+    // fly on beside a new throw, but not beside a critical: that one has the scene to itself.
     for (const s of [...this.swings])
-      if (!THROWN.has(s.id) || !THROWN.has(weapon)) {
+      if (closeUp || !THROWN.has(s.id) || !THROWN.has(weapon)) {
         s.land?.();
         this.putAway(s);
       }
@@ -184,11 +192,22 @@ export class Brawl {
       stay: style.stay ?? AFTER,
     };
     swing.land = () => {
-      if (r.outcome !== "miss") this.react = { t: 0, push: -from, weapon, style, outcome: r.outcome, combo: r.combo };
+      const close = this.crit?.swing === swing ? this.crit : null;
+      if (close) Object.assign(close, { phase: "press", left: CRIT_SHOW.press });
+      if (r.outcome !== "miss")
+        this.react = {
+          t: 0,
+          push: -from,
+          weapon,
+          style,
+          outcome: r.outcome,
+          combo: r.combo,
+          end: close ? "press" : undefined,
+        };
       if (r.outcome === "block" || r.outcome === "counter") this.gloved = this.hits.grudge ? 1.2 : 0;
       if (r.outcome === "hit" || r.outcome === "crit") {
         this.feel(weapon, style, -from, at, head, x, y, r.outcome === "crit", r.combo, typing);
-        if (!THROWN.has(weapon)) swing.beats = [...(style.beats ?? [])];
+        if (!THROWN.has(weapon) && !close) swing.beats = [...(style.beats ?? [])];
         // Stopping time for every plain hit of a barrage would stop all that is still flying, and it stutters. Those of
         // one click share `at`.
         const barrage = r.outcome === "hit" && !r.ko && this.swings.some((o) => o.at !== at);
@@ -203,16 +222,56 @@ export class Brawl {
           this.fx.hit(at.x, at.y, at.z + 0.2, 2);
         }
       }
-      if (r.ko) show.fall();
+      if (r.ko && !close) show.fall(); // else when it is let up
       this.onReport?.({ type: "hit", weapon, typing, x: px, y: py, ...r });
     };
     this.swings.push(swing);
+    if (closeUp) this.crit = { swing, ko: r.ko, phase: "coming", left: 0 };
     // A handful: the others follow the first, which alone is the hit.
     if (THROWN.has(weapon))
       (style.beats ?? []).forEach((wait, i) => {
         if (!this.spare[weapon].length) return;
         this.swings.push({ ...swing, g: this.take(weapon), t: -wait, n: i + 1, land: null });
       });
+  }
+
+  /** A critical has the scene: further blows and petting are not taken. */
+  get locked() {
+    return !!this.crit;
+  }
+
+  /** In the slow part of a critical. */
+  get slow() {
+    const c = this.crit;
+    return !!c && (c.phase === "press" || (c.phase === "coming" && this.untilSlow(c.swing) <= 0));
+  }
+
+  // Of the swing's own time, which runs slow through the last `lead` real seconds.
+  private untilSlow(s: Swing) {
+    return (s.style.hit ?? IMPACT) - CRIT_SHOW.lead * CRIT_SHOW.scale - s.t;
+  }
+
+  /** `dt` real seconds as the whole scene lives them: fewer through the slow part of a critical. */
+  tempo(dt: number) {
+    if (this.calm) this.crit = null;
+    const c = this.crit;
+    if (!c) return dt;
+    if (c.phase === "end") {
+      if ((c.left -= dt) <= 0) this.crit = null;
+      return dt;
+    }
+    const slow = c.phase === "press" ? min(dt, c.left) : dt - clamp(this.untilSlow(c.swing), 0, dt);
+    if (c.phase === "press" && (c.left -= slow) <= 1e-6) this.letUp(c);
+    return dt - slow * (1 - CRIT_SHOW.scale);
+  }
+
+  // The press is over: at full speed again, on to the end.
+  private letUp(c: NonNullable<Brawl["crit"]>) {
+    c.phase = "end";
+    c.left = CRIT_SHOW.end[this.ending];
+    if (this.react) Object.assign(this.react, { t: 0, end: this.ending });
+    this.flew = false;
+    if (c.ko) this.show.fall();
   }
 
   // A free one of the weapon, or else the oldest in the air, felt at once if it had not landed.
@@ -311,7 +370,7 @@ export class Brawl {
     rub.hy = at ? at.y : rub.hy;
     rub.near += ((at && !show.blown ? 1 : 0) - rub.near) * (1 - Math.exp(-dt * 8));
     // Stroking does not bring back one that cannot get up.
-    if (down && at && !show.blown && !show.full) {
+    if (down && at && !show.blown && !show.full && !this.locked) {
       if (!rub.on) {
         rub.on = true;
         rub.x = at.x;
@@ -601,14 +660,31 @@ export class Brawl {
       return;
     }
 
+    if (r.end === "press") {
+      // Squashed flat: further and further down, trembling at the bottom. The spring is held there, so that it
+      // bounces up when let go.
+      const u = 1 - this.crit!.left / CRIT_SHOW.press;
+      const tall = lerp(0.78, 0.48, smooth(0, 0.8, u)) + sin(u * 90) * 0.012 * smooth(0.6, 1, u);
+      p.sq = tall - 1;
+      c.ch.sp.s.x = tall;
+      c.ch.sp.s.v = 0;
+      p.roll -= d * 0.08 * smooth(0, 0.5, u);
+      p.happy = p.tongue = 0;
+      p.squint = p.mouth = 1;
+      p.earL = p.earR = -0.6;
+      return;
+    }
+
     const crit = r.outcome === "crit";
     const strong = crit || r.combo >= 5;
     const ow = t < (crit ? 0.5 : 0.28);
-    const flying = crit && !this.calm && t < FLIGHT;
+    const boing = r.end === "boing";
+    const air = boing ? HOP : FLIGHT;
+    const flying = crit && !this.calm && !boing && t < FLIGHT;
     // In the air the feet go with the body; set before any shift, or they would stay behind like rubber bands.
     if (flying) p.fb = 1;
     // Shoved to the other side and back.
-    const shove = smooth(0, 0.05, t) * smooth(crit ? 0.9 : 0.6, 0.05, t) * soft;
+    const shove = boing ? 0 : smooth(0, 0.05, t) * smooth(crit ? 0.9 : 0.6, 0.05, t) * soft;
     const give = r.style?.give ?? {};
     shift(p, d * 0.28 * shove * (give.side ?? 1), shove * (give.y ?? 0));
     p.roll -= d * 0.2 * shove * (give.roll ?? 1);
@@ -630,14 +706,26 @@ export class Brawl {
         p.hbL = p.hbR = 1;
       }
     }
-    if (crit && !this.calm && !this.flew && t >= FLIGHT) {
+    if (boing) {
+      // Springs up where it stands, and once more, lower.
+      p.fb = 1;
+      shift(p, 0, 0.9 * bump(t / HOP) + 0.22 * bump((t - HOP) / 0.28));
+      p.sq += 0.18 * bump(t / HOP);
+      if (!hurt && !typing && t < HOP) {
+        p.hLy = p.hRy = 1.4;
+        p.hLx = -1.25;
+        p.hRx = 1.25;
+        p.hbL = p.hbR = 1;
+      }
+    }
+    if (crit && !this.calm && !this.flew && t >= air) {
       this.flew = true;
       c.fx.dust(p.x, 0, 0.3, 14, 1.4);
       c.ch.kick("s", -5);
       c.shake(0.08);
     }
     if (hurt) return;
-    if (ow || (crit && t < FLIGHT)) {
+    if (ow || (crit && t < air)) {
       p.happy = 0;
       p.squint = 1;
       p.mouth = crit ? 1 : 0.75;
@@ -732,7 +820,11 @@ export class Brawl {
       const u = s.t - hit;
       // A throw flies evenly; a swing draws back first.
       const k = THROWN.has(s.id) ? clamp(s.t / hit) : swingK(u, hit);
-      MOVES[s.style.id]({ g: s.g, at: s.at, from: s.from, n: s.n, k, u: max(0, u) });
+      // Under a critical's press a swung weapon stays down on it, and whatever hit sinks with what it hit.
+      const press = this.crit?.phase === "press" && s.style === this.crit.swing.style;
+      const held = press && !THROWN.has(s.id);
+      MOVES[s.style.id]({ g: s.g, at: s.at, from: s.from, n: s.n, k: held ? 1 : k, u: held ? 0 : max(0, u) });
+      if (press) s.g.position.y -= s.at.y * max(0, 1 - this.show.ch.sp.s.x);
       if (s.land && u >= 0) {
         const land = s.land;
         s.land = null;
