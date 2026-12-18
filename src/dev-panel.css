@@ -79,3 +79,7 @@ body:has(> #devpanel) > .app {
   color: #fff;
   font-weight: 700;
 }
+/* The settings sheet ends where the panel begins, so neither lies over the other. */
+body:has(> #devpanel) > .side {
+  bottom: 280px;
+}

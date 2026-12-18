@@ -229,3 +229,28 @@ test("a release build has none of it", async () => {
   for (const s of ["모션 보기", "개발 모드", "devpanel", "원래대로", "키보드 휘두르기", "__stage"])
     expect([s, text.includes(s)]).toEqual([s, false]);
 });
+
+test("with the settings open, the panel and the whole of the settings can both be used", async ({ page }) => {
+  for (const [w, h] of [
+    [880, 740],
+    [800, 700],
+    [1200, 1100],
+  ]) {
+    await resize(page, w, h);
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.click("#open-settings");
+    await settled(page);
+    // The button furthest right, where the sheet is. A real click: it fails when something lies over it.
+    const act = await page.evaluate(() => {
+      const right = (b) => b.getBoundingClientRect().right;
+      return [...document.querySelectorAll("#devpanel section button")].sort((a, b) => right(b) - right(a))[0].dataset
+        .act;
+    });
+    await page.click(`#devpanel [data-act="${act}"]`, { timeout: 3000 });
+    await expect(page.locator(`#devpanel [data-act="${act}"]`)).toHaveClass(/playing/);
+    const side = await rectOf(page, "#settings");
+    expect(side.b).toBeLessThanOrEqual((await rectOf(page, "#devpanel")).t + 1);
+    await page.click("#close-settings");
+    await settled(page);
+  }
+});
