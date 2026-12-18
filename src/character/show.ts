@@ -128,6 +128,8 @@ export class Show {
     new MeshStandardMaterial({ transparent: true, depthWrite: false, roughness: 0.6 }),
   );
   private chosen: CharId = "duck";
+  /** The colour of a chosen photo keycap; the keycap of a change then carries no animal's word. */
+  private ownColor: string | null = null;
   private turn = 0; // of the character or its keycap on the spot
   private spin = 0; // how fast, in radians per second
   private land = 0; // the turn at which a new character stops
@@ -221,9 +223,10 @@ export class Show {
   }
 
   /** Another character was chosen: the one on the stage turns into a spinning keycap until `arrive`. */
-  leave(id: CharId) {
+  leave(id: CharId, ownColor: string | null = null) {
     this.chosen = id;
-    this.ch.setWord(id);
+    this.ownColor = ownColor;
+    if (!ownColor) this.ch.setWord(id);
     this.change.leave();
     this.brawl.reset();
     if (this.id !== this.pause && this.id !== "idle") this.home();
@@ -236,6 +239,7 @@ export class Show {
 
   arrive(ch: Character) {
     this.chosen = ch.id as CharId;
+    this.ownColor = ch.own?.color ?? null;
     ch.setWord(this.chosen);
     this.change.arrive(ch);
   }
@@ -927,12 +931,12 @@ export class Show {
     this.capWord.visible = false;
     if (!cap.visible) return;
     const { colors } = CHARS[this.chosen];
-    cap.material.color.set(colors.base);
+    cap.material.color.set(this.ownColor ?? colors.base);
     // Leans towards the viewer and wobbles like a spinning top, so that it reads as a keycap.
     cap.position.set(p.x, 0.3 * k + hop, p.z);
     cap.rotation.set(0.85 + Math.sin(a * 0.5) * 0.1, a, 0);
     cap.scale.set(3.5 * k, (4.2 + Math.sin(this.now * 26) * 0.4) * k, 3.5 * k);
-    if (!covered) return;
+    if (!covered || this.ownColor) return;
     const { map, color } = word(this.chosen);
     const m = this.capWord.material;
     if (!m.map) m.needsUpdate = true;

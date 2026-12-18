@@ -334,6 +334,7 @@ export function mountDevPanel(h: DevHooks) {
     const { hits } = show.brawl;
     hits.hit = (now, who) => {
       delete (hits as Partial<Hits>).hit;
+      if (outcome === "counter" && who !== "cat") outcome = "miss"; // only a cat strikes back
       if (outcome === "miss" || outcome === "block" || outcome === "counter") return { outcome, combo: 0, ko: false };
       if (daze) hits.daze = daze(hits);
       const rolls = [outcome === "crit" ? 0 : 0.999, 0.999]; // the critical or not, then no dodge

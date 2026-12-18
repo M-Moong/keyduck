@@ -62,8 +62,9 @@ const reached = ([act, before]) => {
     case "miss":
       return !!b.dodge;
     case "block":
-    case "counter":
       return b.react?.outcome === kind;
+    case "counter": // only a cat strikes back; the others just get out of the way
+      return show.ch.id === "cat" ? b.react?.outcome === kind : !!b.dodge;
     case "ko":
       return b.hits.down && show.id === "down";
     case "kick":

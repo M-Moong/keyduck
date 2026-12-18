@@ -158,7 +158,8 @@ export class Brawl {
     const ch = show.ch;
     if (MOTIONS[show.id].asleep) show.home();
     show.stir(0);
-    const who = ch.id as CharId;
+    // A photo keycap may move on the cat's body, but is no cat: it dodges as the duck does.
+    const who = ch.own ? "duck" : (ch.id as CharId);
     const head = y > 0.35;
     // With every wound it can have, it only rocks a little.
     const r = show.full ? { outcome: "down" as const, combo: 0, ko: false } : this.hits.hit(this.now, who);

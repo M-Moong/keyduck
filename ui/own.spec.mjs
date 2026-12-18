@@ -278,3 +278,46 @@ test("in English too", async ({ page }) => {
   await expect(page.locator("#own-title")).toHaveText("Pick the part to keep");
   await expect(page.locator("#own-next")).toHaveText("Looks good");
 });
+
+test("a photo keycap is no cat: no cat keycap on the way to it, and it never strikes back", async ({ page }) => {
+  await open(page);
+  // The dev panel's own button, on the duck.
+  await page.evaluate(() => document.querySelector('#devpanel [data-act="counter"]').click());
+  await expect(page.locator("#stage .pop.miss")).toBeAttached();
+  await expect(page.locator("#stage .pop.claws")).toHaveCount(0);
+  await page.evaluate(() => document.querySelector('#devpanel [data-act="reset"]').click());
+
+  await panel(page);
+  // Every frame of the change: the word on the spinning keycap, and the keycap's colour.
+  await page.evaluate(() => {
+    window.__caps = [];
+    const look = () => {
+      const { show } = window.__stage;
+      if (show.cap.visible) window.__caps.push([show.capWord.visible, show.cap.material.color.getHexString()]);
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await choose(page, await photo(page));
+  await page.click("#own-next");
+  await expect.poll(() => worn(page)).toMatchObject({ ears: "none", body: "cat" });
+  await expect.poll(() => page.evaluate(() => window.__stage.show.change.phase)).toBe("done");
+  const caps = await page.evaluate(() => window.__caps);
+  const color = await page.evaluate(() => window.__stage.show.ch.own.color.slice(1));
+  expect(caps.length).toBeGreaterThan(0);
+  expect(caps.filter(([word]) => word)).toEqual([]);
+  expect(new Set(caps.map(([, c]) => c))).toEqual(new Set([color]));
+
+  const outcome = await page.evaluate(() => {
+    const { show } = window.__stage;
+    const random = Math.random;
+    Math.random = () => 0.05; // no critical, and inside the cat's share of counters
+    const hit = show.brawl.hits.hit.bind(show.brawl.hits);
+    let got;
+    show.brawl.hits.hit = (...args) => (got = hit(...args));
+    show.brawl.strike("hand", 0.2, 0, 100, 100);
+    Math.random = random;
+    return got.outcome;
+  });
+  expect(outcome).toBe("miss");
+});
