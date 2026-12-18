@@ -46,6 +46,7 @@ export interface Motion {
   asleep?: boolean; // input wakes it
   bed?: boolean; // dozes off as it is: sleep does not take over
   deaf?: boolean; // keys do not go down on the keyboard
+  alone?: boolean; // done by itself at an edge: the edge pose does not take over until it is over
   fn(p: Pose, c: Cue): void;
   key?(c: Cue): number; // which key goes down
   hit?(c: Cue): void;
@@ -93,6 +94,12 @@ const under = (p: Pose) => {
   p.kz = 0.14;
   p.fLz = p.fRz = 0.06;
   stand(p, T - 0.03);
+};
+// Moves the body sideways, the feet with it.
+const at = (p: Pose, x: number) => {
+  p.x = x;
+  p.fLx += x;
+  p.fRx += x;
 };
 export const hand = (p: Pose, s: Side, x: number, y: number, z: number, b = 0) => {
   p[`h${s}x`] = x;
@@ -355,6 +362,81 @@ const defs = {
       p.earL = p.earR = -0.35 * k;
       p.tailUp = -0.4;
       if (t > 4.6 && c.every(1.5)) c.fx.snore(c.ch.bodyPoint(-d * 0.5, 1.4, 0.4));
+    },
+  },
+  // What it does by itself at an edge now and then (`wander` in show.ts); `m.a` is where it stood, `m.p` how far it
+  // goes, `m.v` which way. Over, it goes back to the edge pose.
+  stroll: {
+    group: "idle",
+    bare: true,
+    alone: true,
+    dur: 9,
+    fn(p, c) {
+      const x0 = c.m.a ?? 0,
+        d = c.m.v ?? 1,
+        u = c.t / 9;
+      const go = smooth(0.04, 0.38, u),
+        back = smooth(0.62, 0.96, u);
+      p.x = x0 + ((c.m.p ?? 0) - x0) * (go - back);
+      // Faces where it walks, and to the front while it stops and looks about.
+      const way = smooth(0, 0.08, u) * smooth(0.42, 0.34, u) - smooth(0.58, 0.66, u) * smooth(1, 0.92, u);
+      const on = abs(way);
+      const w = ((p.x - x0) * PI) / 0.4;
+      p.yaw = d * way * 1.25;
+      p.y += abs(sin(w)) * 0.05 * on;
+      p.roll = sin(w) * 0.05 * on;
+      p.sq = sin(c.clock * 2.2) * 0.02;
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? 1 : -1;
+        p[`f${s}x`] = p.x + d * way * 0.34 * cos(w) * m;
+        p[`f${s}y`] += max(0, sin(w) * m) * 0.15 * on;
+        p[`f${s}w`] = p.yaw;
+        hand(p, s, (s === "L" ? -1 : 1) * 0.95, 0.3, 0.2, 1);
+      }
+      const pause = smooth(0.4, 0.46, u) * smooth(0.6, 0.54, u);
+      p.lx = sin(c.t * 3.1) * 0.9 * pause + c.look.x * (1 - pause) * 0.4;
+      p.ly = c.look.y * 0.3;
+      p.tw = p.lx * 0.4;
+      p.mouth = 0.12;
+      p.wag = sin(c.t * 5) * 0.4 * on;
+    },
+  },
+  // Gets up and looks about.
+  glance: {
+    group: "idle",
+    bare: true,
+    alone: true,
+    dur: 4.5,
+    fn(p, c) {
+      const u = c.t / 4.5,
+        k = smooth(0, 0.15, u) * smooth(1, 0.85, u);
+      at(p, c.m.a ?? 0);
+      p.yaw = sin(u * PI * 3) * 0.7 * k;
+      p.lx = sin(u * PI * 3) * 0.9 * k;
+      p.ly = -0.1 * k;
+      p.tw = p.lx * 0.4;
+      p.sq = sin(c.clock * 2.2) * 0.02;
+      p.earL = p.earR = 0.3 * k;
+    },
+  },
+  reach: {
+    group: "idle",
+    bare: true,
+    alone: true,
+    dur: 2.4,
+    fn(p, c) {
+      at(p, c.m.a ?? 0);
+      FIDGETS.stretch.fn(p, c.t / 2.4, c, 1);
+    },
+  },
+  bounce: {
+    group: "idle",
+    bare: true,
+    alone: true,
+    dur: 1.5,
+    fn(p, c) {
+      at(p, c.m.a ?? 0);
+      FIDGETS.hop.fn(p, c.t / 1.5, c, 1);
     },
   },
   hang: {

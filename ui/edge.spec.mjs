@@ -124,6 +124,7 @@ const facing = (page) =>
   page.evaluate(() => {
     const { show } = window.__stage;
     show.c.t = 2;
+    show.aloneAt = Infinity; // it would get up by itself
     for (let i = 0; i < 45; i++) show.step(1 / 30);
     return show.pose.yaw;
   });
@@ -161,4 +162,83 @@ test("squeezed into a corner it dozes there instead of getting up to sleep", asy
   expect(after.eyes).toBeLessThan(0.05);
   await page.evaluate(() => window.__stage.show.keys(1, 1));
   expect(await motion(page)).not.toBe("corner");
+});
+
+const ALONE = ["stroll", "glance", "reach", "bounce", "balance", "pluck", "slide", "slot"];
+const run = (page, seconds, wake) =>
+  page.evaluate(
+    ([n, s]) => {
+      const { show } = window.__stage;
+      const seen = { ids: [], xs: [], after: null };
+      for (let i = 0; i < n * 30; i++) {
+        show.step(1 / 30);
+        if (seen.ids.at(-1) !== show.id) seen.ids.push(show.id);
+        if (show.id === "stroll" && show.age > 0.5) seen.xs.push(show.pose.x);
+        if (s && !seen.after && show.id === "stroll" && show.age > 2) {
+          show.keys(1, 1);
+          seen.after = show.id;
+        }
+      }
+      return seen;
+    },
+    [seconds, wake],
+  );
+
+test("left alone at an edge it walks about inside the window, does other things, and goes back to the edge pose", async ({
+  page,
+}) => {
+  await at(page, { left: 80 });
+  await expect.poll(() => motion(page)).toBe("wall");
+  const limit = await page.evaluate(() => {
+    const { show } = window.__stage;
+    window.__stage.sleep(); // the clock is ours
+    show.fidNext = Infinity;
+    show.sleepAfter = Infinity;
+    show.setCalm(false);
+    const f = show.frame;
+    return (f.width / 2) * (3.5 / f.box.width) - 1; // half the window in world units, less the character's half
+  });
+  const seen = await run(page, 400);
+  const ids = new Set(seen.ids);
+  expect(ids.has("stroll"), seen.ids.join()).toBe(true);
+  expect(ALONE.filter((id) => ids.has(id)).length).toBeGreaterThanOrEqual(3);
+  // Never out of the window, nor past the screen's edge (80 px of 190 is 1.47 on the left).
+  expect(Math.max(...seen.xs)).toBeLessThanOrEqual(limit);
+  expect(Math.min(...seen.xs)).toBeGreaterThanOrEqual(-(1.47 - 0.4));
+  // Each one ends back at the pose of the edge.
+  seen.ids.forEach((id, i) => ALONE.includes(id) && expect(["wall", "idle"]).toContain(seen.ids[i + 1] ?? "wall"));
+  expect(await motion(page)).toMatch(/wall|stroll|glance|reach|bounce|balance|pluck|slide|slot|idle/);
+});
+
+test("a key stops what it does by itself at once, and it does nothing by itself asleep", async ({ page }) => {
+  await at(page, { bottom: 84 });
+  await expect.poll(() => motion(page)).toBe("perch");
+  await page.evaluate(() => {
+    window.__stage.sleep();
+    window.__stage.show.fidNext = Infinity;
+    window.__stage.show.setCalm(false);
+  });
+  // Keys while it walks: it is not "stroll" any more the very next frame.
+  const seen = await page.evaluate(() => {
+    const { show } = window.__stage;
+    for (let i = 0; i < 30 * 200 && show.id !== "stroll"; i++) show.step(1 / 30);
+    const walked = show.id;
+    show.keys(1, 1);
+    return [walked, show.id];
+  });
+  expect(seen[0]).toBe("stroll");
+  expect(seen[1]).not.toBe("stroll");
+  // Asleep for good: nothing by itself over a long time.
+  const slept = await page.evaluate(() => {
+    const { show } = window.__stage;
+    show.stir(0);
+    show.sleepAfter = 5;
+    const ids = new Set();
+    for (let i = 0; i < 30 * 300; i++) {
+      show.step(1 / 30);
+      if (i > 30 * 60) ids.add(show.id);
+    }
+    return [...ids];
+  });
+  expect(slept).toEqual(slept.filter((id) => !["stroll", "glance", "reach", "bounce"].includes(id)));
 });
