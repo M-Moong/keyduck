@@ -13,7 +13,7 @@ export const CRIT = 0.01;
 export const KO_MIN = 30;
 export const KO_MAX = 50;
 export const COMBO_GAP = 1.5; // a longer pause ends the combo and lets the head clear
-export const DOWN = 10; // lying after a KO; nothing that happens in the meantime makes it longer
+export const DOWN = 5; // lying after a KO by hitting (a keyboard down is DOWN_S in wounds.ts); nothing that happens in the meantime makes it longer
 export const GRUDGE = 7; // without a hit this long after getting up, all is forgiven
 const CLEARS = 10; // dizziness lost per second of peace
 

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { CRIT, DOWN, GRUDGE, Hits, KO_MAX, KO_MIN, WEAPONS } from "../src/character/hit.ts";
+import { DOWN_S } from "../src/character/wounds.ts";
 import { DICT } from "../src/i18n.ts";
 import { HIT_LINES, LINES } from "../src/says.ts";
 
@@ -104,14 +105,15 @@ test("every character has its own lines for everything, in both languages", () =
   for (const i of [0, 1]) assert.equal(new Set(all.map((l) => l[i])).size, all.length);
 });
 
-test("a KO lasts 10 seconds", () => {
-  assert.equal(DOWN, 10);
+test("a KO by hitting lasts 5 seconds, a keyboard down 10", () => {
+  assert.equal(DOWN, 5);
+  assert.equal(DOWN_S, 10);
   const h = new Hits();
   for (let i = 0; i < h.koAt; i++) plain(h, 0);
   assert.ok(h.down);
-  assert.equal(h.step(9.9, 0.1), null);
+  assert.equal(h.step(4.9, 0.1), null);
   assert.ok(h.down);
-  assert.equal(h.step(10, 0.1), "up");
+  assert.equal(h.step(5, 0.1), "up");
 });
 
 test("lying down, a hit only counts as a hit: no critical, combo or KO, and no longer on the floor", () => {
@@ -120,15 +122,15 @@ test("lying down, a hit only counts as a hit: no critical, combo or KO, and no l
   for (let i = 0; i < h.koAt; i++) ko = plain(h, 0);
   assert.ok(ko.ko);
   const combo = h.combo;
-  for (let t = 1; t < 9.5; t += 0.5) {
+  for (let t = 1; t < 4.5; t += 0.5) {
     // Rolls that would be a miss and a critical when standing.
     const r = h.hit(t, "cat", rolls(0, 0));
     assert.deepEqual(r, { outcome: "down", combo: 0, ko: false });
   }
   assert.equal(h.combo, combo);
   assert.equal(h.dizzy, "ko");
-  assert.equal(h.step(9.9, 0.1), null);
-  assert.equal(h.step(10, 0.1), "up");
+  assert.equal(h.step(4.9, 0.1), null);
+  assert.equal(h.step(5, 0.1), "up");
 });
 
 test("the weapons are in order, and records of the bare hand go on as the palm's", () => {

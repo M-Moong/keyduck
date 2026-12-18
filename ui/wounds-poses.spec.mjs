@@ -11,7 +11,7 @@ const FACE = 60; // percent of a mark at its own place that may lie over the fac
 const OFF = 0.03; // share of the marks that may be left undrawn for lack of a place off the face
 
 // The panel's buttons and the moments, in seconds after the click, at which they are looked at.
-// A keyboard down lasts 10 s; a treatment is timed on a clock of 20 s that starts some way in.
+// A keyboard down lasts 10 s, a mouse down 5 s; a treatment is timed on a clock of 20 s that starts some way in.
 const rests = [
   ...["boom", 0, 1, 2, 3, 4, 5].map((how) => [`fall:${how}`, [3.5, 9.5]]),
   ...Array.from({ length: 10 }, (_, i) => [`care:${i}`, [9.2, 15]]),
@@ -29,7 +29,7 @@ const POSES = [
   ["motion:cry", [3]],
   ["motion:strike", [3]],
   ["motion:guard", [3]],
-  ["ko", [3, 6]], // it gets up by itself at 10 s
+  ["ko", [3, 6]], // gets up by itself at 5 s; held down below, as the looks take longer than that
   ["kick", [3]],
   ...[0, 1, 2].map((v) => [`getup:${v}`, [1.2]]),
   // 0.7 s of a critical is slow motion: these are looked at that much later.
@@ -108,6 +108,7 @@ async function look([who, poses, spots, enough, picture]) {
             // a moment for hidden marks to find their way, with the motion held at the moment that is looked at
             if (blown) blown.until = performance.now() + (long - t) * 1000;
             else show.c.t = Math.min(show.c.t, t);
+            if (act === "ko" || act === "kick") show.brawl.hits.downUntil = show.brawl.now + 1;
             show.step(1 / 60);
             if (i % 6 === 5) show.draw(); // the stage looks at what can be seen as it draws
           }

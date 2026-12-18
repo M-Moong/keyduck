@@ -26,7 +26,7 @@ export interface Wound {
 /** From this many the first-aid kit shows up, and from this many an ambulance takes its place. */
 export const KIT_AT = 5;
 export const AMBULANCE_AT = 10;
-/** Seconds down after a full gauge (REST in rage.rs), and seconds a revival takes. */
+/** Seconds down after a full gauge (REST in rage.rs); a KO by hitting is shorter (DOWN in hit.ts), and seconds a revival takes. */
 export const DOWN_S = 10;
 export const REVIVE_S = 9.5;
 /** Seconds into a rest at which the doctor's visit starts: the ambulance goes straight there. */

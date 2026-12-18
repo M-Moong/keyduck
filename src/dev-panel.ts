@@ -348,7 +348,7 @@ export function mountDevPanel(h: DevHooks) {
   const hit = (weapon: Weapon, outcome?: Outcome, opts?: Parameters<typeof blow>[3], ms = 2500) =>
     play(ms, (show) => blow(show, weapon, outcome, opts));
   const critNow = () => hit(stage.tool === "pet" ? "hand" : stage.tool, "crit", {}, 3500);
-  const knockOut = (then?: (show: Show) => void, ms = 13_000) =>
+  const knockOut = (then?: (show: Show) => void, ms = 8000) =>
     play(ms, (show) => {
       keep(show);
       blow(show, "hammer", "hit", { y: 0.7, daze: (h) => h.koAt - 1 });
@@ -524,7 +524,7 @@ export function mountDevPanel(h: DevHooks) {
     [
       "마우스 다운",
       [
-        ["ko", "마우스 다운 (10초 눕기)", () => knockOut()],
+        ["ko", "마우스 다운 (5초 눕기)", () => knockOut()],
         [
           "kick",
           "누운 채 툭툭 차기",

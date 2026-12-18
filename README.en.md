@@ -69,7 +69,7 @@ Close or minimize the dashboard and your character comes out to sit over your ot
 
 - **Keyboard down**: typing fills the rage gauge; when it is full the character drops flat.
 - **Mouse down**: hit it enough with the mouse and it drops.
-- **Marks**: either way it lies for 10 seconds and gets up with one more plaster. Pet it up early and it is still one.
+- **Marks**: a keyboard down lies for 10 seconds, a mouse down for 5, and it gets up with one more plaster. Pet it up early and it is still one.
 - **Self-care**: from 5 marks a first-aid kit appears. Click it and the character patches itself up.
 - **Hospital visit**: from 10 marks it is an ambulance. Click it to see the doctor.
 - **Revive**: with all 12 marks it cannot get up. Press the revive button and it wakes in a beam of light with none. Keys and hits are counted meanwhile.
