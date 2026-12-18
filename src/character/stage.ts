@@ -24,8 +24,8 @@ const FAST_MS = 500; // drawn at the screen's rate this long after an input or t
 // shortcut: 72 on 144 Hz and 50 on 100 Hz; keep a frame deadline if such screens matter.
 const QUIET_GAP_MS = 10.5;
 
-// Over the desktop it is always there, so it draws less: 30 frames a second, reactions too. Thrown things move fast,
-// and at 30 they jump: while any is in the air it draws as often as the dashboard waits.
+// Over the desktop it is always there, so while it only waits it draws less: 30 frames a second. Anything that moves
+// (typing, a walk, a blow, a thrown thing) at 30 goes in steps: then it draws as often as the dashboard waits.
 const OVERLAY_GAP_MS = 30;
 
 type Shapes = Record<string, Shape>;
@@ -610,7 +610,8 @@ export class Stage {
     const h = this.host.getBoundingClientRect();
     if (!c.width || !h.height) return;
     const box = { x: h.x - c.x, y: h.y - c.y, width: h.width, height: h.height };
-    this.show.resize({ width: c.width, height: c.height, box }, Math.min(devicePixelRatio, 2));
+    // Over the desktop this is asked at every step of a drag, mostly for the size it has.
+    if (!this.show.resize({ width: c.width, height: c.height, box }, Math.min(devicePixelRatio, 2))) return;
     this.show.draw(); // a resized canvas is blank until it is drawn
     this.wake();
   }
@@ -619,14 +620,9 @@ export class Stage {
     this.raf = 0;
     const show = this.show;
     if (!show) return;
-    if (show.lively) this.fastUntil = now + FAST_MS;
-    const gap = this.dozeAfter
-      ? show.brawl.throwing
-        ? QUIET_GAP_MS
-        : OVERLAY_GAP_MS
-      : now > this.fastUntil
-        ? QUIET_GAP_MS
-        : 0;
+    if (show.lively || (this.dozeAfter && show.acting)) this.fastUntil = now + FAST_MS;
+    const waiting = now > this.fastUntil;
+    const gap = this.dozeAfter ? (waiting ? OVERLAY_GAP_MS : QUIET_GAP_MS) : waiting ? QUIET_GAP_MS : 0;
     if (now - this.last < gap) return this.next();
     const dt = Math.min((now - this.last) / 1000, 0.1);
     this.last = now;
@@ -643,8 +639,8 @@ export class Stage {
     this.next();
   };
 
-  // One frame for each refresh of the screen, about 60 a second while only waiting (30 over the desktop). The motions go by the time
-  // that passed, whatever the rate.
+  // One frame for each refresh of the screen, about 60 a second while only waiting (30 over the desktop, where
+  // anything that moves gets 60). The motions go by the time that passed, whatever the rate.
   private next() {
     if (document.hidden || this.raf || this.dozing) return;
     if (this.dozeAfter && this.show?.dozing)

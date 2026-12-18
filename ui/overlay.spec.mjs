@@ -232,23 +232,6 @@ test("the dashboard's line stays", async ({ page }) => {
   await expect(page.locator(".say")).toHaveCSS("opacity", "1");
 });
 
-test("over the desktop it draws 30 frames a second at most", async ({ page }) => {
-  await overlay(page);
-  await emit(page, "tracking-changed", true);
-  await page.evaluate(() => window.__mock.type(40));
-  const frames = await page.evaluate(async () => {
-    const show = window.__stage.show;
-    const draw = show.draw.bind(show);
-    let n = 0;
-    show.draw = () => (n++, draw());
-    await new Promise((done) => setTimeout(done, 1000));
-    show.draw = draw;
-    return n;
-  });
-  expect(frames).toBeGreaterThan(10);
-  expect(frames).toBeLessThanOrEqual(34);
-});
-
 test("counts from while it was away are not acted out", async ({ page }) => {
   await overlay(page);
   await emit(page, "tracking-changed", true);
@@ -359,4 +342,38 @@ test("the dashboard's settings gear stays on the dashboard only", async ({ page 
   await page.setViewportSize({ width: 900, height: 700 });
   await open(page, "&layout=hud");
   await expect(page.locator("#open-settings")).toBeVisible();
+});
+
+// Fed the refreshes of a 60 Hz screen by hand, so the count does not hang on how busy the machine is.
+test("waiting it draws 30 frames a second, and every refresh once something moves", async ({ page }) => {
+  await overlay(page);
+  const drawn = await page.evaluate(() => {
+    const stage = window.__stage;
+    const { show } = stage;
+    stage.sleep();
+    stage.next = () => {};
+    let draws = 0;
+    const draw = show.draw.bind(show);
+    show.draw = () => (draws++, draw());
+    let now = performance.now();
+    const second = () => {
+      Object.assign(stage, { fastUntil: 0, last: now });
+      draws = 0;
+      for (let i = 0; i < 60; i++) stage.tick((now += 1000 / 60));
+      return draws;
+    };
+    Object.assign(show, { fid: null, fidNext: 1e9, playNext: 1e9, aloneAt: 1e9 });
+    second(); // whatever was still in the air comes down
+    const waiting = second();
+    show.play("stroll", 1);
+    const walking = second();
+    show.home();
+    show.keys(3, 0.1);
+    const typing = second();
+    // As at each step of a drag: the size it has is not set, and so not drawn, again.
+    draws = 0;
+    stage.resize();
+    return { waiting, walking, typing, resized: draws };
+  });
+  expect(drawn).toEqual({ waiting: 30, walking: 60, typing: 60, resized: 0 });
 });

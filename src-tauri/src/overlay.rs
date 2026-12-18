@@ -29,7 +29,8 @@ const RESTING: [f64; 4] = [0.57, 0.57, 0.6, 0.5];
 /// From the corner of the work area, the first time.
 const MARGIN: f64 = 16.0;
 
-const DRAGGING: Duration = Duration::from_millis(16);
+/// A sleep overshoots by some 4 ms: this moves the window at least once in each frame of a 60 Hz screen.
+const DRAGGING: Duration = Duration::from_millis(8);
 /// The pointer is over the window: what it hits decides where clicks go.
 const WATCHING: Duration = Duration::from_millis(40);
 /// The pointer is elsewhere: only its arrival and the dashboard's coming and going are waited for.

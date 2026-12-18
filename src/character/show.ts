@@ -144,6 +144,7 @@ export class Show {
   orbitTo = 0;
   private tall = 0;
   private frame: Frame = { width: 1, height: 1, box: { x: 0, y: 0, width: 1, height: 1 } };
+  private sized = "";
   private c: Cue;
 
   constructor(
@@ -359,6 +360,11 @@ export class Show {
       this.brawl.busy ||
       this.pet.shown
     );
+  }
+
+  /** `lively`, or a play or a walk of its own: what the character over the desktop draws at 60 a second for. */
+  get acting() {
+    return this.lively || !!MOTIONS[this.id].dur;
   }
 
   /** Nothing but slow breathing left to draw, and no input for a while. */
@@ -954,7 +960,12 @@ export class Show {
     shape[3].set(KB.w * 0.6 * p.ks, KB.d * 0.64 * p.ks, p.kw, 0);
   }
 
+  /** False when it is that size already. */
   resize(frame: Frame, dpr: number) {
+    // Setting a canvas's size, even to the one it has, makes a new one and throws the picture away.
+    const size = JSON.stringify([frame, dpr]);
+    if (size === this.sized) return false;
+    this.sized = size;
     this.frame = frame;
     this.st.r.setPixelRatio(dpr);
     this.st.r.setSize(frame.width, frame.height, false);
@@ -968,6 +979,7 @@ export class Show {
       frame.width,
       frame.height,
     );
+    return true;
   }
 
   draw() {

@@ -286,11 +286,6 @@ export class Brawl {
   }
 
   /** A weapon is on its way, or the character still shows what a blow did to it. */
-  /** Something thrown is in the air. */
-  get throwing() {
-    return this.swings.some((s) => THROWN.has(s.id));
-  }
-
   get busy() {
     return !!(this.swings.length || this.react || this.dodge) || this.tears > 0 || this.hits.dizzy !== "fine";
   }
