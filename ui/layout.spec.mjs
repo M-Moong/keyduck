@@ -161,6 +161,65 @@ test("the gear is at the top right of the sheet, and stays reachable when the pa
   await page.click("#open-settings");
   await settled(page);
   expect((await rectOf(page, "#open-settings")).r).toBeLessThan((await rectOf(page, "#settings")).l);
-  await page.click("#open-settings");
+  await page.click("#close-settings"); // this narrow, the gear is put away
   await expect(page.locator("#settings")).toBeHidden();
 });
+
+// The settings panel over a window that could not grow (a maximized one), and next to one that did.
+for (const lang of ["ko", "en"]) {
+  test(`the gear keeps clear of the tabs with the settings open: ${lang}`, async ({ page }) => {
+    await resize(page, 800, 700);
+    await page.goto(`/?lang=${lang}`);
+    await page.waitForFunction(() => !!window.__stage?.show?.ch);
+    await page.evaluate(() => document.querySelector("#devpanel")?.remove());
+    await page.click("#open-settings");
+    const gear = page.locator("#open-settings");
+    for (const [w, h, shown] of [
+      [800, 700, false], // the smallest window: no room, the panel has its own close button
+      [880, 740, false],
+      [1101, 800, true], // the narrowest covered window that keeps the gear
+      [1440, 900, true],
+      [1160, 700, true], // grown by the panel from the smallest window
+    ]) {
+      await resize(page, w, h);
+      await settled(page);
+      await expect(gear).toBeVisible({ visible: shown });
+      if (!shown) continue;
+      const at = await rectOf(page, "#open-settings");
+      for (const tab of ["#tab-typing", "#tab-hits"])
+        expect(at.l - (await rectOf(page, tab)).r, `${tab} at ${w}`).toBeGreaterThanOrEqual(8);
+      expect((await rectOf(page, "#settings")).l - at.r).toBeGreaterThanOrEqual(8);
+    }
+  });
+
+  test(`hud: nothing in the click card lies on anything else: ${lang}`, async ({ page }) => {
+    await page.goto(`/?lang=${lang}&layout=hud`);
+    await page.waitForFunction(() => !!window.__stage?.show?.ch);
+    await page.evaluate(() => document.querySelector("#devpanel")?.remove());
+    await page.evaluate(() => {
+      for (const id of ["clk-l", "clk-r", "clk-m"]) document.getElementById(id).textContent = "1,234,567";
+    });
+    for (const [w, h] of [
+      [800, 700],
+      [880, 740],
+    ]) {
+      await resize(page, w, h);
+      await settled(page);
+      const bad = await page.evaluate(() => {
+        const card = document.querySelector(".stats .stat").getBoundingClientRect();
+        const parts = [...document.querySelectorAll(".split li > *")];
+        const rects = parts.map((e) => e.getBoundingClientRect());
+        return parts.flatMap((e, i) => {
+          const a = rects[i];
+          const out = a.left < card.left || a.right > card.right || a.bottom > card.bottom;
+          const tall = a.height > 24; // a label broken into two lines
+          const hit = rects.some(
+            (b, j) => j > i && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom,
+          );
+          return out || tall || hit || e.scrollWidth > e.clientWidth + 1 ? [e.textContent || e.className] : [];
+        });
+      });
+      expect(bad, `at ${w}x${h}`).toEqual([]);
+    }
+  });
+}

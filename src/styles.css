@@ -165,6 +165,13 @@ p {
 :root[data-glide][data-side] #open-settings {
   right: calc(var(--cover) + 24px);
 }
+/* A window too narrow for both the panel and the dashboard leaves no room for the gear beside the tabs; the panel's
+   own × closes it. A window that grew for the panel is at least 800 + 360 wide. */
+@media (max-width: 1100px) {
+  :root[data-side]:not([data-glide]) #open-settings {
+    visibility: hidden;
+  }
+}
 /* After the rules above, so that it wins over them. */
 :root[data-layout="hud"][data-view="dashboard"] #open-settings {
   top: 16px;
@@ -1628,6 +1635,7 @@ number-flow {
   margin: 0;
   padding: 0;
   border: 0;
+  grid-template-columns: minmax(0, 1.35fr) repeat(2, minmax(0, 1fr)); /* the clicks card holds three numbers */
   gap: 10px;
   align-items: end;
 }
@@ -1647,11 +1655,23 @@ number-flow {
   text-overflow: ellipsis;
   margin-top: 2px;
 }
+/* The three buttons side by side, each number under its name, so that neither runs into the next one. */
 :root[data-layout="hud"][data-view="dashboard"] .split {
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
-  gap: 8px;
+  justify-content: space-between;
+  gap: 6px;
   margin-top: 4px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+:root[data-layout="hud"][data-view="dashboard"] .split li {
+  display: grid;
+  grid-template-columns: auto 1fr; /* a long number must not push the dot and the name apart */
+  column-gap: 4px;
+}
+:root[data-layout="hud"][data-view="dashboard"] .split b {
+  grid-column: 1 / -1;
+  margin: 0;
 }
 /* The hours chart drops from the tab bar on a click or while the mouse is over the hours button. */
 :root[data-layout="hud"][data-view="dashboard"] .hourly {

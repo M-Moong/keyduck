@@ -21,6 +21,7 @@ test("the gear opens the panel, the gear and the close button shut it, and the w
   await expect(page.locator("#open-settings")).toHaveAttribute("aria-expanded", "true");
   await expect(page.locator("#dashboard")).toBeVisible(); // the screen is not changed
   expect(await sent(page, "set_side_panel")).toEqual([{ open: true, width: 360 }]);
+  await page.setViewportSize({ width: 880 + 360, height: 712 }); // the window grows, as the app's does
   await page.click("#open-settings");
   await expect(side).toBeHidden();
   await page.click("#open-settings");
