@@ -19,6 +19,8 @@ export interface Settings {
   overlay: boolean;
   overlay_size: "xsmall" | "small" | "medium" | "large" | "xlarge";
   overlay_bubble: boolean;
+  /** Screen mode. The backend sets the windows' theme from it; the stylesheet only sees prefers-color-scheme. */
+  theme: "system" | "light" | "dark";
 }
 export const DEFAULTS: Settings = {
   language: "en",
@@ -29,6 +31,7 @@ export const DEFAULTS: Settings = {
   overlay: true,
   overlay_size: "medium",
   overlay_bubble: true,
+  theme: "system",
 };
 
 export const MILESTONE = 10_000;

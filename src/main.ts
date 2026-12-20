@@ -736,6 +736,9 @@ function renderSettings() {
   ($("milestones") as HTMLInputElement).checked = settings.milestone_notifications;
   ($("overlay-on") as HTMLInputElement).checked = settings.overlay;
   ($("overlay-bubble") as HTMLInputElement).checked = settings.overlay_bubble;
+  document.querySelectorAll<HTMLButtonElement>("[data-set-theme]").forEach((b) => {
+    b.setAttribute("aria-pressed", String(b.dataset.setTheme === settings.theme));
+  });
   document.querySelectorAll<HTMLButtonElement>("[data-set-size]").forEach((b) => {
     b.setAttribute("aria-pressed", String(b.dataset.setSize === settings.overlay_size));
   });
@@ -1136,6 +1139,12 @@ function bindUi() {
   document.querySelectorAll<HTMLButtonElement>("[data-set-size]").forEach((b) => {
     b.addEventListener("click", () => {
       void saveSettings({ ...settings, overlay_size: b.dataset.setSize as Settings["overlay_size"] });
+    });
+  });
+  document.querySelectorAll<HTMLButtonElement>("[data-set-theme]").forEach((b) => {
+    b.addEventListener("click", () => {
+      if (b.dataset.setTheme !== settings.theme)
+        void saveSettings({ ...settings, theme: b.dataset.setTheme as Settings["theme"] });
     });
   });
   $("overlay-on").addEventListener("change", (e) => {

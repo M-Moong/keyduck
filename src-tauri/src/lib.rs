@@ -29,7 +29,7 @@ use stats::{
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, MenuBuilder, MenuEvent, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State, Theme};
 use tray_pose::Pose;
 
 pub struct AppState {
@@ -208,6 +208,8 @@ pub struct Settings {
     overlay_size: String,
     /// Whether the character over the desktop shows its speech bubble.
     overlay_bubble: bool,
+    /// Screen mode: "system" (follow the computer), "light" or "dark".
+    theme: String,
 }
 
 struct Today {
@@ -335,7 +337,19 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
         overlay_bubble: db::get_setting(conn, "overlay_bubble")
             .map_err(err)?
             .is_none_or(|v| v == "1"),
+        theme: db::get_setting(conn, "theme")
+            .map_err(err)?
+            .unwrap_or_else(|| "system".into()),
     })
+}
+
+/// The theme forced on every window (title bar and page alike); None follows the system, also when it changes.
+fn forced_theme(theme: &str) -> Option<Theme> {
+    match theme {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
+    }
 }
 
 fn show_main(app: &AppHandle, navigate: Option<&str>) {
@@ -371,6 +385,7 @@ fn save_overlay(conn: &Connection, settings: &Settings) -> Result<(), String> {
 fn apply_settings(app: &AppHandle, settings: &Settings) {
     app.state::<overlay::Overlay>()
         .set(settings.overlay, &settings.overlay_size);
+    app.set_theme(forced_theme(&settings.theme));
     show_name(app, &settings.language);
     refresh_menu(app, &settings.language);
     let _ = app.emit("settings-changed", settings);
@@ -842,6 +857,9 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
     if !overlay::SIZES.contains(&settings.overlay_size.as_str()) {
         return Err(format!("unknown size: {}", settings.overlay_size));
     }
+    if !["system", "light", "dark"].contains(&settings.theme.as_str()) {
+        return Err(format!("unknown theme: {}", settings.theme));
+    }
     let settings = {
         let conn = state.db.lock().unwrap();
         db::set_setting(&conn, "layout", &settings.layout).map_err(|e| e.to_string())?;
@@ -849,6 +867,7 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
         let milestone = if settings.milestone_notifications { "1" } else { "0" };
         db::set_setting(&conn, "milestone_notifications", milestone).map_err(|e| e.to_string())?;
         db::set_setting(&conn, "character", &settings.character).map_err(|e| e.to_string())?;
+        db::set_setting(&conn, "theme", &settings.theme).map_err(|e| e.to_string())?;
         if let Some(p) = &settings.picture {
             picture::place(&conn, p).map_err(|e| e.to_string())?;
         }
@@ -947,8 +966,11 @@ pub fn run() {
                 language,
                 overlay: over,
                 overlay_size,
+                theme,
                 ..
             } = load_settings(&conn)?;
+            // Before any page draws, so that the other theme never flashes.
+            app.handle().set_theme(forced_theme(&theme));
             app.manage(overlay::Overlay::new(over, overlay_size));
             app.manage(AppState {
                 app: app.handle().clone(),
@@ -1139,6 +1161,18 @@ mod tests {
         assert_eq!(feed.take(true, false, false, &counts(6)), None);
         assert_eq!(feed.take(true, false, true, &counts(0)), Some(false), "a new day");
         assert_eq!(feed.take(true, true, false, &counts(0)), Some(false), "resumed");
+    }
+
+    #[test]
+    fn the_screen_mode_follows_the_system_until_one_is_chosen() {
+        let conn = db::open(":memory:").unwrap();
+        assert_eq!(load_settings(&conn).unwrap().theme, "system");
+        assert_eq!(forced_theme("system"), None);
+        for (saved, theme) in [("light", Theme::Light), ("dark", Theme::Dark)] {
+            db::set_setting(&conn, "theme", saved).unwrap();
+            assert_eq!(load_settings(&conn).unwrap().theme, saved);
+            assert_eq!(forced_theme(saved), Some(theme));
+        }
     }
 
     #[test]

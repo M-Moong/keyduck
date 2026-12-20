@@ -17,6 +17,20 @@
   --chart: #2c8a5f;
   --chip-bg: #ffffff;
   --shadow: 0 10px 24px -14px rgba(23, 57, 43, 0.35);
+  --pressed: var(--sheet); /* the chosen one in a row of choices */
+  --on-keys: #fff; /* words on --c-keys */
+  --c-ko: #8a6fd6;
+  --stage-sub: var(--sub);
+  --stage-hot: var(--c-keys);
+  --scene: none;
+  --glow: color-mix(in srgb, var(--mint) 55%, #fff);
+  --edge: color-mix(in srgb, var(--mint) 80%, #2c8a5f);
+  --shine-line: rgba(255, 255, 255, 0.5);
+  --bar-rest: 0.35;
+  --rim: #ffab8f; /* the weapon bar */
+  --lip: #f6c6b5;
+  --picked: #ffe1d6;
+  --picked-rim: #ff9473;
   font-family:
     system-ui,
     -apple-system,
@@ -24,41 +38,38 @@
     "Malgun Gothic",
     sans-serif;
 }
+/* The only dark colors. The app's "screen mode" sets the windows' own theme (lib.rs), which drives this query. */
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --mint: #14392e;
-    --sheet: #0f211b;
-    --card: #183229;
-    --line: #264a3e;
-    --track: #1e3a31;
-    --ink: #e6f6ec;
-    --sub: #9dc3b1;
-    --bubble-bg: #e6f6ec;
-    --bubble-ink: #14392e;
-    --c-keys: #ff8a5f;
-    --c-click: #ffc65c;
-    --c-dist: #6fd0b8;
-    --chart: #3fbf86;
-    --chip-bg: #183229;
-    --shadow: none;
+  :root {
+    /* the stage: deep-sea mint with a lit middle; the data side: navy layers, each clearly lighter than the one under it */
+    --mint: #0d4650;
+    --glow: #1c7a78;
+    --edge: #08303c;
+    --scene: radial-gradient(ellipse 85% 48% at 50% 54%, var(--glow), var(--mint) 100%);
+    --sheet: #15172a;
+    --card: #292e4c;
+    --track: #3d446b;
+    --pressed: #56608f;
+    --line: #363d60;
+    --chip-bg: #2e3456;
+    --ink: #f2f4ff;
+    --sub: #bcc3e0;
+    --stage-sub: #d3f1ee;
+    --stage-hot: #ffc7a8;
+    --bubble-bg: #fff8ec;
+    --bubble-ink: #1c2340;
+    --c-keys: #ff8f62;
+    --on-keys: #2b1206;
+    --c-click: #ffcb52;
+    --c-dist: #52e0b6;
+    --c-ko: #b39bff;
+    --chart: #52e0b6;
+    --bar-rest: 0.6;
+    --shadow: 0 12px 24px -12px rgba(4, 6, 20, 0.7);
+    --shine-line: rgba(255, 255, 255, 0.1);
+    --rim: #ff9d7d;
+    --lip: #a8513c;
   }
-}
-:root[data-theme="dark"] {
-  --mint: #14392e;
-  --sheet: #0f211b;
-  --card: #183229;
-  --line: #264a3e;
-  --track: #1e3a31;
-  --ink: #e6f6ec;
-  --sub: #9dc3b1;
-  --bubble-bg: #e6f6ec;
-  --bubble-ink: #14392e;
-  --c-keys: #ff8a5f;
-  --c-click: #ffc65c;
-  --c-dist: #6fd0b8;
-  --chart: #3fbf86;
-  --chip-bg: #183229;
-  --shadow: none;
 }
 
 [hidden] {
@@ -112,6 +123,7 @@ p {
   flex-direction: column;
   padding: 16px 18px 18px;
   overflow: hidden;
+  background: var(--scene);
 }
 .topbar {
   position: relative;
@@ -162,11 +174,11 @@ p {
 .pill {
   font-size: 12px;
   font-weight: 700;
-  color: var(--sub);
+  color: var(--stage-sub);
   padding: 0 4px;
 }
 :root[data-state="running"] .pill {
-  color: var(--c-keys);
+  color: var(--stage-hot);
 }
 
 button {
@@ -215,7 +227,7 @@ button:focus-visible,
 }
 .btn.primary {
   background: var(--c-keys);
-  color: #fff;
+  color: var(--on-keys);
 }
 .btn.ghost {
   border: 1.5px solid var(--line);
@@ -412,14 +424,14 @@ button:focus-visible,
   display: flex;
   gap: 7px;
   padding: 5px;
-  border: 2px solid #ffab8f;
+  border: 2px solid var(--rim);
   border-radius: 18px;
   background: var(--chip-bg);
-  box-shadow: 0 4px 0 #f6c6b5;
+  box-shadow: 0 4px 0 var(--lip);
 }
 .weapons .bar button[aria-pressed="true"] {
-  background: #ffe1d6;
-  box-shadow: inset 0 0 0 1.5px #ff9473;
+  background: var(--picked);
+  box-shadow: inset 0 0 0 1.5px var(--picked-rim);
 }
 .weapons button:hover {
   filter: brightness(1.05);
@@ -705,7 +717,7 @@ button:focus-visible,
 
 .error {
   flex: none;
-  color: var(--c-keys);
+  color: var(--stage-hot);
   font-size: 13px;
   line-height: 1.4;
   text-align: center;
@@ -793,7 +805,7 @@ button:focus-visible,
   --tint: var(--c-click);
 }
 .tally.ko {
-  --tint: #8a6fd6;
+  --tint: var(--c-ko);
 }
 .tally > span {
   font-size: 13px;
@@ -1203,7 +1215,7 @@ number-flow {
   transform-origin: bottom;
   transform: scaleY(0.03);
   background: var(--chart);
-  opacity: 0.35;
+  opacity: var(--bar-rest);
   border-radius: 5px 5px 2px 2px;
   transition:
     transform 0.9s cubic-bezier(0.2, 0.9, 0.2, 1),
@@ -1427,12 +1439,7 @@ number-flow {
   position: absolute;
   inset: 0;
   padding: 0;
-  background: radial-gradient(
-    ellipse 60% 55% at 50% 52%,
-    color-mix(in srgb, var(--mint) 55%, #fff) 0%,
-    var(--mint) 70%,
-    color-mix(in srgb, var(--mint) 80%, #2c8a5f) 100%
-  );
+  background: radial-gradient(ellipse 60% 55% at 50% 52%, var(--glow) 0%, var(--mint) 70%, var(--edge) 100%);
 }
 :root[data-layout="hud"][data-view="dashboard"] .topbar {
   position: absolute;
@@ -1517,7 +1524,7 @@ number-flow {
   border: 1px solid var(--glass-line);
   box-shadow:
     var(--shadow),
-    inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    inset 0 1px 0 var(--shine-line);
   -webkit-backdrop-filter: blur(14px) saturate(1.4);
   backdrop-filter: blur(14px) saturate(1.4);
   animation: hud-in 0.55s cubic-bezier(0.2, 1.2, 0.3, 1) backwards;
@@ -1549,7 +1556,7 @@ number-flow {
 }
 :root[data-layout="hud"][data-view="dashboard"] .tabs button[aria-selected="true"] {
   background: var(--c-keys);
-  color: #fff;
+  color: var(--on-keys);
 }
 :root[data-layout="hud"][data-view="dashboard"] .tabs .hours-toggle {
   display: block;
@@ -1794,7 +1801,7 @@ number-flow {
   font-weight: 700;
 }
 .seg button[aria-pressed="true"] {
-  background: var(--sheet);
+  background: var(--pressed);
   color: var(--ink);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
@@ -1834,7 +1841,7 @@ number-flow {
 }
 .tile[aria-checked="true"] {
   border-color: var(--c-keys);
-  background: var(--sheet);
+  background: var(--pressed);
   color: var(--ink);
 }
 .tile img {
@@ -1902,7 +1909,7 @@ number-flow {
   padding: 10px 18px;
   border-radius: 12px;
   background: var(--c-keys);
-  color: #fff;
+  color: var(--on-keys);
   font-size: 13px;
   font-weight: 700;
 }
@@ -1920,7 +1927,7 @@ number-flow {
 }
 .own-row .chip.danger {
   background: var(--c-keys);
-  color: #fff;
+  color: var(--on-keys);
 }
 .own-cancel {
   align-self: center;
@@ -2058,7 +2065,7 @@ number-flow {
 }
 .confirm .danger {
   background: var(--c-keys);
-  color: #fff;
+  color: var(--on-keys);
 }
 
 /* Settings panel: on the right of the window, over any view. The window grows by its width (drawer.rs), and the
@@ -2126,7 +2133,7 @@ number-flow {
     transform 0.15s ease;
 }
 .side-tabs button[aria-selected="true"] {
-  background: var(--sheet);
+  background: var(--pressed);
   color: var(--ink);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
