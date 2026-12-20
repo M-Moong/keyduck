@@ -85,3 +85,70 @@ body:has(> #devpanel) > .side {
   bottom: auto;
   height: max(700px, 100dvh - 280px);
 }
+
+/* "다크 시트 시안": other colors for the text side, to compare in the real app. styles.css holds B4, the shipped one. */
+#devpanel button[aria-pressed="true"] {
+  background: var(--c-keys);
+  color: var(--on-keys);
+  font-weight: 700;
+}
+@media (prefers-color-scheme: dark) {
+  /* B1: plum a step lighter, cream text, cards lighter still */
+  :root[data-sheet="b1"] :is(.sheet, .side, #open-settings) {
+    --sheet: #47264a;
+    --card: #552f59;
+    --track: #643c69;
+    --pressed: #855b8a;
+    --line: #6d4572;
+    --chip-bg: #5d3761;
+    --ink: #fff1d9;
+    --sub: #f6e1cd;
+    --c-keys: #ffb694;
+    --on-keys: #33140a;
+    --c-click: #ffd766;
+    --c-dist: #8ceeca;
+    --c-ko: #dcc6ff;
+    --chart: #ffd766;
+  }
+  /* B2: a light lavender sheet with cream cards and deep plum text */
+  :root[data-sheet="b2"] :is(.sheet, .side, #open-settings) {
+    color-scheme: light;
+    --sheet: #efe8fb;
+    --card: #fffaf0;
+    --track: #e0d6f2;
+    --pressed: #ffffff;
+    --line: #d5c8ec;
+    --chip-bg: #fffaf0;
+    --ink: #26123f;
+    --sub: #452f6b;
+    --c-keys: #ad3608;
+    --on-keys: #ffffff;
+    --c-click: #8a5600;
+    --c-dist: #0a6a4f;
+    --c-ko: #5a34b8;
+    --chart: #6744c4;
+    --bar-rest: 0.75;
+    --shadow: 0 10px 24px -14px rgba(38, 18, 63, 0.35);
+    --shine-line: rgba(255, 255, 255, 0.6);
+  }
+  :root[data-sheet="b2"] .sheet {
+    --glass: color-mix(in srgb, var(--sheet) 90%, transparent); /* or the violet stage greys the dark text */
+  }
+  /* B3: mid lavender, white text, yellow and mint */
+  :root[data-sheet="b3"] :is(.sheet, .side, #open-settings) {
+    --sheet: #58459f;
+    --card: #4a388c;
+    --track: #43327f;
+    --pressed: #735fbd;
+    --line: #7b69c0;
+    --chip-bg: #4a388c;
+    --ink: #ffffff;
+    --sub: #f1ecff;
+    --c-keys: #ffe36e;
+    --on-keys: #2a1a52;
+    --c-click: #ffc2dd;
+    --c-dist: #8ff5d0;
+    --c-ko: #e2d4ff;
+    --chart: #8ff5d0;
+  }
+}

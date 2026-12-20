@@ -41,34 +41,61 @@
 /* The only dark colors. The app's "screen mode" sets the windows' own theme (lib.rs), which drives this query. */
 @media (prefers-color-scheme: dark) {
   :root {
-    /* the stage: deep-sea mint with a lit middle; the data side: navy layers, each clearly lighter than the one under it */
-    --mint: #0d4650;
-    --glow: #1c7a78;
-    --edge: #08303c;
+    /* the stage: grape night, violet with a lit middle. The text side overrides what it needs below. */
+    --mint: #35286b;
+    --glow: #5d47ad;
+    --edge: #241a4d;
     --scene: radial-gradient(ellipse 85% 48% at 50% 54%, var(--glow), var(--mint) 100%);
-    --sheet: #15172a;
-    --card: #292e4c;
-    --track: #3d446b;
-    --pressed: #56608f;
-    --line: #363d60;
-    --chip-bg: #2e3456;
-    --ink: #f2f4ff;
-    --sub: #bcc3e0;
-    --stage-sub: #d3f1ee;
+    --sheet: #1d172e;
+    --card: #2e2648;
+    --track: #443a68;
+    --pressed: #65579a;
+    --line: #3f355f;
+    --chip-bg: #352c55;
+    --ink: #f7f3ff;
+    --sub: #c4bbe2;
+    --stage-sub: #e0d8ff;
     --stage-hot: #ffc7a8;
-    --bubble-bg: #fff8ec;
-    --bubble-ink: #1c2340;
-    --c-keys: #ff8f62;
+    --bubble-bg: #fff6fb;
+    --bubble-ink: #2b2048;
+    --c-keys: #ff8f66;
     --on-keys: #2b1206;
-    --c-click: #ffcb52;
-    --c-dist: #52e0b6;
+    --c-click: #ffd05a;
+    --c-dist: #63e3bd;
     --c-ko: #b39bff;
-    --chart: #52e0b6;
-    --bar-rest: 0.6;
-    --shadow: 0 12px 24px -12px rgba(4, 6, 20, 0.7);
+    --chart: #63e3bd;
+    --bar-rest: 0.55;
+    --shadow: 0 12px 24px -12px rgba(10, 4, 26, 0.7);
     --shine-line: rgba(255, 255, 255, 0.1);
     --rim: #ff9d7d;
     --lip: #a8513c;
+  }
+  /* The text side: a neutral graphite, so that the violet stage and the accents carry the color and text reads. */
+  .sheet,
+  .side,
+  .panel,
+  .toast,
+  #open-settings {
+    --sheet: #32303f;
+    --card: #3e3c4f;
+    --track: #504e64;
+    --pressed: #6a6785;
+    --line: #55536a;
+    --chip-bg: #474558;
+    --ink: #ffffff;
+    --sub: #e0deec;
+    --c-keys: #ffb08d;
+    --c-click: #ffd35c;
+    --c-dist: #6fe8c0;
+    --c-ko: #c9b5ff;
+    --chart: #6fe8c0;
+    --bar-rest: 0.7;
+    color: var(--ink);
+  }
+  /* Small text is not dimmed further in the dark. */
+  .sheet .tabs button,
+  .sheet .since-note {
+    opacity: 1;
   }
 }
 
@@ -1435,8 +1462,6 @@ number-flow {
   --hud-top: 96px;
   --hud-bottom: 120px;
   --hud-side: max(200px, 22 * var(--vw));
-  --glass: color-mix(in srgb, var(--sheet) 70%, transparent);
-  --glass-line: color-mix(in srgb, var(--sheet) 55%, transparent);
 }
 :root[data-layout="hud"][data-view="dashboard"] .app {
   display: block;
@@ -1518,6 +1543,9 @@ number-flow {
   background: none;
   border-radius: 0;
   pointer-events: none;
+  /* here, not on :root: the sheet has its own --sheet in the dark */
+  --glass: color-mix(in srgb, var(--sheet) 70%, transparent);
+  --glass-line: color-mix(in srgb, var(--sheet) 55%, transparent);
 }
 :root[data-layout="hud"][data-view="dashboard"] .sheet > * {
   pointer-events: none;
