@@ -137,8 +137,20 @@ test("a right click opens the menu, with the size bar at its middle step", async
   await expect(tools.nth(3)).toHaveAttribute("aria-label", "고무 오리");
   expect(new Set(await tools.evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().top))).size).toBe(1);
   await expect(menu.locator('.omenu-tools [aria-pressed="true"]')).toHaveCount(1);
+  const tip = menu.locator(".omenu-tip");
   await tools.nth(1).hover();
-  await expect(menu.locator(".omenu-tip")).toHaveText("뿅망치");
+  await expect(tip).toHaveText("뿅망치");
+  await tools.nth(2).hover();
+  await expect(tip).toHaveText("키캡 던지기");
+  const gap = await tools.evaluateAll((bs) => {
+    const [a, b] = [bs[1].getBoundingClientRect(), bs[2].getBoundingClientRect()];
+    return [(a.right + b.left) / 2, a.top + a.height / 2];
+  });
+  await page.mouse.move(gap[0], gap[1]);
+  await expect(tip).toBeHidden();
+  await tools.nth(1).hover();
+  await menu.locator(".omenu-title").first().hover();
+  await expect(tip).toBeHidden();
   await tools.nth(2).focus();
   await expect(menu.locator(".omenu-tip")).toHaveText("키캡 던지기");
   // What the menu picks is what the dashboard's picker holds.
