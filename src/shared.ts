@@ -19,6 +19,8 @@ export interface Settings {
   overlay: boolean;
   overlay_size: "xsmall" | "small" | "medium" | "large" | "xlarge";
   overlay_bubble: boolean;
+  /** Whether the treatment buttons (marks, swollen hands) show. */
+  show_cure: boolean;
   /** Screen mode. The backend sets the windows' theme from it; the stylesheet only sees prefers-color-scheme. */
   theme: "system" | "light" | "dark";
 }
@@ -31,6 +33,7 @@ export const DEFAULTS: Settings = {
   overlay: true,
   overlay_size: "medium",
   overlay_bubble: true,
+  show_cure: true,
   theme: "system",
 };
 

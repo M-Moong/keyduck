@@ -208,6 +208,8 @@ pub struct Settings {
     overlay_size: String,
     /// Whether the character over the desktop shows its speech bubble.
     overlay_bubble: bool,
+    /// Whether the treatment buttons (for marks and for swollen hands) show.
+    show_cure: bool,
     /// Screen mode: "system" (follow the computer), "light" or "dark".
     theme: String,
 }
@@ -337,6 +339,9 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
         overlay_bubble: db::get_setting(conn, "overlay_bubble")
             .map_err(err)?
             .is_none_or(|v| v == "1"),
+        show_cure: db::get_setting(conn, "show_cure")
+            .map_err(err)?
+            .is_none_or(|v| v == "1"),
         theme: db::get_setting(conn, "theme")
             .map_err(err)?
             .unwrap_or_else(|| "system".into()),
@@ -379,7 +384,9 @@ fn save_overlay(conn: &Connection, settings: &Settings) -> Result<(), String> {
     db::set_setting(conn, "overlay", on).map_err(|e| e.to_string())?;
     db::set_setting(conn, "overlay_size", &settings.overlay_size).map_err(|e| e.to_string())?;
     let bubble = if settings.overlay_bubble { "1" } else { "0" };
-    db::set_setting(conn, "overlay_bubble", bubble).map_err(|e| e.to_string())
+    db::set_setting(conn, "overlay_bubble", bubble).map_err(|e| e.to_string())?;
+    let cure = if settings.show_cure { "1" } else { "0" };
+    db::set_setting(conn, "show_cure", cure).map_err(|e| e.to_string())
 }
 
 fn apply_settings(app: &AppHandle, settings: &Settings) {

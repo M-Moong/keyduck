@@ -82,3 +82,46 @@ export function save(store: Pick<Storage, "setItem">, who: string, wounds: reado
     // no storage: the marks last until the window closes
   }
 }
+
+// Hands swell with every keyboard down (a mouse down leaves marks instead): five steps, kept apart from the marks.
+export const SWELL_MAX = 5;
+/** Minutes of not typing after which a swelling of up to step 3 goes down one step; 4 and 5 only a hand treatment cures. */
+export const SETTLE_MS = 30 * 60_000;
+export interface Swell {
+  level: number;
+  /** When it last went up or the keys were last typed on. */
+  at: number;
+  /** It has gone down once since the last keyboard down: no further until the next one. */
+  dropped: boolean;
+}
+export const CALM: Swell = { level: 0, at: 0, dropped: false };
+
+export const swellUp = (s: Swell, now: number): Swell => ({
+  level: Math.min(SWELL_MAX, s.level + 1),
+  at: now,
+  dropped: false,
+});
+/** Typing keeps it from going down. */
+export const typed = (s: Swell, now: number): Swell => (s.level ? { ...s, at: now } : s);
+export const settled = (s: Swell, now: number): Swell =>
+  s.level >= 1 && s.level <= 3 && !s.dropped && now - s.at >= SETTLE_MS
+    ? { level: s.level - 1, at: now, dropped: true }
+    : s;
+
+const swellKey = (who: string) => `swell.${who}`;
+export function loadSwell(store: Pick<Storage, "getItem">, who: string): Swell {
+  try {
+    const s = JSON.parse(store.getItem(swellKey(who)) ?? "null");
+    const level = Math.round(Number(s?.level));
+    return level >= 1 && level <= SWELL_MAX ? { level, at: Number(s.at) || 0, dropped: !!s.dropped } : CALM;
+  } catch {
+    return CALM;
+  }
+}
+export function saveSwell(store: Pick<Storage, "setItem">, who: string, s: Swell) {
+  try {
+    store.setItem(swellKey(who), JSON.stringify(s));
+  } catch {
+    // no storage: it lasts until the window closes
+  }
+}

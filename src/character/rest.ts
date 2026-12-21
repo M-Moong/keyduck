@@ -51,8 +51,11 @@ export interface Blown {
   preview?: boolean; // only shown: no mark, no record
   cure?: boolean; // called by the button: all marks come off in it
   revive?: boolean; // the cure for one that cannot get up
+  hand?: boolean; // the hands in iced water: only the swelling goes, not the marks
 }
 
+/** The care for swollen hands: its own, never picked for the marks (stage.ts counts the others). */
+export const HAND_CARE = 10;
 const TREAT = 20; // seconds of a treatment's clock, which starts at `careFrom`
 const long = (b: Pick<Blown, "cure" | "revive">) => (b.revive ? REVIVE_S : b.cure ? TREAT : DOWN_S);
 const POP = 1; // the moment it bursts
@@ -232,6 +235,27 @@ function makeProps() {
     );
   });
 
+  // A bucket of iced water for the swollen hands.
+  const bucket = one((g) => {
+    add(g, new CylinderGeometry(0.62, 0.5, 0.62, 56, 1, true), mat("#4f86c6", 0.3, { side: DoubleSide }), [0, 0.31, 0]);
+    add(g, new TorusGeometry(0.62, 0.04, 14, 64), white, [0, 0.62, 0], [1, 1, 1], [PI / 2, 0, 0]);
+    add(g, cyl(0.6, 0.03), mat("#bfeaff", 0.1, { transparent: true, opacity: 0.85 }), [0, 0.5, 0]);
+    for (const [x, z] of [
+      [-0.3, 0.1],
+      [0.05, -0.28],
+      [0.32, 0.18],
+      [-0.1, 0.3],
+    ])
+      add(
+        g,
+        new BoxGeometry(0.17, 0.17, 0.17),
+        mat("#e6f8ff", 0.1, { transparent: true, opacity: 0.9 }),
+        [x, 0.56, z],
+        [1, 1, 1],
+        [0.4, x * 3, 0.3],
+      );
+  });
+
   const all = [
     [plasters],
     [ice],
@@ -243,8 +267,9 @@ function makeProps() {
     [tub, towel],
     [bowl, spoon],
     [halo],
+    [bucket],
   ];
-  return { all, plasters, ice, bandage, drip, dripLine, tablet, bars, patches, tub, towel, spoon, bowl, halo };
+  return { all, bucket, plasters, ice, bandage, drip, dripLine, tablet, bars, patches, tub, towel, spoon, bowl, halo };
 }
 
 export class Rest {
@@ -580,6 +605,18 @@ export class Rest {
       p.ly = -0.6 * (1 - up);
       p.bz = 0.1 * up;
       if (every(0.35)) this.fx.steam(new Vector3(0.05, 0.55, 1.65), 0.45);
+    } else if (id === HAND_CARE) {
+      // Both hands down in the bucket, now and then a shiver of cold.
+      const dip = smooth(0.2, 1.2, t);
+      const shiver = bump((t % 2.6) / 0.8);
+      hand(p, "L", lerp(-1.18, -0.3, dip), lerp(0.14, 0.62, dip), lerp(0.45, 1.5, dip), 1);
+      hand(p, "R", lerp(1.18, 0.3, dip), lerp(0.14, 0.62, dip), lerp(0.45, 1.5, dip), 1);
+      p.bz = 0.08 * dip;
+      p.x += c.calm ? 0 : sin(c.clock * 38) * 0.04 * shiver;
+      p.squint = shiver > 0.3 ? 1 : 0;
+      p.happy = shiver > 0.3 ? 0 : t > 14 ? 1 : 0;
+      p.mouth = 0.15;
+      if (every(0.35)) this.fx.steam(new Vector3(0, 0.75, 1.5), 0.5, 0, "#bfe8ff");
     } else {
       // Floats cross-legged and stretches one wrist, then the other.
       const side = Math.floor(t / 3) % 2 ? 1 : -1;
@@ -715,6 +752,9 @@ export class Rest {
       const at = ch.hand(1);
       props.spoon.position.set(at.x - 0.28, at.y + 0.06, at.z + 0.14);
       props.spoon.rotation.z = -0.15;
+    } else if (id === HAND_CARE) {
+      props.bucket.position.set(0, 0, 1.5);
+      pop(props.bucket, 0.1);
     } else {
       props.halo.position.set(top.x, top.y + 0.42 + sin(now * 1.5) * 0.05, top.z);
       pop(props.halo, 0.6);

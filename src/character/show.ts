@@ -89,6 +89,8 @@ export class Show {
   petTool = false;
   /** The marks this character carries: kept for each apart, over days and restarts. */
   marked: wounds.Wound[] = [];
+  /** How swollen the hands are, from keyboard downs: apart from the marks. */
+  swell: wounds.Swell = wounds.CALM;
   private fresh: wounds.Spot | null = null;
   /** Who is being treated and still has the marks on. */
   patient: string | null = null;
@@ -218,6 +220,7 @@ export class Show {
     this.fresh = null;
     this.marked = wounds.load(storage(), ch.id);
     this.marks.set(this.marked);
+    this.loadSwell();
     if (this.full || this.id === "sleep" || MOTIONS[this.id].group === "hurt") this.home();
     ch.kick("s", 4);
   }
@@ -275,7 +278,7 @@ export class Show {
       if (was) this.rest.hide();
       this.patient = null;
       // Not when the window was opened in the middle of one: that mark is already there.
-      if (!this.elsewhere && !resting.preview && this.rest.elapsed(resting) < 2) this.mark();
+      if (!this.elsewhere && !resting.preview && this.rest.elapsed(resting) < 2) this.swellUp();
       this.brawl.reset();
       this.due = [];
       this.held = false;
@@ -308,6 +311,29 @@ export class Show {
     this.play("down");
   }
 
+  private loadSwell() {
+    this.swell = wounds.loadSwell(storage(), this.ch.id);
+    this.ch.setSwell(this.swell.level);
+  }
+
+  private setSwell(s: wounds.Swell) {
+    this.swell = s;
+    wounds.saveSwell(storage(), this.ch.id, s);
+    this.ch.setSwell(s.level);
+  }
+
+  // A keyboard down leaves no mark: the hands swell one step more.
+  private swellUp() {
+    this.setSwell(wounds.swellUp(this.swell, Date.now()));
+  }
+
+  /** Called now and then: a slight swelling goes down one step after a long rest from typing. */
+  settleSwell(now = Date.now()) {
+    if (this.elsewhere) return;
+    const next = wounds.settled(this.swell, now);
+    if (next !== this.swell) this.setSwell(next);
+  }
+
   // One more mark, at a spot that is free. It shows as it gets up.
   private mark() {
     const next = wounds.add(this.marked, 0); // a plaster
@@ -320,7 +346,7 @@ export class Show {
 
   // The marks go one by one as the treatment works; the record is cleared only when it is done.
   private mend(b: Blown) {
-    if (!b.cure || this.elsewhere || this.patient !== this.ch.id) return;
+    if (!b.cure || b.hand || this.elsewhere || this.patient !== this.ch.id) return;
     const n = Math.floor(this.rest.healed(b) * this.marked.length);
     if (n <= this.mended) return;
     // Revived, each goes out in a burst of light where it was.
@@ -338,6 +364,14 @@ export class Show {
   cure() {
     if (this.elsewhere || this.patient !== this.ch.id) return;
     this.patient = null;
+    if (this.resting?.hand) {
+      this.setSwell(wounds.CALM);
+      this.ch.kick("s", 3.5);
+      this.fx.party(36);
+      this.fx.love(this.ch.headTop());
+      this.brawl.onReport?.({ type: "healed" });
+      return;
+    }
     this.marked = [];
     wounds.save(storage(), this.ch.id, this.marked);
     this.marks.set(this.marked);
@@ -474,6 +508,7 @@ export class Show {
     return {
       who: this.ch.id,
       marked: this.marked,
+      swell: this.swell,
       fresh: this.fresh,
       patient: this.patient,
       // Lying, sulking or crying goes on where it was.
@@ -490,6 +525,7 @@ export class Show {
     this.fresh = s.fresh;
     this.mended = 0;
     this.marks.set(s.marked, s.fresh);
+    this.setSwell(s.swell);
     this.patient = s.patient;
     this.brawl.restore(s.brawl);
     if (s.hurt) {
@@ -502,6 +538,7 @@ export class Show {
   reload() {
     this.marked = wounds.load(storage(), this.ch.id);
     this.marks.set(this.marked);
+    this.loadSwell();
     if (this.id === "gone" && !this.full) this.home();
   }
 
@@ -601,6 +638,12 @@ export class Show {
   keys(n: number, span: number) {
     // Lying knocked out, it does not type: the keys are counted elsewhere and the body stays as it is.
     if (!this.running || this.brawl.hits.down || this.id === "gone") return;
+    if (!this.elsewhere && this.swell.level && !this.swell.dropped) {
+      const now = Date.now();
+      const stale = now - this.swell.at > 60_000; // saved now and then, not on every key
+      this.swell = wounds.typed(this.swell, now);
+      if (stale) wounds.saveSwell(storage(), this.ch.id, this.swell);
+    }
     if (this.resting) {
       // Only a finger lifts.
       this.lastKey = this.lastStir = this.now;

@@ -260,6 +260,14 @@ const stretch = (a: Vector3, k: number, o: Matrix4, l = Math.min(1.35, 1 / Math.
 };
 
 const B3 = new Vector3();
+/** The size and colour of each swelling step: from the skin's own colour through red to purple. */
+const SWELL_LOOK = [
+  { r: 0.25, mix: 0.45, color: new Color("#ff8a7a") },
+  { r: 0.3, mix: 0.75, color: new Color("#f2584f") },
+  { r: 0.37, mix: 0.95, color: new Color("#d92a3c") },
+  { r: 0.45, mix: 1, color: new Color("#a62a78") },
+  { r: 0.53, mix: 1, color: new Color("#6a2aa6") },
+];
 const HOT = new Color("#f0432c");
 const SOOT = new Color("#2a2420");
 
@@ -337,6 +345,14 @@ export class Character {
   /** How far the press has carried the contact, on the stage. */
   readonly sink = new Vector3();
   nextBlink = 1.5;
+  private swell = 0;
+  // Swollen hands: a ball over each paw's tip, so that it holds in every pose.
+  private swellOf = [0, 1].map(() => {
+    const o = new Mesh(new SphereGeometry(1, 32, 24), new MeshPhysicalMaterial({ roughness: 0.4, clearcoat: 0.5 }));
+    o.castShadow = true;
+    o.visible = false;
+    return o;
+  });
   private c: CharSpec;
   private colors: Record<"base" | "a" | "b" | "blush", Color>;
   private u = {
@@ -442,7 +458,7 @@ export class Character {
     const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
     depth.onBeforeCompile = (s) => inject(s, this.u, false, true);
     mesh.customDepthMaterial = depth;
-    this.root.add(mesh);
+    this.root.add(mesh, ...this.swellOf);
     this.limbs = Object.fromEntries(
       c.limbs.map((l, i) => {
         const [r, m, t] = [l.root, l.mid, l.tip].map((p) => new Vector3().fromArray(p));
@@ -1145,6 +1161,17 @@ export class Character {
     return out.setPosition(this.dent(p.clone().applyMatrix4(one).lerp(p.applyMatrix4(two), w)));
   }
 
+  /** How swollen the hands are, 0 to 5: each step is bigger and redder, then purple, than the one before. */
+  setSwell(level: number) {
+    this.swell = level;
+    if (!level) return;
+    const k = SWELL_LOOK[level - 1];
+    for (const o of this.swellOf) {
+      o.scale.setScalar(k.r);
+      o.material.color.copy(this.colors.base).lerp(k.color, k.mix);
+    }
+  }
+
   /** Where a hand is now; `s` -1 left, 1 right. */
   hand(s: number) {
     const l = this.limbs[s < 0 ? "armL" : "armR"];
@@ -1266,6 +1293,9 @@ export class Character {
         0.6,
         1.6,
       );
+      const swollen = this.swellOf[s === "L" ? 0 : 1];
+      swollen.visible = this.swell > 0 && this.root.visible;
+      if (swollen.visible) swollen.position.copy(this.hand(s === "L" ? -1 : 1));
 
       const l = this.limbs["leg" + s],
         f = v().set(p[`f${s}x`], p[`f${s}y`], p[`f${s}z`]),

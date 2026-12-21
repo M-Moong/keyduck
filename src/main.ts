@@ -407,6 +407,7 @@ function onRage(r: Rage) {
 // First aid: the kit shows up with enough marks. A click on it, and the character looks after itself; with every
 // spot taken it lies there, and the button revives it.
 let marks = 0;
+let swell = 0; // how swollen the hands are, 0 to 5
 let fallen = false; // the chosen character has every mark it can have
 let held: boolean | null = null; // as the backend was last told
 let asking = false;
@@ -415,6 +416,10 @@ function updateKit() {
   fallen = isFallen();
   // Nothing fills the gauge of one that cannot get up.
   if (fallen !== held) void invoke("hold_rage", { on: (held = fallen) });
+  const ice = $("ice");
+  ice.hidden = !swell || !!blown || stage.treating || stage.down;
+  ice.classList.toggle("loud", swell >= 4); // the hands only a treatment cures
+  ice.dataset.tip = t("iceHands");
   const kit = $("kit");
   kit.hidden = marks < KIT_AT || !!blown || stage.treating || stage.down;
   const name = marks >= SPOTS.length ? "revive" : marks >= AMBULANCE_AT ? "ambulance" : "kit";
@@ -434,6 +439,12 @@ function treat() {
   if (!(marks >= SPOTS.length ? stage.revive() : far ? stage.ambulance() : stage.selfCare())) return;
   visit.forEach(clearTimeout);
   if (far) startVisit(VISIT_FROM);
+  updateKit();
+}
+
+function iceHands() {
+  if (!stage.iceHands()) return;
+  visit.forEach(clearTimeout);
   updateKit();
 }
 
@@ -740,6 +751,7 @@ function renderSettings() {
   $("overlay-toggle").setAttribute("aria-pressed", String(settings.overlay));
   $("overlay-toggle").textContent = t(settings.overlay ? "overlayOn" : "overlayOff");
   ($("overlay-bubble") as HTMLInputElement).checked = settings.overlay_bubble;
+  ($("show-cure") as HTMLInputElement).checked = settings.show_cure;
   document.querySelectorAll<HTMLButtonElement>("[data-set-theme]").forEach((b) => {
     b.setAttribute("aria-pressed", String(b.dataset.setTheme === settings.theme));
   });
@@ -843,6 +855,7 @@ function renderAll() {
 function applyLayout() {
   if (!overlay) root.dataset.layout = settings.layout;
   root.toggleAttribute("data-quiet", !settings.overlay_bubble);
+  root.toggleAttribute("data-no-cure", settings.show_cure === false);
   document
     .querySelectorAll<HTMLButtonElement>("[data-set-layout]")
     .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.setLayout === settings.layout)));
@@ -1160,6 +1173,9 @@ function bindUi() {
   $("overlay-bubble").addEventListener("change", (e) => {
     void saveSettings({ ...settings, overlay_bubble: (e.target as HTMLInputElement).checked });
   });
+  $("show-cure").addEventListener("change", (e) => {
+    void saveSettings({ ...settings, show_cure: (e.target as HTMLInputElement).checked });
+  });
   $("milestones").addEventListener("change", (e) => {
     void saveSettings({
       ...settings,
@@ -1192,11 +1208,17 @@ async function init() {
     marks = n;
     updateKit();
   };
+  stage.onSwell = (n) => {
+    swell = n;
+    updateKit();
+  };
+  window.setInterval(() => stage.settleSwell(), 60_000);
   stage.onTreatEnd = () => {
     visit.forEach(clearTimeout);
     updateKit();
   };
   $("kit").addEventListener("click", treat);
+  $("ice").addEventListener("click", iceHands);
   buildTiles();
   maker = new Maker({
     t,

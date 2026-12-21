@@ -32,24 +32,24 @@ const hits = (page) => page.evaluate(async () => (await window.__TAURI_INTERNALS
 const held = (page) =>
   page.evaluate(() => window.__mock.sent.filter(([cmd]) => cmd === "hold_rage").map(([, a]) => a.on));
 
-test("the warning leaves no wound, a keyboard fall leaves one, shown as it gets up", async ({ page }) => {
+test("the warning leaves no wound, a keyboard fall leaves none (the hands swell instead)", async ({ page }) => {
   await open(page);
   await page.evaluate(() => window.__mock.rage(90));
   expect(await state(page)).toMatchObject({ kept: 0 });
 
   await page.evaluate(() => window.__mock.rage(100, { boom: false, care: 2 }));
   await page.waitForTimeout(3000);
-  expect(await state(page)).toEqual({ kept: 1, hidden: 1, id: "blown" });
+  expect(await state(page)).toEqual({ kept: 0, hidden: 0, id: "blown" });
   await expect(page.locator("#kit")).toBeHidden();
 
   await page.evaluate(() => window.__mock.rage(0));
   await page.evaluate(() => window.__mock.type(5)); // typing does not cut the getting up short
   await page.waitForTimeout(200);
-  expect(await state(page)).toEqual({ kept: 1, hidden: 1, id: "getup" });
-  await expect.poll(() => state(page)).toMatchObject({ kept: 1, hidden: 0 });
+  expect(await state(page)).toEqual({ kept: 0, hidden: 0, id: "getup" });
   await page.waitForTimeout(2500);
   expect(await page.evaluate(() => window.__stage.treating)).toBe(false); // it does not look after itself
-  expect((await state(page)).kept).toBe(1);
+  expect((await state(page)).kept).toBe(0);
+  expect(await page.evaluate(() => window.__stage.show.swell.level)).toBe(1);
 });
 
 test("a knockout by the mouse leaves one wound, however often it is poked", async ({ page }) => {
@@ -93,28 +93,22 @@ test("the revive button is called Revive in English", async ({ page }) => {
   await expect(page.locator("#kit")).toHaveAttribute("aria-label", "Revive");
 });
 
-for (const how of ["mouse", "keyboard"])
-  test(`the twelfth wound by ${how} keeps it down until it is revived`, async ({ page }) => {
-    await open(page);
-    await wear(page, 11);
-    if (how === "mouse") await knockOut(page);
-    else {
-      await page.evaluate(() => window.__mock.rage(100, { boom: true, care: 0 }));
-      await page.waitForTimeout(500);
-      await page.evaluate(() => window.__mock.rage(0));
-    }
-    await expect.poll(() => state(page), { timeout: 15_000 }).toEqual({ kept: 12, hidden: 0, id: "gone" });
-    await expect(page.locator("#kit")).toHaveClass(/revive/);
-    expect((await held(page)).at(-1)).toBe(true); // the gauge is told to wait
+test("the twelfth wound by mouse keeps it down until it is revived", async ({ page }) => {
+  await open(page);
+  await wear(page, 11);
+  await knockOut(page);
+  await expect.poll(() => state(page), { timeout: 15_000 }).toEqual({ kept: 12, hidden: 0, id: "gone" });
+  await expect(page.locator("#kit")).toHaveClass(/revive/);
+  expect((await held(page)).at(-1)).toBe(true); // the gauge is told to wait
 
-    await page.evaluate(() => window.__mock.type(20));
-    await page.evaluate(() => window.__stage.show.brawl.touching(true, { x: 0, y: 0.5 }, 1 / 60));
-    const before = (await hits(page)).hit ?? 0;
-    await poke(page);
-    await page.waitForTimeout(500);
-    expect((await state(page)).id).toBe("gone");
-    await expect.poll(async () => (await hits(page)).hit).toBe(before + 1); // counted all the same
-  });
+  await page.evaluate(() => window.__mock.type(20));
+  await page.evaluate(() => window.__stage.show.brawl.touching(true, { x: 0, y: 0.5 }, 1 / 60));
+  const before = (await hits(page)).hit ?? 0;
+  await poke(page);
+  await page.waitForTimeout(500);
+  expect((await state(page)).id).toBe("gone");
+  await expect.poll(async () => (await hits(page)).hit).toBe(before + 1); // counted all the same
+});
 
 test("still down after a restart, each character for itself", async ({ page }) => {
   await open(page);

@@ -122,7 +122,7 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
 
   let pointer: [number, number] | null = null;
   let solid = false;
-  const onButton = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest("#kit");
+  const onButton = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(".kit");
   const box = document.getElementById("omenu")!;
   // While it is open the whole window takes clicks, so that one outside the menu closes it.
   const probe = () => {

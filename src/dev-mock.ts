@@ -98,6 +98,7 @@ export function installMock(params: URLSearchParams) {
     overlay: true,
     overlay_size: "medium",
     overlay_bubble: !params.has("quiet"),
+    show_cure: !params.has("nocure"),
     theme: "system",
   };
   const label = params.get("window") ?? "main";

@@ -1,6 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
-import { add, kindOf, KIT_AT, load, pickSpot, save, SPOTS, wrapped } from "../src/character/wounds.ts";
+import {
+  add,
+  CALM,
+  kindOf,
+  KIT_AT,
+  load,
+  loadSwell,
+  pickSpot,
+  save,
+  saveSwell,
+  SETTLE_MS,
+  settled,
+  SPOTS,
+  swellUp,
+  wrapped,
+} from "../src/character/wounds.ts";
 
 const memory = () => {
   const m = new Map();
@@ -111,4 +126,22 @@ test("healing all leaves nothing saved, and the kit goes away", () => {
   assert.equal(load(store, "cat").length, KIT_AT);
   save(store, "cat", []);
   assert.deepEqual(load(store, "cat"), []);
+});
+
+test("swelling goes up to 5, down one step from 1-3 after a rest, once, and is kept apart from the marks", () => {
+  let s = CALM;
+  for (let i = 0; i < 7; i++) s = swellUp(s, 0);
+  assert.equal(s.level, 5);
+  assert.equal(settled(s, SETTLE_MS * 9), s); // 4 and 5 stay
+  s = { level: 3, at: 0, dropped: false };
+  assert.equal(settled(s, SETTLE_MS - 1), s);
+  const down = settled(s, SETTLE_MS);
+  assert.equal(down.level, 2);
+  assert.equal(settled(down, SETTLE_MS * 9), down); // not again before the next keyboard down
+  assert.equal(swellUp(down, 5).dropped, false);
+  const store = memory();
+  saveSwell(store, "duck", down);
+  assert.deepEqual(loadSwell(store, "duck"), down);
+  assert.deepEqual(load(store, "duck"), []);
+  assert.equal(loadSwell({ getItem: () => "x" }, "duck"), CALM);
 });

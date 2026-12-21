@@ -537,6 +537,17 @@ button:focus-visible,
 .kit[hidden] {
   display: none;
 }
+/* The hand's own button sits above the kit; from step 4 it is loud, like the ambulance. */
+.kit.hand {
+  margin-bottom: 46px;
+}
+.kit.hand svg {
+  width: 100%;
+  height: 100%;
+}
+:root[data-no-cure] .kit {
+  display: none;
+}
 /* The kit's and the settings button's tooltips. */
 #open-settings::after {
   content: attr(aria-label);

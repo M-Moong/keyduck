@@ -9,7 +9,7 @@ import type { CharId, MeshId } from "./chars";
 import type { Weapon } from "./hit";
 import { meshOf, type Look } from "./look";
 import type { Character } from "./rig";
-import type { Blown } from "./rest";
+import { HAND_CARE, type Blown } from "./rest";
 import type { Shape } from "./sdf";
 import type { Show } from "./show";
 import { Still } from "./still";
@@ -55,6 +55,7 @@ export class Stage {
   private chosen: Weapon | "pet" = "hand";
   private previewing: Blown | null = null;
   private lastCare = Math.floor(Math.random() * CARES);
+  private swelled = -1;
   private marked = -1; // how many marks the character on the stage has, as last told
   /** Another window keeps the record (marks, treatment); this one only shows it. */
   private mirror = false;
@@ -156,14 +157,25 @@ export class Stage {
     return this.treat(care, false, CARE_FROM);
   }
 
+  /** Called now and then: slight swelling goes down after a long rest from typing. */
+  settleSwell() {
+    this.show?.settleSwell();
+  }
+
+  /** Swollen hands in iced water: the swelling goes, the marks stay. False when there is none or it is no time for it. */
+  iceHands() {
+    if (!this.show?.swell.level) return false;
+    return this.treat(HAND_CARE, false, CARE_FROM, false, true);
+  }
+
   /** The only cure with every spot taken: lifted up in a light, and all marks go. */
   revive() {
     return this.treat(0, false, 0, true);
   }
 
-  private treat(care: number, hospital: boolean, from: number, revive = false) {
-    if (!this.show?.marked.length) return false;
-    const rest = { boom: false, care, hospital, preview: true, cure: true, revive };
+  private treat(care: number, hospital: boolean, from: number, revive = false, hand = false) {
+    if (!this.show || (!hand && !this.show.marked.length)) return false;
+    const rest = { boom: false, care, hospital, preview: true, cure: true, revive, hand };
     if (!this.preview(rest, performance.now() + (revive ? REVIVE_S : 20 - from) * 1000)) return false;
     this.show.patient = this.show.ch.id;
     return true;
@@ -226,7 +238,7 @@ export class Stage {
     this.mirror = mirror;
     if (this.show) this.show.elsewhere = mirror;
     if (!mirror) this.show?.reload();
-    this.marked = -1; // told anew
+    this.marked = this.swelled = -1; // told anew
     this.wake();
   }
 
@@ -236,6 +248,7 @@ export class Stage {
     if (!show) return "";
     return JSON.stringify([
       show.marked,
+      show.swell,
       show.patient,
       this.previewing?.cure ? this.previewing.care : -1,
       show.brawl.hits.down,
@@ -451,7 +464,7 @@ export class Stage {
   private drop() {
     this.sleep();
     this.host.classList.remove("live");
-    this.marked = -1;
+    this.marked = this.swelled = -1;
     this.show?.st.r.dispose();
     this.canvas?.remove();
     this.show = this.canvas = null;
@@ -479,6 +492,8 @@ export class Stage {
   onTreatEnd?: () => void;
   /** The number of marks on the character on the stage, when it changes. */
   onMarks?: (n: number) => void;
+  /** How swollen the hands are, 0 to 5, whenever it changes. */
+  onSwell?: (n: number) => void;
   /** The stage could not be hit: only the still picture is there. */
   onPoke?: () => void;
 
@@ -641,6 +656,7 @@ export class Stage {
     this.host.classList.toggle("slow", show.brawl.slow);
     if (this.previewing && this.previewing.until <= performance.now()) this.rage(this.heat, null);
     if (show.marked.length !== this.marked) this.onMarks?.((this.marked = show.marked.length));
+    if (show.swell.level !== this.swelled) this.onSwell?.((this.swelled = show.swell.level));
     if (this.shake.some(Boolean)) {
       const k = Math.exp(-dt * show.timeScale * 11);
       this.shake = this.shake.map((v) => (Math.abs(v * k) < 0.05 ? 0 : v * k));
