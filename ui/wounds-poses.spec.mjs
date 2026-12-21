@@ -1,5 +1,6 @@
-// Every lying and resting pose of the "모션 보기" panel, with all marks on: each one can be seen (drawn on its own,
-// then behind everything else on the stage). E2E_TABLE=1 prints every number, E2E_SHOT=1 keeps a picture of each.
+// Every lying and resting pose of the "모션 보기" panel, with all marks on: each one stays drawn at its own spot, never
+// moved, shrunk or made again; what the body is in front of is hidden by depth alone, and most of them still show.
+// E2E_TABLE=1 prints every number, E2E_SHOT=1 keeps a picture of each.
 import { expect, test } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,8 +8,13 @@ import { open, shots } from "./helpers.mjs";
 
 const CHARS = ["duck", "dog", "cat"];
 const SEEN = 25; // percent of a mark that has to show for it to count as seen
-const FACE = 60; // percent of a mark at its own place that may lie over the face
-const OFF = 0.03; // share of the marks that may be left undrawn for lack of a place off the face
+const FACE = 60; // percent of a mark that may lie over the face
+// Where the face is under a paw (guard) or tipped towards the viewer with the forehead above it (face down, a fall that
+// ends that way): a mark on the paw or the forehead lies over it, as the body part it sits on does.
+const OVER_FACE = ["motion:guard", "motion:faceplant", "fall:0", "getup:2"];
+// The body, a paw or the floor hides marks by depth: nearly always most of them show, and a pose that hid almost all
+// of them would have its marks put in the wrong places.
+const SHOWN = 0.25; // share of the marks of a pose that have to show at least SEEN
 
 // The panel's buttons and the moments, in seconds after the click, at which they are looked at.
 // A keyboard down lasts 10 s, a mouse down 5 s; a treatment is timed on a clock of 20 s that starts some way in.
@@ -142,9 +148,7 @@ async function look([who, poses, spots, enough, picture]) {
             px: 0,
             seen: 0,
             face: 0,
-            moved: false,
-            off: false,
-            over: 0,
+            drawn: false,
           }));
           // A swinging paw, or the body as it crawls, covers a mark for a moment: what is covered is looked at again
           // every 0.25 s, for up to a second.
@@ -174,9 +178,8 @@ async function look([who, poses, spots, enough, picture]) {
             for (const m of rows.filter((m) => m.seen < enough)) {
               const it = marks.items.get(m.spot);
               const g = it.g;
-              // Moved from its own place, and then possibly not drawn at all rather than over the face.
-              m.moved = it.away !== undefined;
-              m.off = m.moved && !g.visible;
+              // Drawn, at its own place, whatever the body is in front of.
+              m.drawn = g.visible;
               const mine = (o) => within(o, g);
               only(mine);
               r.render(scene, cam);
@@ -190,10 +193,8 @@ async function look([who, poses, spots, enough, picture]) {
               r.autoClear = true;
               const share = (n) => (all ? Math.round((100 * n) / all) : 0);
               const seen = share(pixels());
-              // How much of it is drawn over the eyes, nose, bill or mouth; for a moved one every pixel counts.
-              const over = pixels(onFace);
-              if (m.moved) m.over = Math.max(m.over, over);
-              if (seen >= m.seen) Object.assign(m, { px: all, seen, face: share(over) });
+              // How much of it is drawn over the eyes, nose, bill or mouth.
+              if (seen >= m.seen) Object.assign(m, { px: all, seen, face: share(pixels(onFace)) });
             }
           }
           out.push(...rows);
@@ -227,7 +228,7 @@ async function look([who, poses, spots, enough, picture]) {
   }
 }
 
-// Runs in the page: lying down moves marks, standing again every one of them is back at its own place.
+// Runs in the page: lying down and standing again leave every mark where it is, drawn, and not made again.
 async function home([who, spots, lie]) {
   const stage = window.__stage;
   const show = stage.show;
@@ -236,41 +237,37 @@ async function home([who, spots, lie]) {
   show.character(await stage.built(show, who));
   show.petTool = false;
   Object.defineProperty(show, "full", { configurable: true, get: () => false }); // stands with all twelve on
-  // No fidgets or games: a paw at a cheek moves the mark there, rightly, and it stays moved until the pose changes.
   show.fidNext = Infinity;
   Object.defineProperty(show, "free", { configurable: true, get: () => false });
   const click = (act) => {
     document.querySelector(`#devpanel [data-act="${act}"]`).click();
     stage.sleep();
   };
-  // The size of each mark at every step: where one changes place it has to be next to nothing.
+  const out = { moved: 0, hidden: 0, again: 0, made: 0 };
   const last = new Map();
-  const jumps = [];
   const run = (seconds) => {
     for (let i = 0; i < seconds * 60; i++) {
       show.step(1 / 60);
       if (i % 6 === 5) show.draw();
       for (const it of show.marks.items.values()) {
-        const now = { away: it.away ?? -1, size: it.g.visible ? it.g.matrix.getMaxScaleOnAxis() : 0 };
         const was = last.get(it.spot);
-        if (was && was.away !== now.away) jumps.push(Math.max(was.size, now.size));
-        last.set(it.spot, now);
+        if (was && was.it !== it) out.made++;
+        if (was && it.age < was.age) out.again++;
+        if (it.away !== undefined || it.leave !== undefined) out.moved++;
+        if (!it.g.visible) out.hidden++;
+        last.set(it.spot, { it, age: it.age });
       }
     }
   };
-  const away = () => [...show.marks.items.values()].filter((it) => it.away !== undefined).map((it) => it.spot);
   click("reset");
   show.marked = spots.map((spot) => ({ spot, kind: "plaster" }));
   show.marks.set(show.marked);
   run(4);
-  const out = { standing: away() };
   click(lie);
   run(4);
-  out.lying = away();
   click("reset");
   run(6);
-  out.after = away();
-  out.jumps = jumps;
+  out.count = last.size;
   show.fidNext = 3;
   delete show.free;
   return out;
@@ -283,21 +280,17 @@ test.beforeEach(async ({ page }) => {
 });
 
 for (const who of CHARS)
-  test(`${who}: marks are at their own places standing, and back there after lying down`, async ({ page }) => {
+  test(`${who}: marks stay where they are, drawn and not made again, lying down and standing up`, async ({ page }) => {
     for (const lie of ["ko", "motion:sleep", "motion:rest"]) {
       const out = await page.evaluate(home, [who, spots, lie]);
-      expect([lie, out.standing, out.after]).toEqual([lie, [], []]);
-      expect(out.lying.length).toBeGreaterThan(0);
-      // Shrunk away, then popped up at the new place: never a jump from one to the other.
-      expect(out.jumps.length).toBeGreaterThan(0);
-      expect(Math.max(...out.jumps)).toBeLessThan(0.2);
+      expect([lie, out]).toEqual([lie, { moved: 0, hidden: 0, again: 0, made: 0, count: spots.length }]);
     }
   });
 
 for (const who of CHARS)
   for (let from = 0; from < POSES.length; from += 12) {
     const some = POSES.slice(from, from + 12);
-    test(`${who}: every mark can be seen, ${some[0][0]} to ${some.at(-1)[0]}`, async ({ page }) => {
+    test(`${who}: every mark stays at its place, ${some[0][0]} to ${some.at(-1)[0]}`, async ({ page }) => {
       const { out, error } = await page.evaluate(look, [who, some, spots, SEEN, !!process.env.E2E_SHOT]);
       expect(error).toBeUndefined();
       if (process.env.E2E_SHOT) mkdirSync(shots, { recursive: true });
@@ -305,18 +298,15 @@ for (const who of CHARS)
         writeFileSync(join(shots, `${m.picture}.jpg`), Buffer.from(m.data.split(",")[1], "base64"));
       const rows = out.filter((m) => !m.picture);
       if (process.env.E2E_TABLE)
-        for (const m of rows)
-          console.log("POSE", who, m.act, m.t, m.id, m.set, m.spot, m.px, m.seen, m.face, +m.moved, +m.off, m.over);
-      // A moved mark is not on the face by a single pixel. One at its own place is held to the looser bound.
-      const bad = rows.filter(
-        (m) => (!m.off && m.seen < SEEN) || m.over > 0 || (!m.moved && m.face > FACE && !m.act.startsWith("getup")),
-      );
+        for (const m of rows) console.log("POSE", who, m.act, m.t, m.id, m.set, m.spot, m.px, m.seen, m.face, +m.drawn);
+      // Always drawn; over the face only where the body part it sits on is.
+      const bad = rows.filter((m) => !m.drawn || (m.face > FACE && !OVER_FACE.some((a) => m.act.startsWith(a))));
       expect(
-        bad.map(
-          (m) => `${m.act}@${m.t} ${m.set} ${m.spot}: seen ${m.seen} face ${m.face} moved ${m.moved} over ${m.over}`,
-        ),
+        bad.map((m) => `${m.act}@${m.t} ${m.set} ${m.spot}: drawn ${m.drawn} seen ${m.seen} face ${m.face}`),
       ).toEqual([]);
-      // Not being drawn is the last resort.
-      expect(rows.filter((m) => m.off).length).toBeLessThanOrEqual(rows.length * OFF);
+      // What the body hides is hidden by depth: in a pose most marks still show.
+      const poses = Map.groupBy(rows, (m) => `${m.act}@${m.t} ${m.set}`);
+      const hidden = [...poses].filter(([, r]) => r.filter((m) => m.seen >= SEEN).length < r.length * SHOWN);
+      expect(hidden.map(([k, r]) => `${k}: ${r.filter((m) => m.seen >= SEEN).length}/${r.length} show`)).toEqual([]);
     });
   }

@@ -1,6 +1,6 @@
 // The user's cut-out as a puffy sticker on the front of the keycap: a fine grid that lies over the keycap, rises
 // from its edge like a cushion and stays flat and stiff where it reaches past the body.
-import type { P3, Sdf, Shape } from "./sdf";
+import type { Sdf, Shape } from "./sdf";
 import { clamp, march } from "./sdf";
 
 const SIZE = 1.42; // side of the sticker's picture, in body units
@@ -55,7 +55,6 @@ export function stickerShape(art: HTMLCanvasElement, keycap: Sdf) {
     uv = new Float32Array(W * W * 2),
     covered = new Uint8Array(W * W),
     index: number[] = [];
-  const points: P3[] = [];
   for (let j = 0; j < W; j++)
     for (let i = 0; i < W; i++) {
       const [u, v] = [i / N, j / N];
@@ -65,10 +64,7 @@ export function stickerShape(art: HTMLCanvasElement, keycap: Sdf) {
       z[k] += 0.025 + 0.14 * Math.sqrt(1 - (1 - e) ** 2) + 0.05 * Math.min(1, d / 0.5);
       position.set([at(i), CY + at(j), z[k]], k * 3);
       uv.set([u, v], k * 2);
-      if (d > 0) {
-        covered[k] = 1;
-        points.push([at(i), CY + at(j), z[k]]);
-      }
+      if (d > 0) covered[k] = 1;
     }
   // Only the cells with something of the sticker in them.
   for (let j = 0; j < N; j++)
@@ -90,8 +86,6 @@ export function stickerShape(art: HTMLCanvasElement, keycap: Sdf) {
   };
   return {
     shape,
-    /** Points of the body that the sticker covers. */
-    points,
     /** How far forward the sticker reaches at a point of the body's front, or null where there is none of it. */
     front(x: number, y: number) {
       const i = Math.round((x / SIZE + 0.5) * N),

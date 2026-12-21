@@ -259,7 +259,6 @@ const stretch = (a: Vector3, k: number, o: Matrix4, l = Math.min(1.35, 1 / Math.
   );
 };
 
-const B3 = new Vector3();
 /** The size and colour of each swelling step: from the skin's own colour through red to purple. */
 const SWELL_LOOK = [
   { r: 0.25, mix: 0.45, color: new Color("#ff8a7a") },
@@ -897,14 +896,6 @@ export class Character {
   /** Whether a sticker is over this point of the body's front. */
   onSticker(x: number, y: number) {
     return this.sticker?.on.front(x, y) != null;
-  }
-
-  /** Points of the soft body that the sticker covers now, in the root's space. */
-  stickerPoints() {
-    const out = m4();
-    return (this.sticker?.on.points ?? []).map((p) =>
-      new Vector3().setFromMatrixPosition(this.frame(B3.fromArray(p), out)),
-    );
   }
 
   // A point of the body (as modelled) where the soft body has it now, on the stage.

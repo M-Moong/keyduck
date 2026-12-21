@@ -875,13 +875,11 @@ export class Show {
       this.running ? this.heat : 0,
       this.calm,
     );
-    // The plaster goes on with a smack as it gets up, or as it is left lying.
+    // The plaster goes on as it gets up, or as it is left lying: it sticks at once, with a small bump and no sparkle.
     if (this.fresh && !this.resting && !this.brawl.hits.down && (this.id !== "getup" || c.t >= PLASTER_AT)) {
       this.fresh = null;
       this.marks.release();
       this.ch.kick("s", 2.5);
-      const top = this.ch.headTop();
-      this.fx.hit(top.x, top.y - 0.2, top.z + 0.6, 7);
     }
     if (!this.resting) this.kb.group.visible = this.kb.loose.visible = !MOTIONS[this.id].bare;
     this.st.floor.visible = this.st.contact.visible = !MOTIONS[this.id].afloat;
@@ -1059,16 +1057,6 @@ export class Show {
       [x + Math.cos(this.now * 70) * this.quake * 0.4, v, 0.3],
     );
     const { r, scene } = this.st;
-    // Stroking is a pose of its own: marks that its paws moved elsewhere go back home when it ends.
-    const pose = this.brawl.rubbing ? `${this.id} rub` : this.id;
-    if (!this.away)
-      this.marks.look(r, scene, cam, this.ch, pose, this.now, [
-        this.fx.group,
-        this.kb.loose,
-        this.pet.root,
-        this.pauseProps.root,
-        this.rest.light,
-      ]);
     r.render(scene, cam);
     if (!this.pet.shown) return;
     // The hand once more, over everything: where the body curves back or bulges out, it would sink out of sight.
