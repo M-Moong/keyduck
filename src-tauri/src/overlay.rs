@@ -18,7 +18,10 @@ pub const SIZES: [&str; 5] = ["xsmall", "small", "medium", "large", "xlarge"];
 /// Room around the character for the bubble above or below it and the kit beside it, in points.
 const BUBBLE: f64 = 90.0;
 const SIDE: f64 = 60.0;
-const MIN_WIDTH: f64 = 320.0;
+const MIN_WIDTH: f64 = 400.0;
+/// The right click menu (about 220 x 290) must fit in the part of the window that is on screen, which at a corner
+/// reaches only half the window and the character's reach beyond its middle.
+const MIN_HEIGHT: f64 = 520.0;
 /// How far the drawn character reaches from its middle, in box sides: left, right, top, bottom. This much of it
 /// stays on screen; the rest of its box is empty and may hang over the edge.
 const REACH: [f64; 4] = [0.42, 0.42, 0.45, 0.44];
@@ -50,7 +53,10 @@ fn box_pt(size: &str) -> f64 {
 
 fn window_pt(size: &str) -> (f64, f64) {
     let side = box_pt(size);
-    ((side + 2.0 * SIDE).max(MIN_WIDTH), side + 2.0 * BUBBLE)
+    (
+        (side + 2.0 * SIDE).max(MIN_WIDTH),
+        (side + 2.0 * BUBBLE).max(MIN_HEIGHT),
+    )
 }
 
 /// From the character's middle to the edges of the work area, in points: the page turns the bubble and the kit

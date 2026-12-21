@@ -183,10 +183,24 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
       row(m.words.settings, () => (m.openSettings(), close())),
       row(m.words.hide, () => (m.hide(), close())),
     );
+    // Only what is on screen counts: the window reaches past the screen's edge where the character stands near it.
+    // It is flipped to the other side of the pointer where it does not fit, then kept inside.
+    const gap = 4;
+    const span = (whole: number, back: number, ahead: number, walls?: boolean[], i = 0) => [
+      walls?.[i] ? Math.max(0, whole / 2 - back) : 0,
+      walls?.[i + 1] ? Math.min(whole, whole / 2 + ahead) : whole,
+    ];
+    const [x0, x1] = span(innerWidth, last?.left ?? 0, last?.right ?? 0, last?.walls, 0);
+    const [y0, y1] = span(innerHeight, last?.top ?? 0, last?.bottom ?? 0, last?.walls?.slice(2), 0);
+    const lo = [x0, y0];
+    const hi = [x1, y1];
+    box.style.maxHeight = `${hi[1] - lo[1] - 2 * gap}px`;
     box.hidden = false;
-    // Placed from the window's middle, where the character stays: a size change moves the window's edges, not this.
-    const mx = Math.min(Math.max(4, x), innerWidth - box.offsetWidth - 4);
-    const my = Math.min(Math.max(4, y), innerHeight - box.offsetHeight - 4);
+    const place = (at: number, size: number, min: number, max: number) =>
+      Math.max(min + gap, Math.min(at + size > max - gap ? at - size : at, max - gap - size));
+    const mx = place(x, box.offsetWidth, lo[0], hi[0]);
+    const my = place(y, box.offsetHeight, lo[1], hi[1]);
+    // From the window's middle, where the character stays: a size change moves the window's edges, not this.
     box.style.left = `calc(50% + ${mx - innerWidth / 2}px)`;
     box.style.top = `calc(50% + ${my - innerHeight / 2}px)`;
     probe();

@@ -442,3 +442,49 @@ for (const layout of ["default", "hud"]) {
     await page.screenshot({ path: `${dir}-${layout}-menu.png` });
   });
 }
+
+// The window in points per size (overlay.rs window_pt) and how far the character stands from each screen edge there.
+const BOXES = { xsmall: 105, small: 140, medium: 190, large: 260, xlarge: 350 };
+const MIN_HEIGHT = 520;
+for (const [name, box] of Object.entries(BOXES)) {
+  test(`the whole menu is on screen at every corner, size ${name}`, async ({ page }) => {
+    const w = Math.max(box + 120, 400);
+    const h = Math.max(box + 180, MIN_HEIGHT);
+    await page.setViewportSize({ width: w, height: h });
+    await open(page, "&window=overlay");
+    const near = box * 0.45; // as close to the edge as the character may stand (overlay.rs REACH)
+    const far = 900;
+    const sides = [
+      ["top left", { left: near, top: near, right: far, bottom: far }],
+      ["top right", { left: far, top: near, right: near, bottom: far }],
+      ["bottom left", { left: near, top: far, right: far, bottom: near }],
+      ["bottom right", { left: far, top: far, right: near, bottom: near }],
+    ];
+    for (const [corner, room] of sides) {
+      await emit(page, "overlay-room", { size: box, walls: [true, true, true, true], ...room });
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--box")))
+        .toBe(`${box}px`);
+      await emit(page, "holder", "overlay");
+      await page.mouse.click(w / 2, h / 2, { button: "right" });
+      const m = await rectOf(page, "#omenu");
+      // the part of the window that is on screen
+      const [x0, x1] = [Math.max(0, w / 2 - room.left), Math.min(w, w / 2 + room.right)];
+      const [y0, y1] = [Math.max(0, h / 2 - room.top), Math.min(h, h / 2 + room.bottom)];
+      expect(m.l, corner).toBeGreaterThanOrEqual(x0);
+      expect(m.r, corner).toBeLessThanOrEqual(x1);
+      expect(m.t, corner).toBeGreaterThanOrEqual(y0);
+      expect(m.b, corner).toBeLessThanOrEqual(y1);
+      // every row can be reached: the menu is not cut by its own height
+      expect(
+        await page.evaluate(
+          () => document.querySelector("#omenu").scrollHeight - document.querySelector("#omenu").clientHeight,
+        ),
+        corner,
+      ).toBeLessThanOrEqual(0);
+      if (name === "xsmall" || name === "xlarge")
+        await page.screenshot({ path: `${dir}-fit-${name}-${corner.replace(" ", "-")}.png` });
+      await page.keyboard.press("Escape");
+    }
+  });
+}
