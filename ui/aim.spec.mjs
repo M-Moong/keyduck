@@ -74,3 +74,109 @@ test("shots of the landing on the head, the body and the side", async ({ page })
       await page.screenshot({ path: `${shots}/aim-${spot}-${w}-${s}.png` });
     }
 });
+
+// A critical at the pixel, run to its end, then the bruise it left: where it is on screen, in box widths from the click.
+function bruised([px, py, size]) {
+  const { show } = window.__stage;
+  const { brawl } = show;
+  show.home();
+  brawl.reset();
+  const at = show.locate(px, py);
+  const random = Math.random;
+  Math.random = () => 0; // the critical
+  brawl.strike("hand", at.x, at.y, px, py, "cheek");
+  Math.random = () => 0.999;
+  let press = null;
+  for (let i = 0; i < 1200 && brawl.locked; i++) {
+    show.step(1 / 120);
+    if (brawl.crit?.phase === "press") press ??= brawl.crit.spot.p.toArray();
+  }
+  for (let i = 0; i < 120; i++) show.step(1 / 60);
+  Math.random = random;
+  show.draw();
+  const old = "x" in brawl.patchAt;
+  const v = brawl.patch.getWorldPosition(brawl.lump.position.clone()).project(show.st.cam);
+  const { width, height } = show.frame;
+  const sx = ((v.x + 1) / 2) * width;
+  const sy = ((1 - v.y) / 2) * height;
+  return { old, press, shown: brawl.patch.visible, off: Math.hypot(sx - px, sy - py) / size, p: brawl.patchAt.p };
+}
+
+test("a critical leaves its bruise where it landed, at the five sizes", async ({ page }) => {
+  for (const size of SIZES) {
+    await page.setViewportSize({ width: size + 130, height: size + 180 });
+    await open(page, "&window=overlay");
+    await emit(page, "overlay-room", { size, left: 700, right: 700, top: 500, bottom: 500 });
+    await emit(page, "holder", "overlay");
+    await page.evaluate(() => window.__stage.sleep());
+    const c = await page.evaluate(() => {
+      const r = document.querySelector("#stage").getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2];
+    });
+    for (const [spot, [dx, dy]] of Object.entries(SPOTS)) {
+      const r = await page.evaluate(bruised, [c[0] + dx * size, c[1] + dy * size, size]);
+      expect([size, spot, r.old, r.shown]).toEqual([size, spot, false, true]);
+      expect(r.off, `${size} ${spot}`).toBeLessThan(0.25);
+      expect(r.p, `${size} ${spot} bruise on the press`).toEqual(r.press); // the same point as the press, and the blow
+    }
+  }
+});
+
+test("shots of the bruise on the head, the body and the side", async ({ page }) => {
+  test.skip(!process.env.E2E_SHOT);
+  mkdirSync(shots, { recursive: true });
+  await page.setViewportSize({ width: 320, height: 370 });
+  await open(page, "&window=overlay");
+  await emit(page, "overlay-room", { size: 190, left: 700, right: 700, top: 500, bottom: 500 });
+  await emit(page, "holder", "overlay");
+  for (const [spot, [dx, dy]] of Object.entries(SPOTS)) {
+    await page.evaluate(() => window.__stage.sleep());
+    await page.evaluate(bruised, [160 + dx * 190, 185 + dy * 190, 190]);
+    await page.waitForTimeout(2500); // the CRITICAL! words fade
+    await page.screenshot({ path: `${shots}/bruise-${spot}.png` });
+  }
+});
+
+// A critical at the pixel, stopped at the deepest point of the press.
+function deepest([px, py]) {
+  const { show } = window.__stage;
+  const { brawl } = show;
+  show.home();
+  brawl.reset();
+  const at = show.locate(px, py);
+  const random = Math.random;
+  Math.random = () => 0;
+  brawl.strike("hand", at.x, at.y, px, py, "cheek");
+  Math.random = () => 0.999;
+  let flat = 1;
+  const where = () => {
+    const { p } = brawl.crit.spot;
+    const v = show.ch.bodyPoint(p.x, p.y, p.z).project(show.st.cam);
+    const { width, height } = show.frame;
+    return [((v.x + 1) / 2) * width - px, ((1 - v.y) / 2) * height - py];
+  };
+  const first = where(); // as it is aimed: the body sinks and sways from there
+  for (let i = 0; i < 1200 && brawl.locked; i++) {
+    show.step(1 / 120);
+    if (brawl.crit?.phase === "press" && show.ch.squash.x < flat) flat = show.ch.squash.x;
+    if (brawl.crit?.phase === "press" && show.ch.squash.x <= 0.5) break;
+  }
+  Math.random = random;
+  show.draw();
+  return { flat, sx: first[0], sy: first[1] };
+}
+
+test("the press of a critical is deepest where it was clicked, in shots of head, body and side", async ({ page }) => {
+  mkdirSync(shots, { recursive: true });
+  await page.setViewportSize({ width: 320, height: 370 });
+  await open(page, "&window=overlay");
+  await emit(page, "overlay-room", { size: 190, left: 700, right: 700, top: 500, bottom: 500 });
+  await emit(page, "holder", "overlay");
+  for (const [spot, [dx, dy]] of Object.entries(SPOTS)) {
+    await page.evaluate(() => window.__stage.sleep());
+    const r = await page.evaluate(deepest, [160 + dx * 190, 185 + dy * 190]);
+    expect(r.flat, spot).toBeLessThan(0.6);
+    if (spot !== "side") expect(Math.hypot(r.sx, r.sy) / 190, spot).toBeLessThan(0.15);
+    if (process.env.E2E_SHOT) await page.screenshot({ path: `${shots}/press-${spot}.png` });
+  }
+});

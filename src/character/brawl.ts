@@ -66,7 +66,7 @@ export class Brawl {
     ko: boolean;
     phase: "coming" | "press" | "end";
     left: number;
-    spot: { p: Vector3; dir: Vector3 };
+    spot: { p: Vector3; dir: Vector3; n: Vector3 }; // `n` the way out of the skin there
   } | null = null;
   private now = 0;
   private swings: Swing[] = []; // one swung weapon at a time, or any number of thrown ones
@@ -100,7 +100,8 @@ export class Brawl {
   private lumpLeft = 0;
   private patchLeft = 0;
   private lumpX = 0;
-  private patchAt = { x: 0, y: 0 };
+  // Where on the body, as modelled (`p` and the way out `n`); saved marks from before have only a spot on the front face.
+  private patchAt: { x: number; y: number } | { p: number[]; n: number[] } = { x: 0, y: 0 };
   private flew = false;
 
   constructor(
@@ -175,7 +176,7 @@ export class Brawl {
     let click = near.clone().addScaledVector(ray, depth.length() / depth.normalize().dot(ray));
     // A critical is aimed at the skin itself, so that the press is under the weapon.
     if (closeUp) {
-      const { p, n } = ch.contact(click);
+      const { p, n } = ch.contact(click, show.st.cam.position);
       click = ch.bodyPoint(...p.addScaledVector(n, 0.1).toArray());
     }
     const at = click; // every blow lands where it was clicked
@@ -221,7 +222,7 @@ export class Brawl {
         };
       if (r.outcome === "block" || r.outcome === "counter") this.gloved = this.hits.grudge ? 1.2 : 0;
       if (r.outcome === "hit" || r.outcome === "crit") {
-        this.feel(weapon, style, -from, at, head, x, y, r.outcome === "crit", r.combo, typing);
+        this.feel(weapon, style, -from, at, head, x, r.outcome === "crit", r.combo, typing);
         if (!THROWN.has(weapon) && !close) swing.beats = [...(style.beats ?? [])];
         // Stopping time for every plain hit of a barrage would stop all that is still flying, and it stutters. Those of
         // one click share `at`.
@@ -243,12 +244,12 @@ export class Brawl {
     this.swings.push(swing);
     if (closeUp) {
       // In where it lands, tilted by the way the weapon comes (its path just before the landing).
-      const spot = ch.contact(at);
+      const spot = ch.contact(at, show.st.cam.position);
       const path = (k: number) => (MOVES[style.id]({ g, at, from, n: 0, k, u: 0 }), g.position.clone());
       const before = path(0.85);
       const come = ch.bodyDirection(path(1).sub(before).normalize());
-      const dir = spot.n.negate().addScaledVector(come, 0.3).normalize();
-      this.crit = { swing, ko: r.ko, phase: "coming", left: 0, spot: { p: spot.p, dir } };
+      const dir = spot.n.clone().negate().addScaledVector(come, 0.3).normalize();
+      this.crit = { swing, ko: r.ko, phase: "coming", left: 0, spot: { p: spot.p, dir, n: spot.n } };
     }
     // A handful: the others follow the first, which alone is the hit.
     if (THROWN.has(weapon))
@@ -317,7 +318,6 @@ export class Brawl {
     at: Vector3,
     head: boolean,
     x: number,
-    y: number,
     crit: boolean,
     combo: number,
     typing: boolean,
@@ -337,9 +337,13 @@ export class Brawl {
       if (head) {
         this.lumpLeft = MARKS;
         this.lumpX = clamp(x, -0.6, 0.6);
-      } else {
+      }
+      // The bruise stays where it was hit, and follows the body from there.
+      if (crit || !head) {
+        // The press of a critical is on the same point.
+        const { p, n } = this.crit?.spot ?? this.show.ch.contact(at);
         this.patchLeft = MARKS;
-        this.patchAt = { x: clamp(x, -1, 1) * 0.55, y: 0.75 + clamp(y, -0.6, 0.4) * 0.5 };
+        this.patchAt = { p: p.toArray(), n: n.toArray() };
       }
     }
     if (crit) {
@@ -881,7 +885,9 @@ export class Brawl {
     this.patch.visible = shown && this.patchLeft > 0;
     if (this.patch.visible) {
       const k = smooth(0, 1, this.patchLeft);
-      ch.surface(this.patchAt.x, this.patchAt.y, this.patch.matrix);
+      const w = this.patchAt;
+      if ("p" in w) ch.pin(new Vector3().fromArray(w.p), new Vector3().fromArray(w.n), this.patch.matrix);
+      else ch.surface(w.x, w.y, this.patch.matrix);
       this.patch.matrix.multiply(M.makeTranslation(0, 0, 0.045)).multiply(M.makeScale(k, k, k));
       this.patch.matrixWorldNeedsUpdate = true;
     }

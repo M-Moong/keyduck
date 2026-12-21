@@ -914,9 +914,17 @@ export class Character {
   }
 
   /** Where on the body a blow at `at` (on the stage) lands, and the way out of it there; both as modelled. */
-  contact(at: Vector3) {
-    const { x, y } = at.clone().applyMatrix4(N.copy(this.body).invert()),
+  contact(at: Vector3, eye?: Vector3) {
+    const inv = N.copy(this.body).invert();
+    const { x, y } = at.clone().applyMatrix4(inv),
       side = Math.sign(x) || 1;
+    // Looking through the clicked pixel: the very point of the skin under it, when the ray meets any.
+    if (eye) {
+      const e = eye.clone().applyMatrix4(inv),
+        t = at.clone().applyMatrix4(inv);
+      const hit = this.keycapPoint(e.toArray() as P3, t.toArray() as P3);
+      if (this.plain(hit.p.toArray() as P3) < 0.01) return hit;
+    }
     // From above on the head, from the side on a flank, otherwise from the front.
     if (y > 0.98) return this.keycapPoint([x, 3, 0.15], [x, 0, 0.15]);
     if (Math.abs(x) > 0.34) return this.keycapPoint([side * 3, y, 0.1], [0, y, 0.1]);
