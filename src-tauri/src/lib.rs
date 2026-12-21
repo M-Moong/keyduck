@@ -522,14 +522,16 @@ fn spawn_tray(app: AppHandle) {
             let heat = if running { tray_pose::level(view.heat) } else { 0 };
             if shown != Some((pose, heat)) {
                 if let (Some(tray), Ok(icon)) = (app.tray_by_id("tray"), Image::from_bytes(tray_pose::frame(pose))) {
+                    let mut rgba = icon.rgba().to_vec();
+                    tray_pose::lift(&mut rgba, icon.width() as usize, tray_pose::lift_of(pose));
+                    let icon = Image::new_owned(rgba, icon.width(), icon.height());
                     // Red cannot be a template image: those are drawn in the menu bar's own colour.
                     let _ = if heat == 0 {
                         tray.set_icon_templated(Some(icon))
                     } else {
                         let mut rgba = icon.rgba().to_vec();
                         tray_pose::redden(&mut rgba, heat);
-                        let red = Image::new_owned(rgba, icon.width(), icon.height());
-                        tray.set_icon(Some(red))
+                        tray.set_icon(Some(Image::new_owned(rgba, icon.width(), icon.height())))
                     };
                 }
                 shown = Some((pose, heat));

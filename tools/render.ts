@@ -210,7 +210,7 @@ function appIcon() {
 // The menu bar creature: a keyboard whose two middle keys are eyes and whose space bar is the mouth, 18 x 18 points.
 interface Bar {
   breath?: number; // -1 to 1
-  key?: number; // pressed key
+  down?: number[]; // pressed keys
   shut?: boolean;
   pant?: { w: number; drop: number };
 }
@@ -268,7 +268,7 @@ function wreck(i: number, px: number, colour: string, keys?: string) {
   }
   return c.toDataURL();
 }
-function bar({ breath = 0, key = -1, shut = false, pant }: Bar, px: number, colour: string, keys?: string) {
+function bar({ breath = 0, down = [], shut = false, pant }: Bar, px: number, colour: string, keys?: string) {
   const c = document.createElement("canvas");
   c.width = c.height = px;
   const x = c.getContext("2d")!;
@@ -279,7 +279,7 @@ function bar({ breath = 0, key = -1, shut = false, pant }: Bar, px: number, colo
     x.roundRect(a, b, w, h, Math.max(0, Math.min(r, w / 2, h / 2)));
     x.fill();
   };
-  const dip = key >= 0 ? 0.8 : 0;
+  const dip = down.length ? 0.8 : 0;
   const b = pant ? pant.w * 0.75 : breath * 0.55;
   const top = 3.5 - b + dip * 0.9;
   const wide = -b * 0.25 + dip * 0.25;
@@ -295,7 +295,7 @@ function bar({ breath = 0, key = -1, shut = false, pant }: Bar, px: number, colo
     [2.9, y2],
     [12.9, y2],
   ].forEach(([a, y], i) => {
-    const k = i === key ? 1 : 0;
+    const k = down.includes(i) ? 1 : 0;
     rr(a + k * 0.5, y + k * 1.5, 2.2 - k, 2.4 * u - k * 1.5, 0.7);
   });
   const P = pant ? 1 : 0;
@@ -374,9 +374,12 @@ function tray() {
   const frames: Record<string, Bar> = { paused: { breath: -1, shut: true }, blink: { shut: true } };
   for (let i = 0; i < 4; i++) {
     frames[`breath${i}`] = { breath: (i * 2) / 3 - 1 };
-    frames[`tap${i}`] = { key: [0, 3, 1, 2][i] };
+    frames[`tap${i}`] = { down: [[0, 3, 1, 2][i]] };
     frames[`pant${i}`] = { pant: { w: [0, 1, 0, -1][i], drop: i / 4 } };
   }
+  // Fast typing: two keys down at once.
+  frames.tap4 = { down: [0, 3] };
+  frames.tap5 = { down: [1, 2] };
   for (const [name, f] of Object.entries(frames)) {
     pictures[`tray/mac/${name}.png`] = bar(f, 36, "#000");
     pictures[`tray/win/${name}.png`] = bar(f, 32, "#23855d", "#fff6e6");

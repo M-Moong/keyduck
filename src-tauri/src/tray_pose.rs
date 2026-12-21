@@ -1,6 +1,7 @@
 //! Menu bar keyboard: pure pose rules plus the frame for each pose.
 //! It works from the in-memory key counter only, so it also runs while every window is hidden.
 
+use std::collections::VecDeque;
 use std::time::Duration;
 
 use crate::rage::{View, REST};
@@ -25,6 +26,10 @@ const BOOM_FOR: Duration = ms(1200);
 const WARM: u8 = 30;
 const HOT: u8 = 60;
 const BOILING: u8 = 85;
+/// Presses within this window set how big the bounce is: from SLOW one pair of keys, from FAST higher still.
+const SPEED_WINDOW: Duration = ms(1000);
+const SLOW: usize = 4;
+const FAST: usize = 9;
 const PANT_AFTER: Duration = ms(700);
 
 /// 0 to 3: how red the keyboard is.
@@ -55,8 +60,10 @@ pub enum Pose {
     /// Idle: four heights, low to high.
     Breath(u8),
     Blink,
-    /// One of four keys is down.
-    Tap(u8),
+    /// Keys are down (0 to 3 one key, 4 and 5 two keys) and the whole keyboard is lifted by `.1` steps.
+    Tap(u8, u8),
+    /// Keys just came back up and the keyboard bounces `.0` steps high.
+    Hop(u8),
     /// Out of breath: stopped while hot. Tongue out.
     Pant(u8),
     /// Resting after a full gauge: a smoking puddle.
@@ -74,6 +81,8 @@ pub struct Keyboard {
     tap: Option<Duration>,
     key: u8,
     last_key: Option<Duration>,
+    /// When the last presses came, for the last second: the faster the typing, the bigger the bounce.
+    recent: VecDeque<Duration>,
 }
 
 impl Keyboard {
@@ -114,8 +123,13 @@ impl Keyboard {
         }
         if new > 0 {
             self.last_key = Some(now);
+            self.recent.extend((0..new.min(12)).map(|_| now));
             self.queue = (self.queue + new).min(2);
         }
+        while self.recent.front().is_some_and(|t| now - *t >= SPEED_WINDOW) {
+            self.recent.pop_front();
+        }
+        let speed = [SLOW, FAST].iter().filter(|at| self.recent.len() >= **at).count() as u8;
         if self.tap.is_some_and(|t| now - t >= TAP_STEP * 2) {
             self.tap = None;
         }
@@ -127,7 +141,12 @@ impl Keyboard {
 
         if let Some(start) = self.tap {
             let down = now - start < TAP_STEP;
-            return (if down { Pose::Tap(self.key) } else { Pose::Breath(1) }, TAP_STEP);
+            let pose = match (down, speed) {
+                (true, 0) => Pose::Tap(self.key, 0),
+                (true, s) => Pose::Tap(4 + self.key % 2, s / 2),
+                (false, s) => Pose::Hop(1 + s),
+            };
+            return (pose, TAP_STEP);
         }
         let idle = now - self.last_key.unwrap_or_default();
         if rage.heat >= HOT && idle >= PANT_AFTER {
@@ -169,10 +188,13 @@ pub fn frame(pose: Pose) -> &'static [u8] {
         Pose::Breath(2) => png!("breath2"),
         Pose::Breath(_) => png!("breath3"),
         Pose::Blink => png!("blink"),
-        Pose::Tap(0) => png!("tap0"),
-        Pose::Tap(1) => png!("tap1"),
-        Pose::Tap(2) => png!("tap2"),
-        Pose::Tap(_) => png!("tap3"),
+        Pose::Hop(_) => png!("breath1"),
+        Pose::Tap(0, _) => png!("tap0"),
+        Pose::Tap(1, _) => png!("tap1"),
+        Pose::Tap(2, _) => png!("tap2"),
+        Pose::Tap(3, _) => png!("tap3"),
+        Pose::Tap(4, _) => png!("tap4"),
+        Pose::Tap(_, _) => png!("tap5"),
         Pose::Pant(0) => png!("pant0"),
         Pose::Pant(1) => png!("pant1"),
         Pose::Pant(2) => png!("pant2"),
@@ -184,6 +206,22 @@ pub fn frame(pose: Pose) -> &'static [u8] {
         Pose::Boom(0) => png!("boom0"),
         Pose::Boom(_) => png!("boom1"),
     }
+}
+
+/// How many pixels the frame is raised: one step is one pixel.
+pub fn lift_of(pose: Pose) -> usize {
+    match pose {
+        Pose::Tap(_, n) | Pose::Hop(n) => n.into(),
+        _ => 0,
+    }
+}
+
+/// Moves the picture up by `n` rows; the room at the bottom stays empty. `width` is in pixels.
+pub fn lift(rgba: &mut [u8], width: usize, n: usize) {
+    let cut = (n * width * 4).min(rgba.len());
+    let len = rgba.len();
+    rgba.copy_within(cut.., 0);
+    rgba[len - cut..].fill(0);
 }
 
 /// macOS Reduce Motion (System Settings > Accessibility > Display). Read every 2 s.
@@ -228,7 +266,7 @@ mod tests {
         let mut last = Pose::Still;
         frames
             .iter()
-            .filter(|(_, p)| std::mem::replace(&mut last, *p) != *p && matches!(p, Pose::Tap(_)))
+            .filter(|(_, p)| std::mem::replace(&mut last, *p) != *p && matches!(p, Pose::Tap(..)))
             .count()
     }
 
@@ -269,13 +307,50 @@ mod tests {
     }
 
     #[test]
+    fn faster_typing_bounces_more() {
+        let peak = |per_sec: u64| {
+            let mut k = Keyboard::default();
+            let frames = run(&mut k, 0, 3000, |t| t * per_sec / 1000);
+            frames.iter().map(|(_, p)| lift_of(*p)).max().unwrap()
+        };
+        assert_eq!(peak(0), 0);
+        let (slow, mid, fast) = (peak(2), peak(6), peak(20));
+        assert!(0 < slow && slow < mid && mid < fast, "{slow} {mid} {fast}");
+        // Two keys at once only when fast.
+        let two = |per_sec: u64| {
+            let frames = run(&mut Keyboard::default(), 0, 3000, |t| t * per_sec / 1000);
+            frames.iter().any(|(_, p)| matches!(p, Pose::Tap(4.., _)))
+        };
+        assert!(!two(2) && two(6));
+    }
+
+    #[test]
+    fn settles_within_a_second_of_stopping() {
+        let mut k = Keyboard::default();
+        run(&mut k, 0, 3000, |t| t / 40);
+        let after = run(&mut k, 3000, 4500, |_| 75);
+        assert!(after.iter().filter(|(t, _)| *t >= 3500).all(|(_, p)| lift_of(*p) == 0));
+    }
+
+    #[test]
+    fn lifts_the_picture_by_rows() {
+        let mut px = [1u8; 3 * 2 * 4]; // 2 px wide, 3 rows
+        px[8..16].fill(2);
+        lift(&mut px, 2, 1);
+        assert_eq!(px[..8], [2; 8]);
+        assert_eq!(px[16..], [0; 8]);
+        lift(&mut px, 2, 9); // more than the picture: all gone, no panic
+        assert!(px.iter().all(|b| *b == 0));
+    }
+
+    #[test]
     fn rests_as_soon_as_typing_stops() {
         let mut k = Keyboard::default();
         run(&mut k, 0, 3000, |t| t / 40);
         let after = run(&mut k, 3000, 5000, |_| 75);
         let last_tap = after
             .iter()
-            .filter(|(_, p)| matches!(p, Pose::Tap(_)))
+            .filter(|(_, p)| matches!(p, Pose::Tap(..)))
             .map(|(t, _)| *t)
             .max()
             .unwrap_or(0);
@@ -287,9 +362,9 @@ mod tests {
         let hot = View { heat: 70, ..COOL };
         let mut k = Keyboard::default();
         k.step(ms(0), 0, true, false, &hot);
-        assert!(matches!(k.step(ms(50), 1, true, false, &hot).0, Pose::Tap(_)));
+        assert!(matches!(k.step(ms(50), 1, true, false, &hot).0, Pose::Tap(..)));
         assert!(matches!(k.step(ms(2000), 1, true, false, &hot).0, Pose::Pant(_)));
-        assert!(matches!(k.step(ms(2100), 2, true, false, &hot).0, Pose::Tap(_)));
+        assert!(matches!(k.step(ms(2100), 2, true, false, &hot).0, Pose::Tap(..)));
         assert!(!matches!(k.step(ms(5000), 2, true, false, &COOL).0, Pose::Pant(_)));
     }
 
@@ -316,10 +391,11 @@ mod tests {
 
     #[test]
     fn every_pose_has_a_frame() {
-        let many = (0..4).flat_map(|i| {
+        let many = (0..6).flat_map(|i| {
             [
                 Pose::Breath(i),
-                Pose::Tap(i),
+                Pose::Tap(i, 1),
+                Pose::Hop(i),
                 Pose::Pant(i),
                 Pose::Wreck(i),
                 Pose::Boom(i),
