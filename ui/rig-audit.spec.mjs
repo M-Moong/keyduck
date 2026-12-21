@@ -27,7 +27,7 @@ async function prepare(page, who, swell) {
       stage.chars.delete(who);
       stage.show.character(await stage.built(stage.show, who));
       if (swell) {
-        localStorage.setItem(`swell.${who}`, JSON.stringify({ level: 5, at: Date.now(), dropped: false }));
+        localStorage.setItem(`swell.${who}`, JSON.stringify({ level: 4, at: Date.now(), dropped: false }));
         stage.show.reload();
       }
     },

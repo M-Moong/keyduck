@@ -83,9 +83,9 @@ export function save(store: Pick<Storage, "setItem">, who: string, wounds: reado
   }
 }
 
-// Hands swell with every keyboard down (a mouse down leaves marks instead): five steps, kept apart from the marks.
-export const SWELL_MAX = 5;
-/** Minutes of not typing after which a swelling of up to step 3 goes down one step; 4 and 5 only a hand treatment cures. */
+// Hands swell with every keyboard down (a mouse down leaves marks instead): four steps, kept apart from the marks.
+export const SWELL_MAX = 4;
+/** Minutes of not typing after which a swelling of up to step 3 goes down one step; 4 only a hand treatment cures. */
 export const SETTLE_MS = 30 * 60_000;
 export interface Swell {
   level: number;

@@ -128,11 +128,11 @@ test("healing all leaves nothing saved, and the kit goes away", () => {
   assert.deepEqual(load(store, "cat"), []);
 });
 
-test("swelling goes up to 5, down one step from 1-3 after a rest, once, and is kept apart from the marks", () => {
+test("swelling goes up to 4, down one step from 1-3 after a rest, once, and is kept apart from the marks", () => {
   let s = CALM;
   for (let i = 0; i < 7; i++) s = swellUp(s, 0);
-  assert.equal(s.level, 5);
-  assert.equal(settled(s, SETTLE_MS * 9), s); // 4 and 5 stay
+  assert.equal(s.level, 4);
+  assert.equal(settled(s, SETTLE_MS * 9), s); // 4 stays
   s = { level: 3, at: 0, dropped: false };
   assert.equal(settled(s, SETTLE_MS - 1), s);
   const down = settled(s, SETTLE_MS);

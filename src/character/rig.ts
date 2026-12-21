@@ -289,7 +289,6 @@ const SWELL_LOOK = [
   { out: 0.027, reach: 0.45, tint: 0.5, mix: 0.76, color: new Color("#e44a6a") },
   { out: 0.038, reach: 0.48, tint: 0.55, mix: 0.82, color: new Color("#cc4088") },
   { out: 0.05, reach: 0.51, tint: 0.6, mix: 0.86, color: new Color("#b044a4") },
-  { out: 0.062, reach: 0.54, tint: 0.66, mix: 0.9, color: new Color("#9448ae") },
 ];
 const HOT = new Color("#f0432c");
 const SOOT = new Color("#2a2420");
@@ -1246,7 +1245,7 @@ export class Character {
     return out.setPosition(this.dent(p.clone().applyMatrix4(one).lerp(p.applyMatrix4(two), w)));
   }
 
-  /** How swollen the hands are, 0 to 5: the paw's own skin swells, each step more and redder, then purple, than the one before. */
+  /** How swollen the hands are, 0 to 4: the paw's own skin swells, each step more and redder, then purple, than the one before. */
   setSwell(level: number) {
     const k = SWELL_LOOK[level - 1];
     this.u.uSw.value.set(k?.out ?? 0, k?.reach ?? 0, k?.tint ?? 0);
