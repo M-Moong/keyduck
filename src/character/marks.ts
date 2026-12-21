@@ -596,6 +596,15 @@ export class Marks {
           away === undefined &&
           it.spot in FACE &&
           onFace(it.g, M.multiplyMatrices(this.root.matrix, it.at), cam, 0));
+      // Turned away or edge-on to the camera, the body hides it by depth alone: no new place, no pop-up again.
+      M.multiplyMatrices(this.root.matrix, it.at);
+      if (
+        !it.wrapped &&
+        C.setFromMatrixColumn(M, 2).normalize().dot(V.setFromMatrixPosition(M).sub(cam.position).normalize()) > -0.35
+      ) {
+        it.hid = 0;
+        return;
+      }
       it.hid = off ? 2 : covered ? it.hid + 1 : Math.max(0, it.hid - 0.5); // a swinging glove uncovers it now and then
       if (it.hid < 2) return;
       const own = HOME.indexOf(it.spot);
