@@ -171,7 +171,7 @@ for (const query of ["", "&window=overlay"])
     await page.waitForTimeout(300);
     const kitOnly = await bottoms(page);
     expect(kitOnly.ice).toBeNull();
-    await seed(page, 2);
+    await seed(page, 3);
     await page.waitForTimeout(300);
     const both = await bottoms(page);
     await wound(page, 0);
@@ -186,7 +186,7 @@ for (const query of ["", "&window=overlay"])
 test("the settings switch hides and shows both buttons, and the choice is kept", async ({ page }) => {
   await open(page);
   await wound(page, 5);
-  await seed(page, 2);
+  await seed(page, 3);
   await page.waitForTimeout(300);
   await page.click("#open-settings");
   await page.click("#stab-overlay");
@@ -233,15 +233,20 @@ test("the ice treatment takes about 3 seconds and ends with a normal bubble, not
 });
 
 // The button shows from step 1, so step 1 must already be plain to see on the hands: skin out by a visible bit, colour mostly red.
-test("at step 1, where the ice button shows, the swollen hands are plain to see", async ({ page }) => {
+test("the ice button shows from step 3 only, and steps 1 and 2 already show on the hands", async ({ page }) => {
   await open(page);
-  await seed(page, 1);
+  for (const level of [1, 2]) {
+    await seed(page, level);
+    await page.waitForTimeout(300);
+    await expect(page.locator("#ice")).toBeHidden();
+    const look = await page.evaluate(() => {
+      const { uSw, uSwC } = window.__stage.show.ch.u;
+      return { out: uSw.value.x, mix: uSwC.value.w };
+    });
+    expect(look.out).toBeGreaterThanOrEqual(0.012);
+    expect(look.mix).toBeGreaterThanOrEqual(0.7);
+  }
+  await seed(page, 3);
   await expect(page.locator("#ice")).toBeVisible();
-  const look = await page.evaluate(() => {
-    const { uSw, uSwC } = window.__stage.show.ch.u;
-    return { out: uSw.value.x, mix: uSwC.value.w };
-  });
-  expect(look.out).toBeGreaterThanOrEqual(0.012);
-  expect(look.mix).toBeGreaterThanOrEqual(0.7);
   await expect(page.locator("#ice svg rect")).toHaveCount(3); // an ice cube, not a bucket
 });
