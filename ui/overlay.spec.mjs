@@ -185,6 +185,21 @@ test("the size bar changes the size at once, and the window takes clicks only wh
   await expect.poll(async () => (await sent(page, "overlay_hit")).at(-1)).toEqual({ solid: false });
 });
 
+test("the menu sets its sections apart and shows a pointer only on what can be pressed", async ({ page }) => {
+  await overlay(page);
+  await page.mouse.click(MID.x, MID.y, { button: "right" });
+  const menu = page.locator("#omenu");
+  const css = (loc, prop) => loc.evaluate((el, p) => getComputedStyle(el)[p], prop);
+  const second = menu.locator(".omenu-title").nth(1);
+  expect(await css(second, "borderTopWidth")).toBe("1px");
+  expect(parseFloat(await css(second, "marginTop"))).toBeGreaterThanOrEqual(8);
+  expect(await css(menu.locator(".omenu-title").first(), "borderTopWidth")).toBe("0px");
+  for (const b of await menu.locator("button").all()) expect(await css(b, "cursor")).toBe("pointer");
+  expect(await css(menu.locator("input"), "cursor")).toBe("pointer");
+  expect(await css(menu, "cursor")).toBe("default");
+  expect(await css(menu.locator(".omenu-title").first(), "cursor")).toBe("default");
+});
+
 test("the menu closes on Esc and when the pointer leaves the window; hide and settings work", async ({ page }) => {
   await overlay(page);
   const menu = page.locator("#omenu");

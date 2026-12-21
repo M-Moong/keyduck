@@ -2467,6 +2467,7 @@ number-flow {
   font-weight: 600;
   user-select: none;
   -webkit-user-select: none;
+  cursor: default; /* not the scene's hidden pet cursor; buttons and the bar are pointers */
 }
 .omenu[hidden] {
   display: none;
@@ -2479,7 +2480,8 @@ number-flow {
   opacity: 0.8;
 }
 .omenu-title:not(:first-child) {
-  margin-top: 4px;
+  margin-top: 8px;
+  padding-top: 8px;
   border-top: 1px solid var(--line);
 }
 .omenu button {

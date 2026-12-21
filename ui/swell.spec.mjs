@@ -189,9 +189,9 @@ test("the settings switch hides and shows both buttons, and the choice is kept",
   await seed(page, 2);
   await page.waitForTimeout(300);
   await page.click("#open-settings");
-  await page.click("#stab-general");
+  await page.click("#stab-overlay");
   const box = page.locator("#show-cure");
-  const toggle = page.locator("#spage-general .row-set:has(#show-cure) .switch span");
+  const toggle = page.locator("#spage-overlay .row-set:has(#show-cure) .switch span");
   await expect(toggle).toBeVisible();
   await expect(box).toBeChecked();
   await toggle.click();
