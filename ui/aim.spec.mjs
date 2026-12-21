@@ -176,7 +176,7 @@ test("the press of a critical is deepest where it was clicked, in shots of head,
     await page.evaluate(() => window.__stage.sleep());
     const r = await page.evaluate(deepest, [160 + dx * 190, 185 + dy * 190]);
     expect(r.flat, spot).toBeLessThan(0.6);
-    if (spot !== "side") expect(Math.hypot(r.sx, r.sy) / 190, spot).toBeLessThan(0.15);
+    expect(Math.hypot(r.sx, r.sy) / 190, spot).toBeLessThan(0.15);
     if (process.env.E2E_SHOT) await page.screenshot({ path: `${shots}/press-${spot}.png` });
   }
 });

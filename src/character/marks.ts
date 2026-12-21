@@ -106,7 +106,34 @@ function wrap(r: number, turns = 4) {
   return g;
 }
 
-const PARTS: Record<Kind, () => Group> = { plaster, patch, ice, bandage: () => gauze() };
+// A thin darker outline: each part again, a little bigger and lower, so that a mark reads against a yellow body.
+const edge = mat("#8c5a34", 0.8);
+function outlined(make: () => Group) {
+  return () => {
+    const g = make();
+    const rims: Mesh[] = [];
+    g.traverse((o) => {
+      if (o instanceof Mesh) rims.push(o);
+    });
+    for (const o of rims) {
+      const r = new Mesh(o.geometry, edge);
+      r.position.copy(o.position).add(new Vector3(0, 0, -0.006));
+      r.rotation.copy(o.rotation);
+      r.scale.multiply(new Vector3(1.14, 1.14, 0.7)).multiply(o.scale);
+      o.parent!.add(r);
+    }
+    return g;
+  };
+}
+
+/** Marks are drawn this much bigger than first, so that how hurt it is can be told at the smallest size. */
+const BIGGER = 1.1;
+const PARTS: Record<Kind, () => Group> = {
+  plaster: outlined(plaster),
+  patch: outlined(patch),
+  ice: outlined(ice),
+  bandage: outlined(() => gauze()),
+};
 
 // Spots on a limb: which one and how far along it a mark lies, on the side that is turned to the viewer.
 // The tail spot goes on an ear, or on the tuft of one with no ears: they are what can be seen. Too flat to wind round.
@@ -604,19 +631,30 @@ export class Marks {
   }
 
   private size(it: Item, wrapping: boolean) {
+    // Pads that wrap everything, and the places with little room (limbs, flanks, cheeks under tears), keep their size; the outline is what they gain.
+    const roomy =
+      !this.all && !(it.spot in LIMBS) && it.spot !== "sideL" && !it.spot.startsWith("cheek") && it.spot !== "sideR";
+    return wrapping ? 1 : (roomy ? BIGGER : 1) * this.fit(it, false);
+  }
+
+  private fit(it: Item, wrapping: boolean) {
     return wrapping
       ? 1
       : it.spot in LIMBS
         ? 0.75
-        : it.spot === "sideL"
-          ? 0.62
-          : it.spot === "sideR"
-            ? 0.78
-            : it.spot === "forehead"
-              ? this.all
-                ? 0.7
-                : 0.9
-              : 1;
+        : !this.all && (it.spot === "head" || it.spot === "temple")
+          ? 0.8 // next to the eyes: only the outline is added
+          : it.spot === "sideL"
+            ? this.all
+              ? 0.62
+              : 0.42
+            : it.spot === "sideR"
+              ? 0.78
+              : it.spot === "forehead"
+                ? this.all
+                  ? 0.7
+                  : 0.9
+                : 1;
   }
 
   after(ch: Character, dt: number, visible: boolean) {
@@ -676,7 +714,7 @@ export class Marks {
     const face = FACE[it.spot];
     if (face) {
       ch.surface(face[0], face[1], out);
-      return out.multiply(T.makeTranslation(0, 0, 0.045));
+      return out.multiply(T.makeTranslation(0, 0, this.all || it.spot.startsWith("cheek") ? 0.045 : 0.035)); // the pads of a wrap-up are flat boxes: they need more room
     }
     const limb = LIMBS[it.spot]!.find((l) => ch.limbs[l.name]);
     if (!limb) return out.identity();

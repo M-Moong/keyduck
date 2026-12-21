@@ -305,7 +305,8 @@ for (const who of CHARS)
         // A bandage across the belly may pass behind a tongue that hangs out.
         want(m.face <= (strap ? 35 : 12), m, "on the eyes, nose, bill or mouth");
         // Bandages wound round a hand have a far side, and the bands across the body end inside it.
-        if (stands) want(m.seen >= (strap ? 55 : winds ? 35 : 90), m, "hidden");
+        // Limb marks carry an outline that sinks into the round limb: a little less of it is seen.
+        if (stands) want(m.seen >= (strap ? 55 : winds ? 35 : onLimb(m.spot) ? 85 : 90), m, "hidden");
         else if (!onLimb(m.spot)) want(m.seen >= 25, m, "hidden");
         if (!onLimb(m.spot)) want(m.float <= 10, m, "floating off the body");
         if (m.gap !== undefined) want(m.gap <= 5, m, "off the skin of the limb");
