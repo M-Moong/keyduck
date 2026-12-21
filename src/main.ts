@@ -460,7 +460,8 @@ function onReport(r: Report) {
   updateKit(); // down, up again, or cured: the button goes by it
   if (r.type === "stroked") return void record(["pet"], 0); // one petting: from the hand coming down to its lifting
   if (r.type === "healed" || r.type === "visited") {
-    rageLine("healdone", HEAL_LINES.done);
+    if (r.type === "healed" && r.hand) rageLine("healice", HEAL_LINES.ice);
+    else rageLine("healdone", HEAL_LINES.done);
     return void record([r.type === "healed" ? "healed" : "hospital"], 0);
   }
   if (r.type === "patient") return sayResting("patient");
@@ -1203,7 +1204,6 @@ async function init() {
   stage.onReport = onReport;
   stage.onPoke = () => (blown ? sayResting("patient") : running ? sayHit("hit") : say("stopped", true));
   stage.popWord = (boom) => t(boom ? "popBoom" : "popSpent");
-  stage.healWord = () => t("popHealed");
   stage.onMarks = (n) => {
     marks = n;
     updateKit();

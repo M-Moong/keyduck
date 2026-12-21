@@ -140,3 +140,94 @@ for (const [name, box] of [
       await page.screenshot({ path: `${shots}/swell-screen-${name}-${level}.png` });
     }
   });
+
+// Only the buttons that show stack, from the bottom up: one alone takes the bottom place, two go kit, then hands.
+const wound = (page, marks) =>
+  page.evaluate((n) => {
+    localStorage.setItem(
+      `wounds.${window.__stage.show.ch.id}`,
+      JSON.stringify(
+        Array(n)
+          .fill(0)
+          .map((_, i) => ({ spot: window.__spots[i], kind: "plaster" })),
+      ),
+    );
+    window.__stage.show.reload();
+  }, marks);
+const bottoms = (page) =>
+  page.evaluate(() =>
+    Object.fromEntries(
+      ["kit", "ice"].map((id) => {
+        const el = document.getElementById(id);
+        return [id, el.hidden ? null : Math.round(el.getBoundingClientRect().bottom)];
+      }),
+    ),
+  );
+
+for (const query of ["", "&window=overlay"])
+  test(`the treatment buttons stack from the bottom (${query || "dashboard"})`, async ({ page }) => {
+    await open(page, query);
+    await wound(page, 5);
+    await page.waitForTimeout(300);
+    const kitOnly = await bottoms(page);
+    expect(kitOnly.ice).toBeNull();
+    await seed(page, 2);
+    await page.waitForTimeout(300);
+    const both = await bottoms(page);
+    await wound(page, 0);
+    await page.waitForTimeout(300);
+    const iceOnly = await bottoms(page);
+    expect(iceOnly.kit).toBeNull();
+    expect(iceOnly.ice).toBe(kitOnly.kit); // alone, the hands take the bottom place
+    expect(both.kit).toBe(kitOnly.kit);
+    expect(both.ice).toBeLessThan(both.kit - 40); // together, the hands sit above the kit
+  });
+
+test("the settings switch hides and shows both buttons, and the choice is kept", async ({ page }) => {
+  await open(page);
+  await wound(page, 5);
+  await seed(page, 2);
+  await page.waitForTimeout(300);
+  await page.click("#open-settings");
+  await page.click("#stab-general");
+  const box = page.locator("#show-cure");
+  const toggle = page.locator("#spage-general .row-set:has(#show-cure) .switch span");
+  await expect(toggle).toBeVisible();
+  await expect(box).toBeChecked();
+  await toggle.click();
+  await expect(page.locator("#kit")).toBeHidden();
+  await expect(page.locator("#ice")).toBeHidden();
+  expect(await page.evaluate(() => window.__mock.settings.show_cure)).toBe(false);
+  await toggle.click();
+  await expect(page.locator("#kit")).toBeVisible();
+  await expect(page.locator("#ice")).toBeVisible();
+  expect(await page.evaluate(() => window.__mock.settings.show_cure)).toBe(true);
+});
+
+for (const level of [1, 3, 5])
+  test(`swollen hands (step ${level}) at rest show no heat, flush or panting`, async ({ page }) => {
+    await open(page);
+    await seed(page, level);
+    for (let i = 0; i < 6; i++) {
+      await page.waitForTimeout(700);
+      const now = await page.evaluate(() => {
+        const s = window.__stage.show;
+        return { id: s.id, heat: s.heat, hot: s.pose?.hot ?? 0, blush: s.pose?.blush ?? 0 };
+      });
+      expect(now.id).not.toBe("pant");
+      expect(now).toMatchObject({ heat: 0, hot: 0, blush: 0 });
+    }
+  });
+
+test("the iced water takes about 3 seconds and ends with a normal bubble, not a big word", async ({ page }) => {
+  await open(page);
+  await seed(page, 3);
+  const started = Date.now();
+  await page.locator("#ice").click();
+  await page.waitForFunction(() => window.__stage.treating);
+  await page.waitForFunction(() => !window.__stage.treating, null, { timeout: 8000 });
+  expect(Date.now() - started).toBeGreaterThan(2500);
+  expect(Date.now() - started).toBeLessThan(3500);
+  await expect(page.locator("#stage .pop.healed")).toHaveCount(0);
+  await expect(page.locator("#say")).toHaveText(/시원하다~|손이 가벼워졌어!|후~ 살았다|얼음물 최고!/);
+});

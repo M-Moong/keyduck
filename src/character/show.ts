@@ -369,7 +369,7 @@ export class Show {
       this.ch.kick("s", 3.5);
       this.fx.party(36);
       this.fx.love(this.ch.headTop());
-      this.brawl.onReport?.({ type: "healed" });
+      this.brawl.onReport?.({ type: "healed", hand: true });
       return;
     }
     this.marked = [];

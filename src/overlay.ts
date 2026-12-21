@@ -160,6 +160,19 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
   };
   const title = (text: string) =>
     Object.assign(document.createElement("div"), { className: "omenu-title", textContent: text });
+  // The pointer decides the name: the button under it, nothing between buttons or elsewhere in the menu.
+  const showTip = (b: HTMLElement | null) => {
+    const tip = box.querySelector<HTMLElement>(".omenu-tip");
+    if (!tip) return;
+    tip.hidden = !b;
+    if (!b) return;
+    const r = b.getBoundingClientRect();
+    tip.textContent = b.getAttribute("aria-label");
+    tip.style.left = `${r.left + r.width / 2 - tip.offsetWidth / 2}px`;
+    tip.style.top = `${r.top - tip.offsetHeight - 4}px`;
+  };
+  const tipAt = (x: number, y: number) =>
+    showTip(document.elementFromPoint(x, y)?.closest<HTMLElement>(".omenu-tools button") ?? null);
   const open = (x: number, y: number) => {
     const m = menu();
     const tip = Object.assign(document.createElement("div"), { className: "omenu-tip", hidden: true });
@@ -174,15 +187,8 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
         b.textContent = emoji;
         b.setAttribute("aria-label", name);
         b.setAttribute("aria-pressed", String(id === m.tool));
-        const show = () => {
-          const r = b.getBoundingClientRect();
-          tip.textContent = name;
-          tip.hidden = false;
-          tip.style.left = `${r.left + r.width / 2 - tip.offsetWidth / 2}px`;
-          tip.style.top = `${r.top - tip.offsetHeight - 4}px`;
-        };
-        b.onpointerenter = b.onfocus = show;
-        b.onpointerleave = b.onblur = () => (tip.hidden = true);
+        b.onfocus = () => showTip(b);
+        b.onblur = () => (tip.hidden = true);
         b.onclick = () => (m.pickTool(id), close());
         return b;
       }),
@@ -235,12 +241,15 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
     e.preventDefault();
     open(e.clientX, e.clientY);
   });
+  box.addEventListener("pointermove", (e) => tipAt(e.clientX, e.clientY));
+  box.addEventListener("pointerleave", () => showTip(null));
   addEventListener("pointerdown", (e) => !box.contains(e.target as Node) && close(), true);
   addEventListener("keydown", (e) => e.key === "Escape" && close());
 
   await listen<Room>("overlay-room", ({ payload }) => apply(payload));
   await listen<[number, number] | null>("overlay-cursor", ({ payload }) => {
     pointer = payload;
+    if (payload && !box.hidden) tipAt(...payload);
     // Outside the window the backend lets clicks through by itself.
     if (!payload) {
       close();

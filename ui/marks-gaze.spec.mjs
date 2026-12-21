@@ -257,7 +257,7 @@ test("a mark that lands grows to its size quickly, never past it", async ({ page
 });
 
 // The swollen hands follow the same rule: pressing and turning the character, or a gaze that turns away, keeps the step
-// and the look (size, colour) of both, and never hides them.
+// and the look (size, colour) of both.
 test("swollen hands keep their step and look through turning and gazes", async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 760 });
   await open(page);
@@ -268,12 +268,7 @@ test("swollen hands keep their step and look through turning and gazes", async (
     show.setCalm(true);
     localStorage.setItem(`swell.${show.ch.id}`, JSON.stringify({ level: 3, at: Date.now(), dropped: false }));
     show.reload();
-    const look = () =>
-      show.ch.swellOf
-        .map((o) =>
-          [o.scale.x, o.material.color.getHexString(), o.visible && o.parent ? 1 : 0, show.swell.level].join(),
-        )
-        .join("|");
+    const look = () => [...show.ch.u.uSw.value.toArray(), ...show.ch.u.uSwC.value.toArray(), show.swell.level].join();
     const w = (window.__swelled = { first: "", changed: 0, frames: 0 });
     const apply = show.ch.apply.bind(show.ch);
     show.ch.apply = (...a) => {
@@ -302,6 +297,6 @@ test("swollen hands keep their step and look through turning and gazes", async (
   }
   const r = await page.evaluate(() => window.__swelled);
   expect(r.frames).toBeGreaterThan(100);
-  expect(r.first).toMatch(/,1,3\|/);
+  expect(r.first).toMatch(/,3$/);
   expect(r.changed).toBe(0);
 });

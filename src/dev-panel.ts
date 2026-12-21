@@ -445,6 +445,14 @@ export function mountDevPanel(h: DevHooks) {
       inside.wake();
     };
 
+  // The hands' swelling at a step (kept like a real one: the ice treatment or "없애기" takes it off).
+  const swell = (level: number) => {
+    const { show } = inside;
+    if (!show) return;
+    (show as unknown as { setSwell(s: wounds.Swell): void }).setSwell({ level, at: Date.now(), dropped: false });
+    inside.wake();
+  };
+
   const motions = (...groups: string[]): Act[] =>
     (Object.keys(MOTIONS) as MotionId[])
       .filter((id) => groups.includes(MOTIONS[id].group) && id !== "getup")
@@ -573,6 +581,11 @@ export function mountDevPanel(h: DevHooks) {
         ["ambulance", "앰뷸런스 진료", () => treat("ambulance")],
         ...motions("hurt").filter(([id]) => id === "motion:gone"),
         ["revive", "부활", () => treat("revive")],
+        ...[1, 2, 3, 4, 5, 0].map((level): Act => [
+          `swell:${level}`,
+          level ? `손 부음 ${level}단계` : "손 부음 없애기",
+          () => swell(level),
+        ]),
         ["marks:0", "모두 떼기", stick(() => [])],
         ["marks:saved", "저장된 상처로", stick(saved)],
       ],
