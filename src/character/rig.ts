@@ -107,6 +107,8 @@ const SWELL_REACH = 1.4; // squared
 const GLSL = /* glsl */ `
 uniform mat4 uB[17]; uniform vec4 uJ0; uniform vec4 uJ1;
 uniform vec4 uHit; uniform vec4 uPush; uniform vec4 uFar;
+// The swollen hand: uSw = (how far the skin swells out, how far along the arm, where the colour has faded out), uHCL/uHCR the hands' rest middles.
+uniform vec3 uSw; uniform vec3 uHCL; uniform vec3 uHCR;
 attribute vec3 aLimb;
 // A critical's press: hollow about the contact (uHit: point, reach), swelling on the far side. Same as Character.dent.
 vec3 dent(vec3 p) {
@@ -123,6 +125,19 @@ vec3 jelly(vec3 p) {
   float th = length(uJ0.yz);
   if (th > 0.0005) { vec2 d = uJ0.yz / th; float u = dot(p.xz, d), R = ${H.toFixed(3)} * uJ0.x / th, f = p.y / R; vec2 r = p.xz - d * u; p.xz = r + d * (R - (R - u) * cos(f)); p.y = (R - u) * sin(f); }
   return p;
+}`;
+// How much an arm shades the body surface at p (normal n): like a capsule's ambient occlusion, strong and narrow where it touches, weak and wide further off.
+const SHADE = /* glsl */ `
+float armSeg(vec3 p, vec3 n, vec3 a, vec3 b, float ra, float rb) {
+  vec3 ab = b - a; float f = clamp(dot(p - a, ab) / dot(ab, ab), 0.0, 1.0);
+  vec3 d = a + ab * f - p; float l = length(d) + 1e-4, r = mix(ra, rb, f), g = max(l - r, 0.0), k = r / (r + g * 0.9);
+  return k * k * (0.45 + 0.55 * clamp(dot(n, d / l) * 1.3, 0.0, 1.0)) * (1.0 - smoothstep(0.1, 0.55, g));
+}
+float armAO(vec3 p, vec3 n) {
+  float o = 0.0;
+  for (int s = 0; s < 2; s++)
+    o += (s == 0 ? uAK.x : uAK.y) * max(armSeg(p, n, uAP[s * 3], uAP[s * 3 + 1], 0.19, 0.19), armSeg(p, n, uAP[s * 3 + 1], uAP[s * 3 + 2], 0.19, 0.19 + uAK.z));
+  return min(o, 1.0);
 }`;
 const REST_JELLY = { s: 1, bx: 0, bz: 0, tw: 0, mx: 0, mz: 0, belly: 0, rip: 0 };
 function jellyCPU(j: typeof REST_JELLY, x: number, y: number, z: number, out: Vector3) {
@@ -163,7 +178,7 @@ function inject(shader: Program, u: Record<string, IUniform>, colours: boolean, 
   shader.vertexShader = shader.vertexShader
     .replace(
       "#include <common>",
-      `#include <common>\n${GLSL}\n${colours ? "attribute vec4 aMask; attribute float aTop; varying vec4 vMask; varying float vTop; varying float vUp;" : ""}\n${bump ? "attribute float aBump; uniform float uFlat;" : ""}`,
+      `#include <common>\n${GLSL}\n${colours ? "attribute vec4 aMask; attribute float aTop; varying vec4 vMask; varying float vTop; varying float vUp; varying float vHand; varying float vLw; varying vec3 vLoc; varying vec3 vON;" : ""}\n${bump ? "attribute float aBump; uniform float uFlat;" : ""}`,
     )
     .replace(
       "#include <begin_vertex>",
@@ -171,9 +186,16 @@ function inject(shader: Program, u: Record<string, IUniform>, colours: boolean, 
       vec3 pos = position; ${bump ? "pos.z -= aBump * uFlat;" : ""}
       int bi = int(aLimb.x + 0.5);
       mat4 m1 = uB[bi], m2 = uB[bi + 1];
-      vec4 pL = mix(m1 * vec4(position, 1.0), m2 * vec4(position, 1.0), aLimb.z);
+      // A swollen hand: the skin of the paw itself swells out along its normal, most at the middle and less towards the wrist.
+      vec3 ph = position; float hw = 0.0;
+      if (aLimb.x < 3.5 && uSw.x > 0.0) {
+        float hd = length(position - (position.x < 0.0 ? uHCL : uHCR));
+        ph += normal * (uSw.x * (1.0 - smoothstep(0.12, uSw.y, hd)));
+        hw = (1.0 - smoothstep(0.08, uSw.z, hd)) * smoothstep(0.3, 0.9, aLimb.y);
+      }
+      vec4 pL = mix(m1 * vec4(ph, 1.0), m2 * vec4(ph, 1.0), aLimb.z);
       vec3 transformed = dent(mix((uB[0] * vec4(jelly(pos), 1.0)).xyz, pL.xyz, aLimb.y));
-      ${colours ? "vMask = aMask; vTop = aTop; vUp = position.y;" : ""}`,
+      ${colours ? "vMask = aMask; vTop = aTop; vUp = position.y; vHand = hw; vLw = aLimb.y; vLoc = transformed;" : ""}`,
     );
   if (shader.vertexShader.includes("#include <beginnormal_vertex>"))
     shader.vertexShader = shader.vertexShader.replace(
@@ -184,7 +206,8 @@ function inject(shader: Program, u: Record<string, IUniform>, colours: boolean, 
       vec3 nB = normalize(cross(dent((uB[0] * vec4(jelly(position + t1 * 0.01), 1.0)).xyz) - jp, dent((uB[0] * vec4(jelly(position + t2 * 0.01), 1.0)).xyz) - jp));
       int bn = int(aLimb.x + 0.5);
       vec3 nL = normalize(mix(mat3(uB[bn]) * normal, mat3(uB[bn + 1]) * normal, aLimb.z));
-      vec3 objectNormal = normalize(mix(nB, nL, aLimb.y));`,
+      vec3 objectNormal = normalize(mix(nB, nL, aLimb.y));
+      ${colours ? "vON = objectNormal;" : ""}`,
     );
 }
 
@@ -259,13 +282,13 @@ const stretch = (a: Vector3, k: number, o: Matrix4, l = Math.min(1.35, 1 / Math.
   );
 };
 
-/** The size and colour of each swelling step: from the skin's own colour through red to purple. */
+/** The size (how far the skin swells out, how far along the arm) and colour (how far it reaches, its depth) of each swelling step: from the skin's own colour through red to purple. */
 const SWELL_LOOK = [
-  { r: 0.25, mix: 0.45, color: new Color("#ff8a7a") },
-  { r: 0.3, mix: 0.75, color: new Color("#f2584f") },
-  { r: 0.37, mix: 0.95, color: new Color("#d92a3c") },
-  { r: 0.45, mix: 1, color: new Color("#a62a78") },
-  { r: 0.53, mix: 1, color: new Color("#6a2aa6") },
+  { out: 0.004, reach: 0.4, tint: 0.34, mix: 0.3, color: new Color("#f06458") },
+  { out: 0.014, reach: 0.43, tint: 0.42, mix: 0.55, color: new Color("#d8283c") },
+  { out: 0.028, reach: 0.46, tint: 0.5, mix: 0.78, color: new Color("#a01660") },
+  { out: 0.04, reach: 0.49, tint: 0.58, mix: 0.92, color: new Color("#6c1478") },
+  { out: 0.05, reach: 0.52, tint: 0.66, mix: 1, color: new Color("#3a0f74") },
 ];
 const HOT = new Color("#f0432c");
 const SOOT = new Color("#2a2420");
@@ -344,14 +367,6 @@ export class Character {
   /** How far the press has carried the contact, on the stage. */
   readonly sink = new Vector3();
   nextBlink = 1.5;
-  private swell = 0;
-  // Swollen hands: a ball over each paw's tip, so that it holds in every pose.
-  private swellOf = [0, 1].map(() => {
-    const o = new Mesh(new SphereGeometry(1, 32, 24), new MeshPhysicalMaterial({ roughness: 0.4, clearcoat: 0.5 }));
-    o.castShadow = true;
-    o.visible = false;
-    return o;
-  });
   private c: CharSpec;
   private colors: Record<"base" | "a" | "b" | "blush", Color>;
   private u = {
@@ -366,6 +381,12 @@ export class Character {
     uFlash: { value: 0 },
     uBlush: { value: 0 },
     uSoot: { value: 0 },
+    uSw: { value: new Vector3() },
+    uHCL: { value: new Vector3() },
+    uHCR: { value: new Vector3() },
+    uSwC: { value: new Vector4() },
+    uAP: { value: Array.from({ length: 6 }, () => new Vector3()) },
+    uAK: { value: new Vector3() },
   };
   private f: Sdf;
   private plain: Sdf;
@@ -428,7 +449,8 @@ export class Character {
       s.fragmentShader = s.fragmentShader
         .replace(
           "#include <common>",
-          "#include <common>\nvarying vec4 vMask; varying float vTop; varying float vUp; uniform float uHot; uniform float uFlash; uniform float uBlush; uniform float uSoot; uniform vec3 c_base, c_a, c_b, c_blush;",
+          "#include <common>\nvarying vec4 vMask; varying float vTop; varying float vUp; uniform float uHot; uniform float uFlash; uniform float uBlush; uniform float uSoot; uniform vec3 c_base, c_a, c_b, c_blush; varying float vHand; varying float vLw; varying vec3 vLoc; varying vec3 vON; uniform vec4 uSwC; uniform vec3 uAP[6]; uniform vec3 uAK;\n" +
+            SHADE,
         )
         .replace(
           "#include <color_fragment>",
@@ -441,8 +463,17 @@ export class Character {
           cc = mix(cc, cc * vec3(0.45, 0.1, 0.08) + vec3(0.55, 0.035, 0.015), min(uHot, 1.0) * 0.85 * smoothstep(1.35 - uHot * 1.3, 1.95 - uHot * 1.3, vUp));
           // Charred: dark all over, a little less so under the chin.
           cc = mix(cc, vec3(0.045, 0.038, 0.035), uSoot * (0.78 + 0.14 * smoothstep(0.2, 1.2, vUp)));
+          // A swollen hand: red to purple from the middle of the hand, fading out towards the wrist.
+          cc = mix(cc, uSwC.rgb, clamp(vHand * 1.7, 0.0, 1.0) * uSwC.a);
+          // The arms' contact shadow on the body underneath.
+          cc *= 1.0 - 0.55 * min(armAO(vLoc, normalize(vON)) * 2.0, 1.0) * (1.0 - smoothstep(0.75, 1.0, vLw));
           // Cavities get a warmer, more saturated tone instead of grey.
           diffuseColor.rgb = cc * mix(pow(cc, vec3(0.9)) * 0.5, vec3(1.0), vMask.w);`,
+        )
+        .replace(
+          "#include <roughnessmap_fragment>",
+          // The deepest steps shine a little, as tight swollen skin does.
+          "#include <roughnessmap_fragment>\nroughnessFactor *= 1.0 - 0.4 * vHand * smoothstep(0.85, 1.0, uSwC.a);",
         )
         .replace(
           "#include <emissivemap_fragment>",
@@ -457,7 +488,7 @@ export class Character {
     const depth = new MeshDepthMaterial({ depthPacking: RGBADepthPacking });
     depth.onBeforeCompile = (s) => inject(s, this.u, false, true);
     mesh.customDepthMaterial = depth;
-    this.root.add(mesh, ...this.swellOf);
+    this.root.add(mesh);
     this.limbs = Object.fromEntries(
       c.limbs.map((l, i) => {
         const [r, m, t] = [l.root, l.mid, l.tip].map((p) => new Vector3().fromArray(p));
@@ -479,6 +510,8 @@ export class Character {
         ];
       }),
     );
+    this.u.uHCL.value.copy(this.limbs.armL.t);
+    this.u.uHCR.value.copy(this.limbs.armR.t);
     this.root.add(this.faceGroup);
     this.makeFace();
     this.makeLegend();
@@ -1165,15 +1198,26 @@ export class Character {
     return out.setPosition(this.dent(p.clone().applyMatrix4(one).lerp(p.applyMatrix4(two), w)));
   }
 
-  /** How swollen the hands are, 0 to 5: each step is bigger and redder, then purple, than the one before. */
+  /** How swollen the hands are, 0 to 5: the paw's own skin swells, each step more and redder, then purple, than the one before. */
   setSwell(level: number) {
-    this.swell = level;
-    if (!level) return;
     const k = SWELL_LOOK[level - 1];
-    for (const o of this.swellOf) {
-      o.scale.setScalar(k.r);
-      o.material.color.copy(this.colors.base).lerp(k.color, k.mix);
+    this.u.uSw.value.set(k?.out ?? 0, k?.reach ?? 0, k?.tint ?? 0);
+    if (k) this.u.uSwC.value.set(k.color.r, k.color.g, k.color.b, k.mix);
+  }
+
+  // The arms' places for the shadow they cast on the body: only an arm that has left its spread-out rest direction casts one.
+  private armShade() {
+    const { uAP, uAK } = this.u;
+    for (const [i, s] of (["armL", "armR"] as const).entries()) {
+      const l = this.limbs[s],
+        [r, m, t] = [uAP.value[i * 3], uAP.value[i * 3 + 1], uAP.value[i * 3 + 2]];
+      r.copy(l.r).applyMatrix4(this.bones[l.i]);
+      m.copy(l.m).applyMatrix4(this.bones[l.i]);
+      t.copy(l.t).applyMatrix4(this.bones[l.i + 1]);
+      const away = 1 - t.clone().sub(r).normalize().dot(l.d.clone().transformDirection(this.bones[0]));
+      uAK.value.setComponent(i, smooth(0.3, 0.7, away));
     }
+    uAK.value.z = this.u.uSw.value.x;
   }
 
   /** Where a hand is now; `s` -1 left, 1 right. */
@@ -1349,12 +1393,7 @@ export class Character {
       this.floppy("tail", tail, tip, cat ? 2.2 : 4.5, cat ? 0.3 : 0.18, d);
     }
     this.pressIn();
-    // After the press: it carries the paws with it.
-    for (const s of [-1, 1]) {
-      const ball = this.swellOf[s < 0 ? 0 : 1];
-      ball.visible = this.swell > 0 && this.root.visible;
-      if (ball.visible) ball.position.copy(this.hand(s));
-    }
+    this.armShade();
     this.face(p, dt);
     for (const d of this.doctor) {
       this.frame(d.at, d.g.matrix);

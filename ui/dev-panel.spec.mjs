@@ -81,6 +81,8 @@ const reached = ([act, before]) => {
       return a === "saved"
         ? show.marked.length === 0
         : show.marked.length === (a === "all" ? 12 : a === "1" ? before + 1 : Number(a));
+    case "swell":
+      return show.swell.level === Number(a);
     case "heal":
       return !!previewing?.cure && !previewing.hospital && show.id === "blown";
     case "ambulance":

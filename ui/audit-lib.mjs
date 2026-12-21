@@ -204,16 +204,8 @@ export function measure() {
       reach = t.distanceTo(end);
       want = t.distanceTo(root);
     }
-    // The ball over a swollen paw: how far its middle is from the paw's.
-    const ball = ch.swellOf[name.endsWith("L") ? 0 : 1];
-    let swell = 0;
-    if (name.startsWith("arm") && ball.visible) {
-      v.copy(ball.position);
-      swell = v.distanceTo(tip);
-    }
     rows.push({
       part: name,
-      swell,
       inside: s ? -s.d : 0,
       bend: bend - rest,
       reach,
@@ -244,7 +236,6 @@ export function judge(row) {
     if (row.out < (PRESSED(row) ? -0.05 : 0.01) && !wrung) add("sunk", 0.01 - row.out);
     if (row.tilt > (PRESSED(row) ? 60 : 45) && !wrung) add("tilt", row.tilt);
   } else if (p === "arm" || p === "leg") {
-    if (row.swell > 0.2) add("swell", row.swell);
     // Not while blown up (a balloon is bigger than its outline) blown to bits (the keyboard going off throws it about) lifted up to be revived (the legs tuck in) knocked out and kicked about lying down, or recoiling from a blow while typing.
     if (
       row.inside > 0.35 &&
