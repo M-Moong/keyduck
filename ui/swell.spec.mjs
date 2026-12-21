@@ -1,5 +1,5 @@
-// A keyboard down leaves no mark but swells the hands, five steps; a mouse down still marks. Slight swelling goes down
-// with rest, steps 4 and 5 only with the ice treatment, and the settings can hide the treatment buttons.
+// A keyboard down leaves no mark but swells the hands, four steps; a mouse down still marks. Slight swelling goes down
+// with rest, step 4 only with the ice treatment, and the settings can hide the treatment buttons.
 import { expect, test } from "@playwright/test";
 import { open, shots } from "./helpers.mjs";
 
@@ -67,7 +67,7 @@ test("one step at a time down after a rest, only up to step 3, and not again bef
   expect((await state(page)).swell).toBe(2);
   await page.evaluate(() => window.__stage.show.settleSwell(Date.now() + 90 * 60_000));
   expect((await state(page)).swell).toBe(2);
-  for (const level of [4, 5]) {
+  for (const level of [4]) {
     await seed(page, level, 600);
     await page.evaluate(() => window.__stage.show.settleSwell());
     expect((await state(page)).swell).toBe(level);
@@ -83,7 +83,7 @@ test("the hand button shows with a swelling and ice takes it away, the marks sta
   await expect(page.locator("#ice")).toBeHidden();
   await seed(page, 4);
   await expect(page.locator("#ice")).toBeVisible();
-  await expect(page.locator("#ice")).toHaveClass(/loud/);
+  await expect(page.locator("#ice")).not.toHaveClass(/loud/);
   await page.locator("#ice").click();
   await expect(page.locator("#ice")).toBeHidden();
   await expect.poll(() => state(page), { timeout: 30000 }).toEqual({ marks: 1, swell: 0 });
@@ -102,7 +102,7 @@ test("with the setting off no treatment button shows", async ({ page }) => {
     );
     window.__stage.show.reload();
   });
-  await seed(page, 5);
+  await seed(page, 4);
   await page.waitForTimeout(300);
   await expect(page.locator("#ice")).toBeHidden();
   await expect(page.locator("#kit")).toBeHidden();
@@ -111,9 +111,9 @@ test("with the setting off no treatment button shows", async ({ page }) => {
 
 // Pictures of the five steps on the dashboard, for the eye.
 for (const char of ["duck", "dog", "cat"])
-  test(`the five steps look different (${char})`, async ({ page }) => {
+  test(`the four steps look different (${char})`, async ({ page }) => {
     await open(page, `&char=${char}`);
-    for (let level = 1; level <= 5; level++) {
+    for (let level = 1; level <= 4; level++) {
       await seed(page, level);
       await page.waitForTimeout(400);
       await page.locator("#stage").screenshot({ path: `${shots}/swell-${char}-${level}.png` });
@@ -125,7 +125,7 @@ for (const [name, box] of [
   ["xsmall", 105],
   ["medium", 190],
 ])
-  test(`the five steps tell apart on screen at ${name}`, async ({ page }) => {
+  test(`the four steps tell apart on screen at ${name}`, async ({ page }) => {
     await page.setViewportSize({ width: box + 130, height: box + 180 });
     await open(page, "&window=overlay");
     await page.evaluate(
@@ -133,7 +133,7 @@ for (const [name, box] of [
       box,
     );
     await page.evaluate(() => window.__mock.emit("holder", "overlay"));
-    for (let level = 1; level <= 5; level++) {
+    for (let level = 1; level <= 4; level++) {
       await seed(page, level);
       await page.evaluate(() => window.__mock.type(8));
       await page.waitForTimeout(500);
@@ -204,7 +204,7 @@ test("the settings switch hides and shows both buttons, and the choice is kept",
   expect(await page.evaluate(() => window.__mock.settings.show_cure)).toBe(true);
 });
 
-for (const level of [1, 3, 5])
+for (const level of [1, 3, 4])
   test(`swollen hands (step ${level}) at rest show no heat, flush or panting`, async ({ page }) => {
     await open(page);
     await seed(page, level);

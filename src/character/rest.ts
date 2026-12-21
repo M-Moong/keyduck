@@ -250,6 +250,20 @@ function makeProps() {
       );
       add(c, new CapsuleGeometry(s * 0.035, s * 0.5, 4, 8), white, [-s * 0.38, s * 0.08, s * 0.4]); // a bright edge
       add(c, new SphereGeometry(s * 0.1, 10, 8), white, [s * 0.18, s * 0.34, s * 0.38]); // a glint
+      add(
+        c,
+        new BoxGeometry(s * 0.5, s * 0.012, s * 0.34),
+        mat("#ffffff", 0.2, { transparent: true, opacity: 0.55 }),
+        [0.02, -s * 0.05, 0],
+        [1, 1, 1],
+        [0.5, 0.4, 0.3],
+      ); // a crack inside
+      for (const [bx, by, bz, br] of [
+        [0.14, 0.1, 0.12, 0.05],
+        [-0.1, -0.12, 0.1, 0.035],
+        [0.06, 0.18, -0.1, 0.03],
+      ])
+        add(c, new SphereGeometry(s * br, 8, 6), white, [s * bx, s * by, s * bz]); // air bubbles
       c.position.set(x, y, z);
       c.rotation.set(...r);
       g.add(c);
@@ -259,6 +273,12 @@ function makeProps() {
     cube(0.38, 0, 0.19, -0.3, [0, 0.9, 0]);
     cube(0.36, -0.08, 0.5, 0.05, [0.3, 0.2, 0.2]);
     cube(0.3, 0.2, 0.52, 0.3, [0.2, 0.7, 0]);
+    for (const [x, z, r] of [
+      [0.52, 0.4, 0.045],
+      [-0.5, 0.35, 0.035],
+      [0.15, 0.55, 0.04],
+    ])
+      add(g, new SphereGeometry(r, 10, 8), mat("#bfe9ff", 0.05, { transparent: true, opacity: 0.8 }), [x, r * 0.7, z]); // melted drops
   });
 
   const all = [

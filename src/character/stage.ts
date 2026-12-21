@@ -487,7 +487,7 @@ export class Stage {
   onTreatEnd?: () => void;
   /** The number of marks on the character on the stage, when it changes. */
   onMarks?: (n: number) => void;
-  /** How swollen the hands are, 0 to 5, whenever it changes. */
+  /** How swollen the hands are, 0 to 4, whenever it changes. */
   onSwell?: (n: number) => void;
   /** The stage could not be hit: only the still picture is there. */
   onPoke?: () => void;

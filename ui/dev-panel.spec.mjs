@@ -270,5 +270,5 @@ test("the hand swelling buttons sit in their own 손 부음 group", async ({ pag
     const h = [...document.querySelectorAll("#devpanel h3")].find((e) => e.textContent === "손 부음");
     return [...h.parentElement.querySelectorAll("button")].map((b) => b.dataset.act);
   });
-  expect(acts).toEqual(["swell:1", "swell:2", "swell:3", "swell:4", "swell:5", "swell:0"]);
+  expect(acts).toEqual(["swell:1", "swell:2", "swell:3", "swell:4", "swell:0"]);
 });

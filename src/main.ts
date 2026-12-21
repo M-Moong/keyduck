@@ -407,7 +407,7 @@ function onRage(r: Rage) {
 // First aid: the kit shows up with enough marks. A click on it, and the character looks after itself; with every
 // spot taken it lies there, and the button revives it.
 let marks = 0;
-let swell = 0; // how swollen the hands are, 0 to 5
+let swell = 0; // how swollen the hands are, 0 to 4
 const ICE_AT = 3; // the ice button shows from this step
 let fallen = false; // the chosen character has every mark it can have
 let held: boolean | null = null; // as the backend was last told
@@ -419,7 +419,6 @@ function updateKit() {
   if (fallen !== held) void invoke("hold_rage", { on: (held = fallen) });
   const ice = $("ice");
   ice.hidden = swell < ICE_AT || !!blown || stage.treating || stage.down;
-  ice.classList.toggle("loud", swell >= 4); // the hands only a treatment cures
   ice.dataset.tip = t("iceHands");
   const kit = $("kit");
   kit.hidden = marks < KIT_AT || !!blown || stage.treating || stage.down;

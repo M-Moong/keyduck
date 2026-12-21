@@ -572,7 +572,7 @@ export function mountDevPanel(h: DevHooks) {
     [
       "손 부음",
       [
-        ...[1, 2, 3, 4, 5, 0].map((level): Act => [
+        ...[1, 2, 3, 4, 0].map((level): Act => [
           `swell:${level}`,
           level ? `${level}단계` : "없애기",
           () => swell(level),
