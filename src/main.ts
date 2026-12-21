@@ -1215,7 +1215,6 @@ async function init() {
       },
       sync: syncStage,
       quiet: (ms) => (quietUntil = performance.now() + ms),
-      darken: () => void saveSettings({ ...settings, theme: "dark" }),
     });
 
   // All listeners are registered and awaited before the first dashboard read, so no event is missed.

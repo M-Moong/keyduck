@@ -26,8 +26,6 @@ export interface DevHooks {
   sync(): void;
   /** Nothing is recorded for this many milliseconds. */
   quiet(ms: number): void;
-  /** Screen mode to dark, saved like the choice in the settings. */
-  darken(): void;
 }
 
 export interface Frames {
@@ -621,21 +619,7 @@ export function mountDevPanel(h: DevHooks) {
   badge.id = "devpanel-now";
   badge.setAttribute("role", "status");
   badge.hidden = true;
-  // Other colors for the text side in the dark (dev-panel.css). B4 is the shipped one, so it takes the mark off.
-  const sheets = (["b1", "b2", "b3", "b4"] as const).map((key) => {
-    const b = el("button", key.toUpperCase());
-    b.type = "button";
-    b.dataset.pick = key;
-    b.setAttribute("aria-pressed", String(key === "b4"));
-    b.addEventListener("click", () => {
-      if (key === "b4") delete document.documentElement.dataset.sheet;
-      else document.documentElement.dataset.sheet = key;
-      for (const other of sheets) other.setAttribute("aria-pressed", String(other === b));
-      h.darken();
-    });
-    return b;
-  });
-  bar.append(mode, el("h2", "다크 시트 시안"), ...sheets, el("h2", "모션 보기"), stop, badge, meter, result);
+  bar.append(mode, el("h2", "모션 보기"), stop, badge, meter, result);
   panel.append(bar);
   for (const [title, acts] of groups) {
     const group = el("section");

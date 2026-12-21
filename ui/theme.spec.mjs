@@ -34,24 +34,3 @@ test("the colors follow the window's theme as it changes", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" });
   expect(await token(page, ".sheet")).toBe("#ffffff");
 });
-
-test("a dark sheet picked in the dev panel turns the screen dark and colors the text side only", async ({ page }) => {
-  await page.emulateMedia({ colorScheme: "dark" });
-  await open(page);
-  for (const [key, color] of [
-    ["b1", "#47264a"],
-    ["b2", "#efe8fb"],
-    ["b3", "#58459f"],
-    ["b4", "#32303f"],
-  ]) {
-    await page.click(`#devpanel [data-pick="${key}"]`);
-    for (const sel of TEXT_SIDE) expect(await token(page, sel), `${key} ${sel}`).toBe(color);
-    expect(await token(page, ".scene", "--mint")).toBe("#35286b");
-    await expect(page.locator("#devpanel [data-pick][aria-pressed='true']")).toHaveText(key.toUpperCase());
-  }
-  // The mock cannot turn the window dark as the app does; what the app is asked for is the setting.
-  await expect(pressed(page)).toHaveText("어둡게");
-  expect(await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("get_settings").then((s) => s.theme))).toBe(
-    "dark",
-  );
-});
