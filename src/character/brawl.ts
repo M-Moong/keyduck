@@ -1,6 +1,6 @@
 // Being hit and petted: the weapon's swing, how each character takes it, and what stays afterwards.
 // The rules are in hit.ts. Reactions lie on top of the running motion, so typing never stops for them.
-import { Matrix4, Mesh, MeshStandardMaterial, Vector3, type BufferGeometry, type Group, type Scene } from "three";
+import { Mesh, MeshStandardMaterial, Vector3, type BufferGeometry, type Group, type Scene } from "three";
 import type { CharId } from "./chars";
 import { starGeometry, type Fx } from "./fx";
 import { Hits, THROWN, WEAPONS, type Outcome, type Weapon } from "./hit";
@@ -10,7 +10,7 @@ import { clamp, lerp, smooth } from "./sdf";
 import type { Show } from "./show";
 import { CRIT_SHOW, hitStop, pickStyle, STYLES, swingK, type Style } from "./strikes";
 import { MOVES } from "./swing";
-import { bruise, glove, makeWeapon, swelling } from "./weapons";
+import { glove, makeWeapon, swelling } from "./weapons";
 
 export type Report =
   | { type: "hit"; outcome: Outcome; weapon: Weapon; combo: number; ko: boolean; typing: boolean; x: number; y: number }
@@ -96,7 +96,6 @@ export class Brawl {
   private gloves = [glove(-1), glove(1)];
   private gloved = 0; // seconds the gloves stay on after a block
   private lump = swelling();
-  private patch = bruise();
   private lumpLeft = 0;
   private patchLeft = 0;
   private lumpX = 0;
@@ -121,8 +120,7 @@ export class Brawl {
       emissiveIntensity: 0.45,
     });
     this.halo = [0, 1, 2, 3].map(() => new Mesh(star, gold));
-    this.patch.matrixAutoUpdate = false;
-    const all = [...Object.values(this.spare).flat(), ...this.halo, ...this.gloves, this.lump, this.patch];
+    const all = [...Object.values(this.spare).flat(), ...this.halo, ...this.gloves, this.lump];
     for (const o of all) {
       o.visible = false;
       scene.add(o);
@@ -877,19 +875,18 @@ export class Brawl {
       this.lump.position.z += 0.15;
       this.lump.scale.setScalar(grow * (1 + sin(this.now * 6) * 0.05));
     }
-    this.patch.visible = shown && this.patchLeft > 0;
-    if (this.patch.visible) {
-      const k = smooth(0, 1, this.patchLeft);
+    if (ch.bruise) ch.bruise.visible = false;
+    if (shown && this.patchLeft > 0) {
+      // Old marks have only a spot on the front face.
       const w = this.patchAt;
-      if ("p" in w) ch.pin(new Vector3().fromArray(w.p), new Vector3().fromArray(w.n), this.patch.matrix);
-      else ch.surface(w.x, w.y, this.patch.matrix);
-      this.patch.matrix.multiply(M.makeTranslation(0, 0, 0.045)).multiply(M.makeScale(k, k, k));
-      this.patch.matrixWorldNeedsUpdate = true;
+      const at =
+        "p" in w
+          ? w
+          : (({ p, n }) => ({ p: p.toArray(), n: n.toArray() }))(ch.keycapPoint([w.x, w.y, 3], [w.x, w.y, 0]));
+      ch.stick(at.p, at.n, smooth(0, 1, this.patchLeft));
     }
   }
 }
-
-const M = new Matrix4();
 
 // Moves the whole act: body, and whatever hands, feet and keyboard are placed on the stage rather than on the body.
 function shift(p: Pose, x: number, y: number) {

@@ -95,11 +95,14 @@ function bruised([px, py, size]) {
   Math.random = random;
   show.draw();
   const old = "x" in brawl.patchAt;
-  const v = brawl.patch.getWorldPosition(brawl.lump.position.clone()).project(show.st.cam);
+  // The middle of the bruise: its first vertex, where the skin has it now.
+  const { ch } = show;
+  const m = ch.bruise.geometry.attributes.position;
+  const v = ch.dent(ch.skin(m.getX(0), m.getY(0), m.getZ(0), ch.bodyPoint(0, 0, 0))).project(show.st.cam);
   const { width, height } = show.frame;
   const sx = ((v.x + 1) / 2) * width;
   const sy = ((1 - v.y) / 2) * height;
-  return { old, press, shown: brawl.patch.visible, off: Math.hypot(sx - px, sy - py) / size, p: brawl.patchAt.p };
+  return { old, press, shown: !!ch.bruise?.visible, off: Math.hypot(sx - px, sy - py) / size, p: brawl.patchAt.p };
 }
 
 test("a critical leaves its bruise where it landed, at the five sizes", async ({ page }) => {

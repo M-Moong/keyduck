@@ -65,19 +65,20 @@ export function measure() {
     to[i * 3 + 1] = a.y;
     to[i * 3 + 2] = a.z;
   }
-  // Cells of 0.12, to find the nearest point of the surface; `only` leaves out the limbs.
+  // Cells of 0.12, to find the nearest point of the surface; `only` leaves out the vertices that are this much limb.
   const CELL = 0.12;
   const key = (x, y, z) => ((x + 40) | 0) * 1e6 + ((y + 40) | 0) * 1e3 + ((z + 40) | 0);
   const grid = (only) => {
     const g = new Map();
     for (let i = 0; i < n; i++) {
-      if (only && L[i * 3 + 1] > 0.01) continue;
+      if (L[i * 3 + 1] > only) continue;
       const k = key(Math.floor(at[i * 3] / CELL), Math.floor(at[i * 3 + 1] / CELL), Math.floor(at[i * 3 + 2] / CELL));
       (g.get(k) ?? g.set(k, []).get(k)).push(i);
     }
     return g;
   };
-  const body = grid(true);
+  const body = grid(0.01),
+    skin = grid(0.6); // with the root of a limb, where a blow on it lands on the flank
   // Signed distance to the surface (negative inside) and the surface's normal there; null when nothing is near.
   const near = (g, x, y, z) => {
     const cx = Math.floor(x / CELL),
@@ -101,7 +102,7 @@ export function measure() {
       (x - at[best * 3]) * to[best * 3] +
       (y - at[best * 3 + 1]) * to[best * 3 + 1] +
       (z - at[best * 3 + 2]) * to[best * 3 + 2];
-    return { d: Math.sqrt(bd) * (s < 0 ? -1 : 1), n: [to[best * 3], to[best * 3 + 1], to[best * 3 + 2]] };
+    return { d: Math.sqrt(bd) * (s < 0 ? -1 : 1), h: s, n: [to[best * 3], to[best * 3 + 1], to[best * 3 + 2]] };
   };
 
   const rows = [];
@@ -112,7 +113,7 @@ export function measure() {
   const v = new V3();
   const pose = show.pose;
   // A face part: how near its nearest point is to the skin, how far its farthest stands out, and how it is turned.
-  const part = (name, g) => {
+  const part = (name, g, samples = 40) => {
     if (!g || !shown(g)) return;
     let min = 1e9,
       max = -1e9,
@@ -121,7 +122,7 @@ export function measure() {
       if (!m.isMesh || !shown(m)) return;
       const M = inv.clone().multiply(m.matrixWorld),
         pos = m.geometry.attributes.position,
-        step = Math.ceil(pos.count / 40);
+        step = Math.ceil(pos.count / samples);
       for (let i = 0; i < pos.count; i += step) {
         v.fromBufferAttribute(pos, i).applyMatrix4(M);
         const s = near(body, v.x, v.y, v.z);
@@ -152,6 +153,43 @@ export function measure() {
   part("mouth", ch.hole);
   part("tongue", ch.tongue);
   ch.whisk.forEach((w, i) => part("whisker" + i, w.g));
+
+  // What a blow leaves on the body: the lump grows out of the head; the bruise is skin of its own, measured at each of
+  // its vertices as the body's are.
+  const { lump, patchAt } = show.brawl;
+  if (lump.visible && shown(lump)) {
+    lump.updateMatrixWorld(true);
+    part("lump", lump, 400);
+  }
+  if (ch.bruise?.visible && shown(ch.bruise)) {
+    const pos = ch.bruise.geometry.attributes.position;
+    let min = 1e9,
+      max = -1e9,
+      fmin = 1e9,
+      fmax = -1e9;
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const f = ch.f([v.x, v.y, v.z]); // against the body as modelled, with what grows out of it
+      fmin = Math.min(fmin, f);
+      fmax = Math.max(fmax, f);
+      ch.skin(v.x, v.y, v.z, v);
+      const s = near(skin, ...ch.dent(v).toArray());
+      if (!s) continue;
+      min = Math.min(min, s.h);
+      max = Math.max(max, s.h);
+    }
+    // How far the middle of the bruise lies from the point that was hit, along the skin (what is left of the distance after the lift).
+    const row = { part: "bruise", gap: min, out: max, tilt: 0, sd: 0, press: ch.u.uPush.value.w, slide: 0, fmin, fmax };
+    if ("p" in patchAt) {
+      const hit = ch.dent(ch.skin(patchAt.p[0], patchAt.p[1], patchAt.p[2], new V3()));
+      v.fromBufferAttribute(pos, 0);
+      const c = ch.dent(ch.skin(v.x, v.y, v.z, v));
+      const s = near(skin, c.x, c.y, c.z);
+      row.sd = s?.h ?? 0;
+      row.slide = Math.sqrt(Math.max(0, c.distanceToSquared(hit) - row.sd ** 2));
+    }
+    rows.push(row);
+  }
 
   // Hands and feet: the centre of the tip of each limb, against the body.
   for (const name of ["armL", "armR", "legL", "legR"]) {

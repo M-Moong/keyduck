@@ -196,20 +196,3 @@ export function swelling() {
   add(g, ball, soft("#ffd0c9", 0.35), [-0.06, 0.15, 0.08], [0.06, 0.07, 0.05]);
   return g;
 }
-
-/** A bruise on the body: a purple blotch with a green-yellow rim and two little stars beside it, lying in the xy plane. */
-export function bruise() {
-  const g = new Group();
-  add(g, ball, soft("#c9a24a", 0.6), [0, 0, 0], [0.24, 0.17, 0.012]);
-  add(g, ball, soft("#8a5fc4", 0.55), [0.01, 0, 0.008], [0.17, 0.115, 0.012]);
-  add(g, ball, soft("#5b3a9c", 0.55), [0.02, 0.01, 0.014], [0.09, 0.06, 0.01]);
-  const star = soft("#ffd24a", 0.4);
-  for (const [x, y, r] of [
-    [-0.2, 0.17, 0.3],
-    [0.22, -0.14, -0.2],
-  ]) {
-    for (let i = 0; i < 2; i++) add(g, ball, star, [x, y, 0.02], [0.075, 0.02, 0.012], [0, 0, r + i * 1.0472 * 1.5]);
-    add(g, ball, star, [x, y, 0.02], [0.03, 0.03, 0.012]);
-  }
-  return g;
-}
