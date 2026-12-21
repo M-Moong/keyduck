@@ -203,3 +203,31 @@ test("the settings switch hides and shows both buttons, and the choice is kept",
   await expect(page.locator("#ice")).toBeVisible();
   expect(await page.evaluate(() => window.__mock.settings.show_cure)).toBe(true);
 });
+
+for (const level of [1, 3, 5])
+  test(`swollen hands (step ${level}) at rest show no heat, flush or panting`, async ({ page }) => {
+    await open(page);
+    await seed(page, level);
+    for (let i = 0; i < 6; i++) {
+      await page.waitForTimeout(700);
+      const now = await page.evaluate(() => {
+        const s = window.__stage.show;
+        return { id: s.id, heat: s.heat, hot: s.pose?.hot ?? 0, blush: s.pose?.blush ?? 0 };
+      });
+      expect(now.id).not.toBe("pant");
+      expect(now).toMatchObject({ heat: 0, hot: 0, blush: 0 });
+    }
+  });
+
+test("the iced water takes about 3 seconds and ends with a normal bubble, not a big word", async ({ page }) => {
+  await open(page);
+  await seed(page, 3);
+  const started = Date.now();
+  await page.locator("#ice").click();
+  await page.waitForFunction(() => window.__stage.treating);
+  await page.waitForFunction(() => !window.__stage.treating, null, { timeout: 8000 });
+  expect(Date.now() - started).toBeGreaterThan(2500);
+  expect(Date.now() - started).toBeLessThan(3500);
+  await expect(page.locator("#stage .pop.healed")).toHaveCount(0);
+  await expect(page.locator("#say")).toHaveText(/시원하다~|손이 가벼워졌어!|후~ 살았다|얼음물 최고!/);
+});

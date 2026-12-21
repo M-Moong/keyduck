@@ -696,9 +696,16 @@ export const FALLEN_LINES = {
 // All marks off: by the kit, by the doctor or by a revival.
 export const HEAL_LINES = {
   done: [
-    ["다 나았어요! 고마워요!", "All better! Thank you!"],
+    ["상처가 다 나았어요!", "My marks are all better!"],
     ["말끔해졌어요!", "Good as new!"],
     ["이제 안 아파요!", "It doesn't hurt anymore!"],
+  ],
+  // The swollen hands out of the iced water.
+  ice: [
+    ["시원하다~", "So cool~"],
+    ["손이 가벼워졌어!", "My hands feel light!"],
+    ["후~ 살았다", "Phew~ saved"],
+    ["얼음물 최고!", "Iced water rocks!"],
   ],
 } satisfies Record<string, Line[]>;
 

@@ -9,7 +9,7 @@ import type { CharId, MeshId } from "./chars";
 import type { Weapon } from "./hit";
 import { meshOf, type Look } from "./look";
 import type { Character } from "./rig";
-import { HAND_CARE, type Blown } from "./rest";
+import { HAND_CARE, HAND_S, type Blown } from "./rest";
 import type { Shape } from "./sdf";
 import type { Show } from "./show";
 import { Still } from "./still";
@@ -176,7 +176,7 @@ export class Stage {
   private treat(care: number, hospital: boolean, from: number, revive = false, hand = false) {
     if (!this.show || (!hand && !this.show.marked.length)) return false;
     const rest = { boom: false, care, hospital, preview: true, cure: true, revive, hand };
-    if (!this.preview(rest, performance.now() + (revive ? REVIVE_S : 20 - from) * 1000)) return false;
+    if (!this.preview(rest, performance.now() + (revive ? REVIVE_S : hand ? HAND_S : 20 - from) * 1000)) return false;
     this.show.patient = this.show.ch.id;
     return true;
   }
@@ -193,10 +193,6 @@ export class Stage {
   /** Knocked out and not up yet. */
   get down() {
     return !!this.show?.brawl.hits.down;
-  }
-
-  private cheer() {
-    this.pop(this.healWord(), "healed", this.host.clientWidth / 2, this.host.clientHeight * 0.14);
   }
 
   // Built the first time it is needed; the rest is long enough for that.
@@ -487,7 +483,6 @@ export class Stage {
   /** The big word when the gauge fills. */
   popWord: (boom: boolean) => string = () => "";
   /** The word over the stage when a treatment is done. */
-  healWord: () => string = () => "";
   /** A treatment is over or was called off. */
   onTreatEnd?: () => void;
   /** The number of marks on the character on the stage, when it changes. */
@@ -580,7 +575,6 @@ export class Stage {
 
   // The words over the stage and the shake of a critical; the rest is up to the page.
   private report(r: Report) {
-    if (r.type === "visited" || r.type === "healed") this.cheer();
     if (r.type === "pop") {
       const h = this.host.getBoundingClientRect();
       this.pop(this.popWord(r.boom), r.boom ? "boom" : "spent", h.width / 2, h.height * 0.14);
@@ -617,7 +611,7 @@ export class Stage {
     el.style.left = `${x}px`;
     el.style.top = `${y}px`;
     this.host.append(el);
-    window.setTimeout(() => el.remove(), kind === "healed" ? 1700 : 1100);
+    window.setTimeout(() => el.remove(), 1100);
   }
 
   private walls: Walls = {};

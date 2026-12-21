@@ -736,13 +736,6 @@ button:focus-visible,
   animation-name: pop-crit;
   animation-duration: 1.1s;
 }
-.pop.healed {
-  font-size: 34px;
-  color: #fff7c2;
-  -webkit-text-stroke: 10px #2f9e6b;
-  animation-name: pop-crit;
-  animation-duration: 1.6s;
-}
 .pop.spent {
   font-size: 42px;
   color: #dff3ff;

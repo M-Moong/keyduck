@@ -57,7 +57,9 @@ export interface Blown {
 /** The care for swollen hands: its own, never picked for the marks (stage.ts counts the others). */
 export const HAND_CARE = 10;
 const TREAT = 20; // seconds of a treatment's clock, which starts at `careFrom`
-const long = (b: Pick<Blown, "cure" | "revive">) => (b.revive ? REVIVE_S : b.cure ? TREAT : DOWN_S);
+export const HAND_S = 3; // the iced water: dip, cool off, hands out
+const long = (b: Pick<Blown, "cure" | "revive" | "hand">) =>
+  b.revive ? REVIVE_S : b.hand ? HAND_S : b.cure ? TREAT : DOWN_S;
 const POP = 1; // the moment it bursts
 const BACK = 19; // gets up again from a treatment
 const careFrom = (b: Pick<Blown, "hospital">) => (b.hospital ? VISIT_FROM : CARE_FROM);
@@ -334,7 +336,11 @@ export class Rest {
 
   /** Whether a treatment has got as far as taking the marks off. */
   cured(b: Blown) {
-    return !!b.cure && this.elapsed(b) >= (b.revive ? REVIVED_AT : b.hospital ? VISIT_FROM + CURE_AT : BACK);
+    return (
+      !!b.cure &&
+      this.elapsed(b) >=
+        (b.revive ? REVIVED_AT : b.hand ? CARE_FROM + HAND_S : b.hospital ? VISIT_FROM + CURE_AT : BACK)
+    );
   }
 
   /** How far a treatment has got with the marks, 0 to 1: the doctor's pats, or the middle of one's own care. */
@@ -345,7 +351,8 @@ export class Rest {
   }
 
   elapsed(b: Blown) {
-    return clamp(long(b) - (b.until - performance.now()) / 1000, 0, long(b));
+    const e = clamp(long(b) - (b.until - performance.now()) / 1000, 0, long(b));
+    return b.hand ? CARE_FROM + e : e; // the hands' treatment is short: its clock runs in real seconds from `careFrom`
   }
 
   /** A key came in while resting. */
@@ -606,17 +613,17 @@ export class Rest {
       p.bz = 0.1 * up;
       if (every(0.35)) this.fx.steam(new Vector3(0.05, 0.55, 1.65), 0.45);
     } else if (id === HAND_CARE) {
-      // Both hands down in the bucket, now and then a shiver of cold.
-      const dip = smooth(0.2, 1.2, t);
-      const shiver = bump((t % 2.6) / 0.8);
+      // Hands down in the bucket (0 to 0.7 s), a shiver of cold and relief, hands out again from 2.3 s; t is in real seconds.
+      const dip = smooth(0.1, 0.7, t) * smooth(2.9, 2.3, t);
+      const shiver = bump((t - 0.8) / 0.9);
       hand(p, "L", lerp(-1.18, -0.3, dip), lerp(0.14, 0.62, dip), lerp(0.45, 1.5, dip), 1);
       hand(p, "R", lerp(1.18, 0.3, dip), lerp(0.14, 0.62, dip), lerp(0.45, 1.5, dip), 1);
       p.bz = 0.08 * dip;
       p.x += c.calm ? 0 : sin(c.clock * 38) * 0.04 * shiver;
       p.squint = shiver > 0.3 ? 1 : 0;
-      p.happy = shiver > 0.3 ? 0 : t > 14 ? 1 : 0;
+      p.happy = t > 1.7 ? 1 : 0;
       p.mouth = 0.15;
-      if (every(0.35)) this.fx.steam(new Vector3(0, 0.75, 1.5), 0.5, 0, "#bfe8ff");
+      if (every(0.35) && dip > 0.5) this.fx.steam(new Vector3(0, 0.75, 1.5), 0.5, 0, "#bfe8ff");
     } else {
       // Floats cross-legged and stretches one wrist, then the other.
       const side = Math.floor(t / 3) % 2 ? 1 : -1;
