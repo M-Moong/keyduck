@@ -9,7 +9,7 @@ import type { Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 import type { Show } from "./show";
 import { CRIT_SHOW, hitStop, pickStyle, STYLES, swingK, type Style } from "./strikes";
-import { aim, MOVES } from "./swing";
+import { MOVES } from "./swing";
 import { bruise, glove, makeWeapon, swelling } from "./weapons";
 
 export type Report =
@@ -167,13 +167,18 @@ export class Brawl {
     this.last[weapon] = style.id;
     const from = abs(x) < 0.12 ? (Math.random() < 0.5 ? -1 : 1) : Math.sign(x);
     const closeUp = r.outcome === "crit" && !this.calm;
-    let click = ch.bodyPoint(clamp((x + 1) / 2) * 1.5 - 0.75, 0.75 + max(-0.6, min(y, 1)) * 0.65, 1.05);
+    // The point of the clicked pixel, carried along the camera's ray out to the front of the body.
+    const base = ch.bodyPoint(0, 0.75, 0.5);
+    const near = base.clone().add(new Vector3(x, y * 0.75, 0)); // as in Show.locate
+    const ray = near.clone().sub(show.st.cam.position);
+    const depth = ch.bodyPoint(0, 0.75, 1.05).sub(base);
+    let click = near.clone().addScaledVector(ray, depth.length() / depth.normalize().dot(ray));
     // A critical is aimed at the skin itself, so that the press is under the weapon.
     if (closeUp) {
       const { p, n } = ch.contact(click);
       click = ch.bodyPoint(...p.addScaledVector(n, 0.1).toArray());
     }
-    const at = aim(style.id, ch, x, from, click);
+    const at = click; // every blow lands where it was clicked
     const typing = show.typing;
     // Out of the way while the weapon is still coming.
     if (r.outcome === "miss") {
@@ -353,7 +358,7 @@ export class Brawl {
     s.beats.shift();
     const side = s.style.flip && ((s.style.beats?.length ?? 0) - s.beats.length) % 2 ? -s.from : s.from;
     this.jolt(s.style.kick, -side, this.calm ? 0.2 : 0.6);
-    this.fx.hit(s.at.x + (side - s.from) * 0.45, s.at.y, s.at.z + 0.15, 3);
+    this.fx.hit(s.at.x, s.at.y, s.at.z + 0.15, 3);
     // Shoved again, the other way when it came from there; one that is flying flies on.
     const r = this.react;
     if (r && r.outcome === "hit") {

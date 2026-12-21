@@ -1,7 +1,6 @@
 // Where each strike is aimed and the path the weapon takes there. A weapon's striking part is at its origin.
 import { Vector3, type Group } from "three";
 import { clamp, smooth } from "./sdf";
-import type { Character } from "./rig";
 
 export interface Path {
   g: Group;
@@ -14,21 +13,6 @@ export interface Path {
 
 const { sin, cos, abs, exp, floor, min, max, PI } = Math;
 const bump = (u: number) => sin(PI * clamp(u));
-
-/** The place a way of striking goes for; `click` where it was clicked. */
-export function aim(style: string, ch: Character, x: number, from: number, click: Vector3): Vector3 {
-  if (style === "cheek") return ch.bodyPoint(from * 0.55, 0.8, 1.05);
-  if (style === "flick") return ch.bodyPoint(clamp(x, -1, 1) * 0.25, 1.2, 1.15);
-  if (style === "flurry" || style === "slap") return ch.bodyPoint(0, 0.8, 1.05);
-  if (style === "face") return ch.bodyPoint(0, 0.72, 1.35);
-  if (style === "slam") {
-    const top = ch.headTop();
-    top.x += clamp(x, -1, 1) * 0.3;
-    top.z += 0.2;
-    return top;
-  }
-  return click;
-}
 
 // The hand's own size, mirrored for the left one; it gives way a moment as it smacks on.
 function palm(g: Group, from: number, squash = 0, size = 1.4) {
@@ -104,7 +88,7 @@ export const MOVES: Record<string, (p: Path) => void> = {
     const gap = u > 0 ? abs(sin((PI * min(u, 0.45)) / 0.15)) : 0;
     const k = u > 0 ? 1 - gap * 0.6 : into;
     const a = u > 0 ? gap * 0.9 + smooth(0.48, 0.65, u) : 1.35 * (1 - k);
-    slap(g, at.clone().setX(at.x + side * 0.45), side, a, k);
+    slap(g, at, side, a, k);
     palm(g, side, bump((u % 0.15) / 0.1));
   },
   bonk({ g, at, from, k, u }) {
