@@ -553,8 +553,8 @@ button:focus-visible,
 .kit[hidden] {
   display: none;
 }
-/* The hand's own button sits above the kit; from step 4 it is loud, like the ambulance. */
-.kit.hand {
+/* The hand's own button stacks above the kit only while the kit shows; alone it takes the bottom place. */
+.kit.hand:has(~ #kit:not([hidden])) {
   margin-bottom: 46px;
 }
 .kit.hand svg {
