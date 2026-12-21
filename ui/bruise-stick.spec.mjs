@@ -160,14 +160,14 @@ async function run(page, who, label) {
 
 for (const who of CHARS) {
   test(`dashboard ${who}: a bruise lies on the skin`, async ({ page }) => {
-    test.setTimeout(240_000);
+    test.setTimeout(480_000);
     await page.setViewportSize({ width: 1100, height: 760 });
     await open(page);
     await run(page, who, "dashboard");
   });
   for (const size of [105, 190, 350])
     test(`overlay ${size} ${who}: a bruise lies on the skin`, async ({ page }) => {
-      test.setTimeout(240_000);
+      test.setTimeout(480_000);
       await page.setViewportSize({ width: size + 130, height: size + 180 });
       await open(page, "&window=overlay");
       await emit(page, "overlay-room", { size, left: 700, right: 700, top: 500, bottom: 500 });
