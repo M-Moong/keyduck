@@ -493,9 +493,13 @@ export class Character {
     this.apply({ ...REST }, 1 / 60);
   }
 
-  private anchor(x: number, y: number, f: Sdf) {
-    const p = march(f, [x, y, 1.6], [0, 0, -1]),
-      g = grad(f, p);
+  // `pull`: for the face, which may look past the outline (marks have their own way, see surface).
+  private anchor(x: number, y: number, f: Sdf, pull = false) {
+    let p = march(f, [x, y, 1.6], [0, 0, -1]);
+    // Past the outline the ray meets nothing: the first place towards the middle where it does.
+    for (let k = 0.95; pull && k > 0 && f(p) > 0.01; k -= 0.05)
+      p = march(f, [x * k, 0.75 + (y - 0.75) * k, 1.6], [0, 0, -1]);
+    const g = grad(f, p);
     return { p, n: new Vector3(g[0], g[1], g[2]) };
   }
 
@@ -1006,7 +1010,8 @@ export class Character {
   }
 
   // Matrix of the deformed body at a point given in body space.
-  private frame(p: Vector3, out: Matrix4, normal?: Vector3) {
+  // `square`, for the face: z stands on the deformed skin (marks keep the plain deformation of the normal).
+  private frame(p: Vector3, out: Matrix4, normal?: Vector3, square = false) {
     const e = 0.02;
     const o = C.copy(this.skin(p.x, p.y, p.z, A));
     const cols: number[] = [];
@@ -1021,6 +1026,14 @@ export class Character {
         y = A.copy(n).cross(x);
       M.makeBasis(x.clone(), y.clone(), n);
       out.multiply(M);
+      // Normals do not follow the deformation the way tangents do (a shear tips them over).
+      if (square) {
+        const el = out.elements,
+          t = new Vector3(el[0], el[1], el[2]).cross(new Vector3(el[4], el[5], el[6])).normalize(),
+          l = Math.hypot(el[8], el[9], el[10]);
+        if (t.x * el[8] + t.y * el[9] + t.z * el[10] < 0) t.negate();
+        [el[8], el[9], el[10]] = [t.x * l, t.y * l, t.z * l];
+      }
     }
     return out;
   }
@@ -1175,7 +1188,7 @@ export class Character {
   /** Where a hand is now; `s` -1 left, 1 right. */
   hand(s: number) {
     const l = this.limbs[s < 0 ? "armL" : "armR"];
-    return l.t.clone().applyMatrix4(this.bones[l.i + 1]);
+    return this.dent(l.t.clone().applyMatrix4(this.bones[l.i + 1]));
   }
 
   /** A point along a limb (`f` 0 at its root, 1 at its tip) and the way the limb runs there; null when it has no such limb. */
@@ -1293,9 +1306,6 @@ export class Character {
         0.6,
         1.6,
       );
-      const swollen = this.swellOf[s === "L" ? 0 : 1];
-      swollen.visible = this.swell > 0 && this.root.visible;
-      if (swollen.visible) swollen.position.copy(this.hand(s === "L" ? -1 : 1));
 
       const l = this.limbs["leg" + s],
         f = v().set(p[`f${s}x`], p[`f${s}y`], p[`f${s}z`]),
@@ -1348,6 +1358,12 @@ export class Character {
       this.floppy("tail", tail, tip, cat ? 2.2 : 4.5, cat ? 0.3 : 0.18, d);
     }
     this.pressIn();
+    // After the press: it carries the paws with it.
+    for (const s of [-1, 1]) {
+      const ball = this.swellOf[s < 0 ? 0 : 1];
+      ball.visible = this.swell > 0 && this.root.visible;
+      if (ball.visible) ball.position.copy(this.hand(s));
+    }
     this.face(p, dt);
     for (const d of this.doctor) {
       this.frame(d.at, d.g.matrix);
@@ -1379,8 +1395,8 @@ export class Character {
     const mo = clamp(this.sp.mouth.x, 0, 1.25);
     const onMuzzle = [this.nose, this.hole, this.smile, this.tongue];
     const put = (g: Group, x: number, y: number, fn: (m: Matrix4) => void) => {
-      const a = this.anchor(x, y, onMuzzle.includes(g) ? this.f : this.plain);
-      fn(g.matrix.copy(this.frame(new Vector3().fromArray(a.p), m4(), a.n)));
+      const a = this.anchor(x, y, onMuzzle.includes(g) ? this.f : this.plain, true);
+      fn(g.matrix.copy(this.frame(new Vector3().fromArray(a.p), m4(), a.n, true)));
     };
     const loc = (m: Matrix4, x: number, y: number, z: number, rx = 0, rz = 0, sx = 1, sy = sx, sz = sx) => {
       m.multiply(M.compose(A.set(x, y, z), q1.setFromEuler(new Euler(rx, 0, rz)), Bv.set(sx, sy, sz)));
@@ -1459,7 +1475,7 @@ export class Character {
   private bendLip(x: number, y: number) {
     if (!this.lip.length || (Math.abs(x - this.lipAt[0]) < 0.002 && Math.abs(y - this.lipAt[1]) < 0.002)) return;
     this.lipAt = [x, y];
-    const { p, n } = this.anchor(x, y, this.f),
+    const { p, n } = this.anchor(x, y, this.f, true),
       w = 0.13,
       d = -0.085;
     for (const half of this.lip) {
