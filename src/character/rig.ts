@@ -285,10 +285,10 @@ const stretch = (a: Vector3, k: number, o: Matrix4, l = Math.min(1.35, 1 / Math.
 
 /** The size (how far the skin swells out, how far along the arm) and colour (how far it reaches, its depth) of each swelling step: from the skin's own colour through red to purple. */
 const SWELL_LOOK = [
-  { out: 0.004, reach: 0.4, tint: 0.34, mix: 0.3, color: new Color("#f06458") },
-  { out: 0.014, reach: 0.43, tint: 0.42, mix: 0.55, color: new Color("#d8283c") },
-  { out: 0.028, reach: 0.46, tint: 0.5, mix: 0.78, color: new Color("#a01660") },
-  { out: 0.04, reach: 0.49, tint: 0.58, mix: 0.92, color: new Color("#6c1478") },
+  { out: 0.016, reach: 0.42, tint: 0.46, mix: 0.75, color: new Color("#ee3f3a") },
+  { out: 0.024, reach: 0.45, tint: 0.5, mix: 0.88, color: new Color("#d8283c") },
+  { out: 0.032, reach: 0.47, tint: 0.55, mix: 0.95, color: new Color("#a01660") },
+  { out: 0.04, reach: 0.49, tint: 0.6, mix: 0.98, color: new Color("#6c1478") },
   { out: 0.05, reach: 0.52, tint: 0.66, mix: 1, color: new Color("#3a0f74") },
 ];
 const HOT = new Color("#f0432c");

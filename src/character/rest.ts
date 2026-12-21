@@ -21,6 +21,7 @@ import {
   type Material,
   type Scene,
 } from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { CHARS, plainSdf } from "./chars";
 import type { Fx } from "./fx";
 import type { Keyboard } from "./keyboard";
@@ -237,25 +238,18 @@ function makeProps() {
     );
   });
 
-  // A bucket of iced water for the swollen hands.
+  // A heap of ice cubes for the swollen hands: soft, rounded, glassy blue-white.
   const bucket = one((g) => {
-    add(g, new CylinderGeometry(0.62, 0.5, 0.62, 56, 1, true), mat("#4f86c6", 0.3, { side: DoubleSide }), [0, 0.31, 0]);
-    add(g, new TorusGeometry(0.62, 0.04, 14, 64), white, [0, 0.62, 0], [1, 1, 1], [PI / 2, 0, 0]);
-    add(g, cyl(0.6, 0.03), mat("#bfeaff", 0.1, { transparent: true, opacity: 0.85 }), [0, 0.5, 0]);
-    for (const [x, z] of [
-      [-0.3, 0.1],
-      [0.05, -0.28],
-      [0.32, 0.18],
-      [-0.1, 0.3],
-    ])
-      add(
-        g,
-        new BoxGeometry(0.17, 0.17, 0.17),
-        mat("#e6f8ff", 0.1, { transparent: true, opacity: 0.9 }),
-        [x, 0.56, z],
-        [1, 1, 1],
-        [0.4, x * 3, 0.3],
-      );
+    const cube = (s: number, x: number, y: number, z: number, r: [number, number, number]) => {
+      const m = mat("#dff4ff", 0.08, { transparent: true, opacity: 0.88 });
+      add(g, new RoundedBoxGeometry(s, s, s, 4, s * 0.22), m, [x, y, z], [1, 1, 1], r);
+      add(g, new SphereGeometry(s * 0.12, 10, 8), white, [x - s * 0.22, y + s * 0.3, z + s * 0.3]); // a glint
+    };
+    cube(0.42, -0.3, 0.21, 0.05, [0, 0.4, 0]);
+    cube(0.4, 0.3, 0.2, 0.12, [0, -0.3, 0]);
+    cube(0.38, 0, 0.19, -0.3, [0, 0.9, 0]);
+    cube(0.36, -0.08, 0.5, 0.05, [0.3, 0.2, 0.2]);
+    cube(0.3, 0.2, 0.52, 0.3, [0.2, 0.7, 0]);
   });
 
   const all = [

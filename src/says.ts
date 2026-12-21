@@ -700,12 +700,12 @@ export const HEAL_LINES = {
     ["말끔해졌어요!", "Good as new!"],
     ["이제 안 아파요!", "It doesn't hurt anymore!"],
   ],
-  // The swollen hands out of the iced water.
+  // The swollen hands off the ice.
   ice: [
     ["시원하다~", "So cool~"],
     ["손이 가벼워졌어!", "My hands feel light!"],
     ["후~ 살았다", "Phew~ saved"],
-    ["얼음물 최고!", "Iced water rocks!"],
+    ["얼음 최고!", "Ice rocks!"],
   ],
 } satisfies Record<string, Line[]>;
 

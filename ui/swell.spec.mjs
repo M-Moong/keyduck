@@ -219,7 +219,7 @@ for (const level of [1, 3, 5])
     }
   });
 
-test("the iced water takes about 3 seconds and ends with a normal bubble, not a big word", async ({ page }) => {
+test("the ice treatment takes about 3 seconds and ends with a normal bubble, not a big word", async ({ page }) => {
   await open(page);
   await seed(page, 3);
   const started = Date.now();
@@ -229,5 +229,19 @@ test("the iced water takes about 3 seconds and ends with a normal bubble, not a 
   expect(Date.now() - started).toBeGreaterThan(2500);
   expect(Date.now() - started).toBeLessThan(3500);
   await expect(page.locator("#stage .pop.healed")).toHaveCount(0);
-  await expect(page.locator("#say")).toHaveText(/시원하다~|손이 가벼워졌어!|후~ 살았다|얼음물 최고!/);
+  await expect(page.locator("#say")).toHaveText(/시원하다~|손이 가벼워졌어!|후~ 살았다|얼음 최고!/);
+});
+
+// The button shows from step 1, so step 1 must already be plain to see on the hands: skin out by a visible bit, colour mostly red.
+test("at step 1, where the ice button shows, the swollen hands are plain to see", async ({ page }) => {
+  await open(page);
+  await seed(page, 1);
+  await expect(page.locator("#ice")).toBeVisible();
+  const look = await page.evaluate(() => {
+    const { uSw, uSwC } = window.__stage.show.ch.u;
+    return { out: uSw.value.x, mix: uSwC.value.w };
+  });
+  expect(look.out).toBeGreaterThanOrEqual(0.012);
+  expect(look.mix).toBeGreaterThanOrEqual(0.7);
+  await expect(page.locator("#ice svg rect")).toHaveCount(3); // an ice cube, not a bucket
 });
