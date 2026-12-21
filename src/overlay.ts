@@ -89,7 +89,8 @@ export async function shareStage<Extra>(label: string, stage: Stage, page: Page<
 /** What the right click menu shows and does; read again each time it opens. */
 export interface MenuSpec {
   words: { items: string; screen: string; size: string; bubble: string; settings: string; hide: string };
-  tools: [string, string][];
+  /** id, emoji, name */
+  tools: [string, string, string][];
   tool: string;
   /** 0 to 4 */
   size: number;
@@ -161,7 +162,31 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
     Object.assign(document.createElement("div"), { className: "omenu-title", textContent: text });
   const open = (x: number, y: number) => {
     const m = menu();
-    const items = m.tools.map(([id, name]) => row(name, () => (m.pickTool(id), close()), id === m.tool));
+    const tip = Object.assign(document.createElement("div"), { className: "omenu-tip", hidden: true });
+    const tools = document.createElement("div");
+    tools.className = "omenu-tools";
+    tools.setAttribute("role", "group");
+    tools.setAttribute("aria-label", m.words.items);
+    tools.append(
+      ...m.tools.map(([id, emoji, name]) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.textContent = emoji;
+        b.setAttribute("aria-label", name);
+        b.setAttribute("aria-pressed", String(id === m.tool));
+        const show = () => {
+          const r = b.getBoundingClientRect();
+          tip.textContent = name;
+          tip.hidden = false;
+          tip.style.left = `${r.left + r.width / 2 - tip.offsetWidth / 2}px`;
+          tip.style.top = `${r.top - tip.offsetHeight - 4}px`;
+        };
+        b.onpointerenter = b.onfocus = show;
+        b.onpointerleave = b.onblur = () => (tip.hidden = true);
+        b.onclick = () => (m.pickTool(id), close());
+        return b;
+      }),
+    );
     const slider = document.createElement("label");
     slider.className = "omenu-size";
     const range = document.createElement("input");
@@ -176,7 +201,8 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
     slider.append(Object.assign(document.createElement("span"), { textContent: m.words.size }), range);
     box.replaceChildren(
       title(m.words.items),
-      ...items,
+      tools,
+      tip,
       title(m.words.screen),
       slider,
       row(m.words.bubble, () => (m.setBubble(!m.bubble), close()), m.bubble),

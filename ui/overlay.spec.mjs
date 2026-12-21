@@ -130,13 +130,23 @@ test("a right click opens the menu, with the size bar at its middle step", async
   await expect(menu.locator("button").nth(7)).toHaveText("설정 열기");
   await expect(menu.locator("button").nth(8)).toHaveText("오버레이 숨기기");
   await expect(menu.locator('input[type="range"]')).toHaveValue("2");
-  await expect(menu.locator('[aria-checked="true"]')).toHaveCount(2); // the tool and the bubble
+  await expect(menu.locator('[aria-checked="true"]')).toHaveCount(1); // the bubble
+  // The tools are one row of emoji buttons with no words; the name is the label and the tooltip.
+  const tools = menu.locator(".omenu-tools button");
+  await expect(tools).toHaveText(["✋", "🔨", "⌨️", "🦆", "🪠", "💗"]);
+  await expect(tools.nth(3)).toHaveAttribute("aria-label", "고무 오리");
+  expect(new Set(await tools.evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().top))).size).toBe(1);
+  await expect(menu.locator('.omenu-tools [aria-pressed="true"]')).toHaveCount(1);
+  await tools.nth(1).hover();
+  await expect(menu.locator(".omenu-tip")).toHaveText("뿅망치");
+  await tools.nth(2).focus();
+  await expect(menu.locator(".omenu-tip")).toHaveText("키캡 던지기");
   // What the menu picks is what the dashboard's picker holds.
-  await menu.getByRole("menuitemcheckbox", { name: "고무 오리" }).click();
+  await tools.nth(3).click();
   await expect(menu).toBeHidden();
   await expect(page.locator('#weapons [data-weapon="rubber"]')).toHaveAttribute("aria-pressed", "true");
   await page.mouse.click(MID.x, MID.y, { button: "right" });
-  await expect(menu.locator('[aria-checked="true"]').first()).toContainText("🦆 고무 오리");
+  await expect(menu.locator('.omenu-tools [aria-pressed="true"]')).toHaveAttribute("aria-label", "고무 오리");
 });
 
 test("the size bar changes the size at once, and the window takes clicks only while the menu is open", async ({

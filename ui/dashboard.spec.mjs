@@ -16,6 +16,18 @@ test("selects a weapon", async ({ page }) => {
   await expect(page.locator('#weapons [data-weapon="hammer"]')).toHaveAttribute("aria-pressed", "true");
 });
 
+test("a weapon button shows its name as a tooltip on hover and on keyboard focus", async ({ page }) => {
+  const b = page.locator('#weapons [data-weapon="hammer"]');
+  const tip = () => b.evaluate((el) => getComputedStyle(el, "::after").content);
+  expect(await tip()).toBe("none");
+  await b.hover();
+  expect(await tip()).toBe('"뿅망치"');
+  await page.mouse.move(0, 0);
+  await page.keyboard.press("Shift");
+  await b.focus();
+  expect(await tip()).toBe('"뿅망치"');
+});
+
 test("the palm is the first weapon, and there is no fist", async ({ page }) => {
   const list = await page.$$eval("#weapons button", (all) => all.map((b) => b.dataset.weapon));
   expect(list).toEqual(["pet", "hand", "hammer", "cap", "rubber", "plunger"]);

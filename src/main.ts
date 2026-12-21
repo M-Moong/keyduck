@@ -1345,7 +1345,7 @@ async function init() {
           settings: t("menuSettings"),
           hide: t("menuHide"),
         },
-        tools: TOOLS.map((w) => [w, `${TOOL_EMOJI[w]} ${t(w === "pet" ? "petHand" : w)}`]),
+        tools: TOOLS.map((w) => [w, TOOL_EMOJI[w], t(w === "pet" ? "petHand" : w)]),
         tool: savedWeapon(),
         size: SIZES.indexOf(settings.overlay_size),
         bubble: settings.overlay_bubble,
