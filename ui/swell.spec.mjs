@@ -248,5 +248,5 @@ test("the ice button shows from step 3 only, and steps 1 and 2 already show on t
   }
   await seed(page, 3);
   await expect(page.locator("#ice")).toBeVisible();
-  await expect(page.locator("#ice svg rect")).toHaveCount(3); // an ice cube, not a bucket
+  await expect(page.locator("#ice svg path.face")).toHaveCount(3); // a three-faced ice cube, not a bucket
 });

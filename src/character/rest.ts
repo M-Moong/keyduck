@@ -238,12 +238,21 @@ function makeProps() {
     );
   });
 
-  // A heap of ice cubes for the swollen hands: soft, rounded, glassy blue-white.
+  // A heap of ice cubes for the swollen hands: soft, glassy light-blue cubes with a frosty core, bright edges and a glint.
   const bucket = one((g) => {
     const cube = (s: number, x: number, y: number, z: number, r: [number, number, number]) => {
-      const m = mat("#dff4ff", 0.08, { transparent: true, opacity: 0.88 });
-      add(g, new RoundedBoxGeometry(s, s, s, 4, s * 0.22), m, [x, y, z], [1, 1, 1], r);
-      add(g, new SphereGeometry(s * 0.12, 10, 8), white, [x - s * 0.22, y + s * 0.3, z + s * 0.3]); // a glint
+      const c = new Group();
+      add(c, new RoundedBoxGeometry(s, s, s, 5, s * 0.16), mat("#8fdcff", 0.05, { transparent: true, opacity: 0.62 }));
+      add(
+        c,
+        new RoundedBoxGeometry(s * 0.62, s * 0.62, s * 0.62, 4, s * 0.12),
+        mat("#e8f9ff", 0.3, { transparent: true, opacity: 0.55 }),
+      );
+      add(c, new CapsuleGeometry(s * 0.035, s * 0.5, 4, 8), white, [-s * 0.38, s * 0.08, s * 0.4]); // a bright edge
+      add(c, new SphereGeometry(s * 0.1, 10, 8), white, [s * 0.18, s * 0.34, s * 0.38]); // a glint
+      c.position.set(x, y, z);
+      c.rotation.set(...r);
+      g.add(c);
     };
     cube(0.42, -0.3, 0.21, 0.05, [0, 0.4, 0]);
     cube(0.4, 0.3, 0.2, 0.12, [0, -0.3, 0]);

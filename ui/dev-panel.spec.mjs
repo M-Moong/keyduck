@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { open, rectOf, resize, settled } from "./helpers.mjs";
 
-const GROUPS = 15;
+const GROUPS = 16;
 const invoke = (page, cmd) => page.evaluate((c) => window.__TAURI_INTERNALS__.invoke(c), cmd);
 const click = (page, act) => page.evaluate((a) => document.querySelector(`#devpanel [data-act="${a}"]`).click(), act);
 const playing = (page) =>
@@ -262,4 +262,13 @@ test("a short window leaves no hole under the settings", async ({ page }) => {
   await page.click("#open-settings");
   await settled(page);
   expect((await rectOf(page, "#settings")).b).toBe((await rectOf(page, ".app")).b);
+});
+
+test("the hand swelling buttons sit in their own 손 부음 group", async ({ page }) => {
+  await open(page, "&dev");
+  const acts = await page.evaluate(() => {
+    const h = [...document.querySelectorAll("#devpanel h3")].find((e) => e.textContent === "손 부음");
+    return [...h.parentElement.querySelectorAll("button")].map((b) => b.dataset.act);
+  });
+  expect(acts).toEqual(["swell:1", "swell:2", "swell:3", "swell:4", "swell:5", "swell:0"]);
 });

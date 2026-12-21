@@ -570,6 +570,16 @@ export function mountDevPanel(h: DevHooks) {
       ),
     ],
     [
+      "손 부음",
+      [
+        ...[1, 2, 3, 4, 5, 0].map((level): Act => [
+          `swell:${level}`,
+          level ? `${level}단계` : "없애기",
+          () => swell(level),
+        ]),
+      ],
+    ],
+    [
       "상처 · 치료 · 부활",
       [
         ["marks:1", "상처 +1", stick((show) => show.marked, 1)],
@@ -581,11 +591,6 @@ export function mountDevPanel(h: DevHooks) {
         ["ambulance", "앰뷸런스 진료", () => treat("ambulance")],
         ...motions("hurt").filter(([id]) => id === "motion:gone"),
         ["revive", "부활", () => treat("revive")],
-        ...[1, 2, 3, 4, 5, 0].map((level): Act => [
-          `swell:${level}`,
-          level ? `손 부음 ${level}단계` : "손 부음 없애기",
-          () => swell(level),
-        ]),
         ["marks:0", "모두 떼기", stick(() => [])],
         ["marks:saved", "저장된 상처로", stick(saved)],
       ],
