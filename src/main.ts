@@ -522,6 +522,8 @@ function showTab(hits: boolean) {
 
 const WEAPON_KEY = "weapon"; // remembered in this window only
 const TOOLS = [...WEAPONS, "pet"] as const;
+const TOOL_EMOJI = { hand: "✋", hammer: "🔨", cap: "⌨️", rubber: "🦆", plunger: "🪠", pet: "💗" };
+const SIZES: Settings["overlay_size"][] = ["xsmall", "small", "medium", "large", "xlarge"];
 function chooseWeapon(w: (typeof TOOLS)[number], tell = true) {
   const changed = stage.tool !== w;
   stage.tool = w;
@@ -735,6 +737,8 @@ function renderSettings() {
   });
   ($("milestones") as HTMLInputElement).checked = settings.milestone_notifications;
   ($("overlay-on") as HTMLInputElement).checked = settings.overlay;
+  $("overlay-toggle").setAttribute("aria-pressed", String(settings.overlay));
+  $("overlay-toggle").textContent = t(settings.overlay ? "overlayOn" : "overlayOff");
   ($("overlay-bubble") as HTMLInputElement).checked = settings.overlay_bubble;
   document.querySelectorAll<HTMLButtonElement>("[data-set-theme]").forEach((b) => {
     b.setAttribute("aria-pressed", String(b.dataset.setTheme === settings.theme));
@@ -1066,6 +1070,9 @@ function bindUi() {
     }
     await loadDashboard();
   });
+  $("overlay-toggle").addEventListener("click", () => {
+    void saveSettings({ ...settings, overlay: !settings.overlay });
+  });
   $("open-settings").addEventListener("click", () => {
     void setSide(!sideOpen);
     if (sideOpen) say("settings", true);
@@ -1308,8 +1315,23 @@ async function init() {
     });
     if (overlay)
       await bindOverlay(stage, () => ({
-        tools: TOOLS.map((w) => [w, t(w === "pet" ? "petHand" : w)]),
+        words: {
+          items: t("menuItems"),
+          screen: t("menuScreen"),
+          size: t("menuSize"),
+          bubble: t("menuBubble"),
+          settings: t("menuSettings"),
+          hide: t("menuHide"),
+        },
+        tools: TOOLS.map((w) => [w, `${TOOL_EMOJI[w]} ${t(w === "pet" ? "petHand" : w)}`]),
         tool: savedWeapon(),
+        size: SIZES.indexOf(settings.overlay_size),
+        bubble: settings.overlay_bubble,
+        pickTool: (w) => chooseWeapon(w as (typeof TOOLS)[number]),
+        setSize: (i) => void saveSettings({ ...settings, overlay_size: SIZES[i] }),
+        setBubble: (on) => void saveSettings({ ...settings, overlay_bubble: on }),
+        openSettings: () => void invoke("overlay_settings"),
+        hide: () => void saveSettings({ ...settings, overlay: false }),
       }));
   } catch (e) {
     showError(String(e));

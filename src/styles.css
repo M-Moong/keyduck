@@ -75,7 +75,8 @@
   .side,
   .panel,
   .toast,
-  #open-settings {
+  #open-settings,
+  #overlay-toggle {
     --sheet: #32303f;
     --card: #3e3c4f;
     --track: #504e64;
@@ -167,43 +168,86 @@ p {
   font-weight: 800;
   letter-spacing: -0.01em;
 }
-/* Top right of the sheet; in the HUD, top right of the window. Where the panel covers the dashboard, left of the panel. */
-#open-settings {
+/* Top right of the sheet; in the HUD, top right of the window. Where the panel covers the dashboard, left of the panel.
+   The character's on/off button sits left of it, by the same --r. */
+#open-settings,
+#overlay-toggle {
   position: absolute;
   z-index: 4;
   top: 19px;
-  right: 24px;
+  --r: 24px;
+  --gap: 0px;
+  right: calc(var(--r) + var(--gap));
 }
-#open-settings {
+#overlay-toggle {
+  --gap: 46px;
+}
+#open-settings,
+#overlay-toggle {
   background: var(--card);
 }
-#open-settings:hover {
+#open-settings:hover,
+#overlay-toggle:hover {
   background: var(--track);
 }
-:root[data-side] #open-settings {
-  right: calc(max(0px, 100% + var(--panel-w) - 100vw) + 24px);
+:root[data-side] #open-settings,
+:root[data-side] #overlay-toggle {
+  --r: calc(max(0px, 100% + var(--panel-w) - 100vw) + 24px);
 }
-:root[data-glide] #open-settings {
-  right: 24px;
+:root[data-glide] #open-settings,
+:root[data-glide] #overlay-toggle {
+  --r: 24px;
   transition:
     right 0.23s cubic-bezier(0.33, 1, 0.68, 1),
     transform 0.15s ease;
 }
-:root[data-glide][data-side] #open-settings {
-  right: calc(var(--cover) + 24px);
+:root[data-glide][data-side] #open-settings,
+:root[data-glide][data-side] #overlay-toggle {
+  --r: calc(var(--cover) + 24px);
 }
 /* A window too narrow for both the panel and the dashboard leaves no room for the gear beside the tabs; the panel's
    own × closes it. A window that grew for the panel is at least 800 + 360 wide. */
 @media (max-width: 1100px) {
-  :root[data-side]:not([data-glide]) #open-settings {
+  :root[data-side]:not([data-glide]) #open-settings,
+  :root[data-side]:not([data-glide]) #overlay-toggle {
     visibility: hidden;
   }
 }
 /* After the rules above, so that it wins over them. */
-:root[data-layout="hud"][data-view="dashboard"] #open-settings {
+:root[data-layout="hud"][data-view="dashboard"] #open-settings,
+:root[data-layout="hud"][data-view="dashboard"] #overlay-toggle {
   top: 16px;
-  right: 16px;
+  --r: 16px;
   background: var(--chip-bg);
+}
+/* The HUD's top right is the counting switch and the gear: the character's button goes beside the brand instead. */
+:root[data-layout="hud"][data-view="dashboard"] #overlay-toggle {
+  right: auto;
+  left: 92px;
+}
+#overlay-toggle {
+  height: 36px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: var(--shadow);
+}
+#overlay-toggle::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--sub);
+  opacity: 0.5;
+}
+#overlay-toggle[aria-pressed="true"]::before {
+  background: var(--c-dist);
+  opacity: 1;
 }
 .pill {
   font-size: 12px;
@@ -281,7 +325,7 @@ button:focus-visible,
   margin-top: 22px; /* room under the weapon bar, which hangs below the stage */
   height: 36px;
 }
-:root[data-view="onboarding"] #open-settings {
+:root[data-view="onboarding"] :is(#open-settings, #overlay-toggle) {
   display: none;
 }
 :root[data-view="onboarding"] .say {
@@ -2234,7 +2278,8 @@ number-flow {
 }
 @media (prefers-reduced-motion: reduce) {
   :root[data-glide] .side,
-  :root[data-glide] #open-settings {
+  :root[data-glide] #open-settings,
+  :root[data-glide] #overlay-toggle {
     transition: none;
   }
   .side-page > * {
@@ -2301,7 +2346,8 @@ number-flow {
   user-select: none;
   -webkit-user-select: none;
 }
-:root[data-overlay] :is(.topbar, #open-settings, .controls, .sheet, .weapons, #error, #toast, .confirm, .side) {
+:root[data-overlay]
+  :is(.topbar, #open-settings, #overlay-toggle, .controls, .sheet, .weapons, #error, #toast, .confirm, .side) {
   display: none !important;
 }
 :root[data-overlay] :is(.app, .scene) {
@@ -2382,4 +2428,90 @@ number-flow {
 :root[data-overlay][data-kit-left] .kit {
   left: auto;
   right: calc(50% + var(--box, 190px) / 2 + 6px);
+}
+
+/* The character's right click menu, drawn in the overlay window (overlay.ts). It is placed from the window's middle. */
+.omenu {
+  position: fixed;
+  z-index: 50;
+  min-width: 150px;
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--sheet);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  font-weight: 600;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.omenu[hidden] {
+  display: none;
+}
+.omenu-title {
+  padding: 4px 8px 1px;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--sub);
+  opacity: 0.8;
+}
+.omenu-title:not(:first-child) {
+  margin-top: 4px;
+  border-top: 1px solid var(--line);
+}
+.omenu button {
+  display: block;
+  width: 100%;
+  padding: 3px 8px 3px 24px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.omenu button:hover,
+.omenu button:focus-visible {
+  background: var(--card);
+}
+.omenu button[aria-checked="true"]::before {
+  content: "✓";
+  float: left;
+  margin-left: -16px;
+  color: var(--c-dist);
+}
+.omenu-size {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 8px 3px 24px;
+}
+.omenu-size input {
+  --p: 0.5;
+  flex: 1;
+  min-width: 90px;
+  height: 14px;
+  margin: 0;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.omenu-size input::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(to right, var(--c-dist) calc(var(--p) * 100%), var(--track) 0);
+}
+.omenu-size input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -4px;
+  border-radius: 50%;
+  background: var(--sheet);
+  border: 2px solid var(--c-dist);
 }

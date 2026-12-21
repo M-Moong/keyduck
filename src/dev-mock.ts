@@ -208,7 +208,7 @@ export function installMock(params: URLSearchParams) {
     overlay_seen: note("overlay_seen"),
     overlay_drag: note("overlay_drag"),
     overlay_resting: note("overlay_resting"),
-    overlay_menu: note("overlay_menu"),
+    overlay_settings: note("overlay_settings"),
     hide_panel: () => undefined,
     send_test_notification: () =>
       params.has("testfail") ? Promise.reject("mock: notification not allowed") : undefined,
@@ -261,6 +261,7 @@ export function installMock(params: URLSearchParams) {
 
   Object.assign(window, {
     __mock: {
+      settings,
       sent,
       emit,
       rage(heat: number, rest: { boom: boolean; care: number } | null = null, left = 10_000) {

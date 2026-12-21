@@ -407,22 +407,12 @@ fn on_menu(app: &AppHandle, event: MenuEvent) {
         "settings" => show_main(app, Some("settings")),
         "overlay-settings" => show_main(app, Some("overlay-settings")),
         "quit" => app.exit(0),
-        id => {
-            if let Some(tool) = id.strip_prefix("tool-") {
-                let _ = app.emit("tool", tool);
-                return;
-            }
-            let changed = match id.strip_prefix("size-") {
-                Some(size) => change_overlay(app, |s| s.overlay_size = size.into()),
-                None if id == "overlay" => change_overlay(app, |s| s.overlay = !s.overlay),
-                None if id == "overlay-bubble" => change_overlay(app, |s| s.overlay_bubble = !s.overlay_bubble),
-                None if id == "overlay-hide" => change_overlay(app, |s| s.overlay = false),
-                None => Ok(()),
-            };
-            if let Err(e) = changed {
+        "overlay" => {
+            if let Err(e) = change_overlay(app, |s| s.overlay = !s.overlay) {
                 eprintln!("failed to change the character on screen: {e}");
             }
         }
+        _ => {}
     }
 }
 
@@ -1100,7 +1090,7 @@ pub fn run() {
             overlay::overlay_seen,
             overlay::overlay_drag,
             overlay::overlay_resting,
-            overlay::overlay_menu
+            overlay::overlay_settings
         ])
         .build(tauri::generate_context!())
         .expect("error while running Keyduck")

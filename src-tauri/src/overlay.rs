@@ -8,7 +8,6 @@ use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
 use serde::Serialize;
-use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
 use crate::placement::{Area, Display};
@@ -146,58 +145,10 @@ pub fn overlay_resting(overlay: State<'_, Overlay>, on: bool) {
     overlay.0.lock().unwrap().resting = on;
 }
 
-/// The right click menu. Its choices arrive in lib.rs `on_menu`.
+/// "Open settings" in the character's menu, which the page draws itself.
 #[tauri::command]
-pub fn overlay_menu(
-    app: AppHandle,
-    window: WebviewWindow,
-    state: State<'_, AppState>,
-    tools: Vec<(String, String)>,
-    tool: String,
-) -> Result<(), String> {
-    let settings = crate::load_settings(&state.db.lock().unwrap())?;
-    let ko = settings.language == "ko";
-    // Only what is changed often; the size and the rest are in the settings.
-    let menu = || -> tauri::Result<Menu<tauri::Wry>> {
-        // Small grey titles over each group of choices.
-        let [items, screen] = if ko {
-            ["아이템", "화면"]
-        } else {
-            ["Items", "Screen"]
-        };
-        let menu = Menu::new(&app)?;
-        menu.append(&PredefinedMenuItem::section_header(&app, items)?)?;
-        // The page names what is in the dashboard's picker, and says which one is chosen.
-        for (id, name) in &tools {
-            menu.append(&CheckMenuItem::with_id(
-                &app,
-                format!("tool-{id}"),
-                name,
-                true,
-                *id == tool,
-                None::<&str>,
-            )?)?;
-        }
-        menu.append(&PredefinedMenuItem::separator(&app)?)?;
-        menu.append(&PredefinedMenuItem::section_header(&app, screen)?)?;
-        let open = if ko { "설정 열기" } else { "Open settings" };
-        let hide = if ko { "오버레이 숨기기" } else { "Hide overlay" };
-        let talk = if ko { "말풍선 보이기" } else { "Speech bubble" };
-        menu.append(&CheckMenuItem::with_id(
-            &app,
-            "overlay-bubble",
-            talk,
-            true,
-            settings.overlay_bubble,
-            None::<&str>,
-        )?)?;
-        menu.append(&MenuItem::with_id(&app, "overlay-settings", open, true, None::<&str>)?)?;
-        menu.append(&MenuItem::with_id(&app, "overlay-hide", hide, true, None::<&str>)?)?;
-        Ok(menu)
-    };
-    menu()
-        .and_then(|menu| window.popup_menu(&menu))
-        .map_err(|e| e.to_string())
+pub fn overlay_settings(app: AppHandle) {
+    crate::show_main(&app, Some("overlay-settings"));
 }
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {

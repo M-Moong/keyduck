@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { open } from "./helpers.mjs";
+import { open, rectOf } from "./helpers.mjs";
 
 test.beforeEach(({ page }) => open(page));
 
@@ -142,4 +142,16 @@ for (const [lang, name] of [
 test("opened with counting stopped, the 3D character is there", async ({ page }) => {
   await open(page, "&mock=stopped");
   expect(await page.evaluate(() => window.__stage.show.id)).not.toBe("idle");
+});
+
+test("the on-screen character button shows whether it is on, and switches it", async ({ page }) => {
+  const b = page.locator("#overlay-toggle");
+  await expect(b).toHaveText("화면 캐릭터 켜짐");
+  await expect(b).toHaveAttribute("aria-pressed", "true");
+  const [gear, toggle] = await Promise.all([rectOf(page, "#open-settings"), rectOf(page, "#overlay-toggle")]);
+  expect(toggle.r).toBeLessThan(gear.l); // by the gear, not over it
+  await b.click();
+  await expect(b).toHaveText("화면 캐릭터 꺼짐");
+  await expect(b).toHaveAttribute("aria-pressed", "false");
+  expect(await page.evaluate(() => window.__mock.settings.overlay)).toBe(false);
 });

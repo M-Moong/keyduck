@@ -119,22 +119,68 @@ test("a short press hits, a drag picks it up", async ({ page }) => {
   expect(await motion(page)).not.toBe("held");
 });
 
-test("a right click opens the menu", async ({ page }) => {
+test("a right click opens the menu, with the size bar at its middle step", async ({ page }) => {
   await overlay(page);
   await page.mouse.click(MID.x, MID.y, { button: "right" });
-  expect(await sent(page, "overlay_menu")).toHaveLength(1);
-  const [{ tools, tool }] = await sent(page, "overlay_menu");
-  expect(tools.map(([id]) => id)).toEqual(["hand", "hammer", "cap", "rubber", "plunger", "pet"]);
-  expect(tool).toBe("hand");
+  const menu = page.locator("#omenu");
+  await expect(menu).toBeVisible();
+  await expect(menu.locator(".omenu-title")).toHaveText(["아이템", "화면"]);
+  await expect(menu.locator("button")).toHaveCount(9);
+  await expect(menu.locator("button").nth(6)).toHaveText("말풍선 보이기");
+  await expect(menu.locator("button").nth(7)).toHaveText("설정 열기");
+  await expect(menu.locator("button").nth(8)).toHaveText("오버레이 숨기기");
+  await expect(menu.locator('input[type="range"]')).toHaveValue("2");
+  await expect(menu.locator('[aria-checked="true"]')).toHaveCount(2); // the tool and the bubble
   // What the menu picks is what the dashboard's picker holds.
-  await emit(page, "tool", "rubber");
+  await menu.getByRole("menuitemcheckbox", { name: "고무 오리" }).click();
+  await expect(menu).toBeHidden();
   await expect(page.locator('#weapons [data-weapon="rubber"]')).toHaveAttribute("aria-pressed", "true");
-  expect(await page.evaluate(() => [localStorage.getItem("weapon"), window.__stage.tool])).toEqual([
-    "rubber",
-    "rubber",
-  ]);
   await page.mouse.click(MID.x, MID.y, { button: "right" });
-  expect((await sent(page, "overlay_menu"))[1].tool).toBe("rubber");
+  await expect(menu.locator('[aria-checked="true"]').first()).toContainText("🦆 고무 오리");
+});
+
+test("the size bar changes the size at once, and the window takes clicks only while the menu is open", async ({
+  page,
+}) => {
+  await overlay(page);
+  await page.mouse.click(MID.x, MID.y, { button: "right" });
+  const bar = page.locator("#omenu input");
+  await bar.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(bar).toHaveValue("3");
+  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe("large");
+  await bar.fill("0");
+  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe("xsmall");
+  // The character does not move when it opens.
+  const stage = await rectOf(page, "#stage");
+  expect([stage.l + stage.w / 2, stage.t + stage.h / 2]).toEqual([MID.x, MID.y]);
+  // The window takes clicks anywhere while the menu is open, and a click outside the menu closes it.
+  await emit(page, "overlay-cursor", [5, 5]);
+  await expect.poll(async () => (await sent(page, "overlay_hit")).at(-1)).toEqual({ solid: true });
+  await page.mouse.click(5, 5);
+  await expect(page.locator("#omenu")).toBeHidden();
+  await emit(page, "overlay-cursor", [5, 6]);
+  await expect.poll(async () => (await sent(page, "overlay_hit")).at(-1)).toEqual({ solid: false });
+});
+
+test("the menu closes on Esc and when the pointer leaves the window; hide and settings work", async ({ page }) => {
+  await overlay(page);
+  const menu = page.locator("#omenu");
+  await page.mouse.click(MID.x, MID.y, { button: "right" });
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await page.mouse.click(MID.x, MID.y, { button: "right" });
+  await emit(page, "overlay-cursor", null);
+  await expect(menu).toBeHidden();
+  await page.mouse.click(MID.x, MID.y, { button: "right" });
+  await menu.getByText("설정 열기").click();
+  expect(await sent(page, "overlay_settings")).toHaveLength(1);
+  await page.mouse.click(MID.x, MID.y, { button: "right" });
+  await menu.getByText("말풍선 보이기").click();
+  expect(await page.evaluate(() => window.__mock.settings.overlay_bubble)).toBe(false);
+  await page.mouse.click(MID.x, MID.y, { button: "right" });
+  await menu.getByText("오버레이 숨기기").click();
+  expect(await page.evaluate(() => window.__mock.settings.overlay)).toBe(false);
 });
 
 test("the dashboard gives the character up with what happened to it", async ({ page }) => {
@@ -377,3 +423,22 @@ test("waiting it draws 30 frames a second, and every refresh once something move
   });
   expect(drawn).toEqual({ waiting: 30, walking: 60, typing: 60, resized: 0 });
 });
+
+const dir = new URL("shots/overlay-menu", import.meta.url).pathname;
+for (const layout of ["default", "hud"]) {
+  const q = layout === "hud" ? "&layout=hud" : "";
+  test(`screenshots: dashboard button, ${layout}`, async ({ page }) => {
+    await page.setViewportSize({ width: 960, height: 640 });
+    await open(page, q);
+    await page.screenshot({ path: `${dir}-${layout}-dash-on.png` });
+    await page.click("#overlay-toggle");
+    await expect(page.locator("#overlay-toggle")).toHaveAttribute("aria-pressed", "false");
+    await page.screenshot({ path: `${dir}-${layout}-dash-off.png` });
+  });
+  test(`screenshots: right click menu, ${layout}`, async ({ page }) => {
+    await overlay(page, q);
+    await page.mouse.click(MID.x, MID.y, { button: "right" });
+    await expect(page.locator("#omenu")).toBeVisible();
+    await page.screenshot({ path: `${dir}-${layout}-menu.png` });
+  });
+}

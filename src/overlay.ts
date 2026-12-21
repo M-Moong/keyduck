@@ -86,8 +86,23 @@ export async function shareStage<Extra>(label: string, stage: Stage, page: Page<
   }
 }
 
+/** What the right click menu shows and does; read again each time it opens. */
+export interface MenuSpec {
+  words: { items: string; screen: string; size: string; bubble: string; settings: string; hide: string };
+  tools: [string, string][];
+  tool: string;
+  /** 0 to 4 */
+  size: number;
+  bubble: boolean;
+  pickTool(id: string): void;
+  setSize(step: number): void;
+  setBubble(on: boolean): void;
+  openSettings(): void;
+  hide(): void;
+}
+
 /** The overlay window's own part: layout by the screen's edges, click-through, dragging and the menu. */
-export async function bindOverlay(stage: Stage, picker: () => Record<string, unknown>) {
+export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
   const root = document.documentElement;
   let last: Room | null = null;
   const apply = (r: Room) => {
@@ -108,10 +123,12 @@ export async function bindOverlay(stage: Stage, picker: () => Record<string, unk
   let pointer: [number, number] | null = null;
   let solid = false;
   const onButton = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest("#kit");
+  const box = document.getElementById("omenu")!;
+  // While it is open the whole window takes clicks, so that one outside the menu closes it.
   const probe = () => {
     if (!pointer || stage.pressed) return;
     const [x, y] = pointer;
-    const next = onButton(x, y) || stage.solid(x, y);
+    const next = !box.hidden || onButton(x, y) || stage.solid(x, y);
     stage.point(x, y, next);
     if (next !== solid) void invoke("overlay_hit", { solid: (solid = next) });
   };
@@ -123,16 +140,70 @@ export async function bindOverlay(stage: Stage, picker: () => Record<string, unk
   }, PROBE_MS);
 
   stage.onDrag = (on) => void invoke("overlay_drag", { on });
+  const close = () => {
+    if (box.hidden) return;
+    box.hidden = true;
+    box.replaceChildren();
+    probe();
+  };
+  const row = (label: string, onClick: () => void, checked?: boolean) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = label;
+    if (checked !== undefined) {
+      b.setAttribute("role", "menuitemcheckbox");
+      b.setAttribute("aria-checked", String(checked));
+    } else b.setAttribute("role", "menuitem");
+    b.onclick = onClick;
+    return b;
+  };
+  const title = (text: string) =>
+    Object.assign(document.createElement("div"), { className: "omenu-title", textContent: text });
+  const open = (x: number, y: number) => {
+    const m = menu();
+    const items = m.tools.map(([id, name]) => row(name, () => (m.pickTool(id), close()), id === m.tool));
+    const slider = document.createElement("label");
+    slider.className = "omenu-size";
+    const range = document.createElement("input");
+    range.type = "range";
+    range.min = "0";
+    range.max = "4";
+    range.step = "1";
+    range.value = String(m.size);
+    const fill = () => range.style.setProperty("--p", String(+range.value / 4));
+    fill();
+    range.oninput = () => (fill(), m.setSize(+range.value));
+    slider.append(Object.assign(document.createElement("span"), { textContent: m.words.size }), range);
+    box.replaceChildren(
+      title(m.words.items),
+      ...items,
+      title(m.words.screen),
+      slider,
+      row(m.words.bubble, () => (m.setBubble(!m.bubble), close()), m.bubble),
+      row(m.words.settings, () => (m.openSettings(), close())),
+      row(m.words.hide, () => (m.hide(), close())),
+    );
+    box.hidden = false;
+    // Placed from the window's middle, where the character stays: a size change moves the window's edges, not this.
+    const mx = Math.min(Math.max(4, x), innerWidth - box.offsetWidth - 4);
+    const my = Math.min(Math.max(4, y), innerHeight - box.offsetHeight - 4);
+    box.style.left = `calc(50% + ${mx - innerWidth / 2}px)`;
+    box.style.top = `calc(50% + ${my - innerHeight / 2}px)`;
+    probe();
+  };
   addEventListener("contextmenu", (e) => {
     e.preventDefault();
-    void invoke("overlay_menu", picker());
+    open(e.clientX, e.clientY);
   });
+  addEventListener("pointerdown", (e) => !box.contains(e.target as Node) && close(), true);
+  addEventListener("keydown", (e) => e.key === "Escape" && close());
 
   await listen<Room>("overlay-room", ({ payload }) => apply(payload));
   await listen<[number, number] | null>("overlay-cursor", ({ payload }) => {
     pointer = payload;
     // Outside the window the backend lets clicks through by itself.
     if (!payload) {
+      close();
       solid = false;
       stage.point(0, 0, false);
     } else probe();
