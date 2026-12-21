@@ -133,6 +133,15 @@ pub fn overlay_hit(window: WebviewWindow, solid: bool) -> Result<(), String> {
     os::click_through(&window, !solid).map_err(|e| e.to_string())
 }
 
+/// The pointer is over something the menu lets you press, or off it.
+#[tauri::command]
+pub fn overlay_hand(window: WebviewWindow, on: bool) {
+    #[cfg(target_os = "macos")]
+    let _ = window.run_on_main_thread(move || crate::native::pointing_hand(on));
+    #[cfg(not(target_os = "macos"))]
+    let _ = (window, on);
+}
+
 /// The dashboard's page is shown or covered up.
 #[tauri::command]
 pub fn overlay_seen(overlay: State<'_, Overlay>, on: bool) {

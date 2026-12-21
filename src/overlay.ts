@@ -141,10 +141,16 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
   }, PROBE_MS);
 
   stage.onDrag = (on) => void invoke("overlay_drag", { on });
+  // Behind another app the page gets no hover and sets no cursor, so the row under the pointer, as the backend
+  // reports it, is marked here and the backend is asked for the pointing hand.
+  let hot: HTMLElement | null = null;
+  let hand = false;
   const close = () => {
     if (box.hidden) return;
     box.hidden = true;
     box.replaceChildren();
+    hot = null;
+    if (hand) void invoke("overlay_hand", { on: (hand = false) });
     probe();
   };
   const row = (label: string, onClick: () => void, checked?: boolean) => {
@@ -173,6 +179,16 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
   };
   const tipAt = (x: number, y: number) =>
     showTip(document.elementFromPoint(x, y)?.closest<HTMLElement>(".omenu-tools button") ?? null);
+  const aim = (x: number, y: number) => {
+    const el = box.hidden ? null : document.elementFromPoint(x, y)?.closest<HTMLElement>("#omenu button, #omenu input");
+    if (el !== hot) {
+      hot?.classList.remove("hot");
+      el?.classList.add("hot");
+      hot = el ?? null;
+    }
+    if (el || hand) void invoke("overlay_hand", { on: (hand = !!el) });
+    tipAt(x, y);
+  };
   const open = (x: number, y: number) => {
     const m = menu();
     const tip = Object.assign(document.createElement("div"), { className: "omenu-tip", hidden: true });
@@ -241,7 +257,7 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
     e.preventDefault();
     open(e.clientX, e.clientY);
   });
-  box.addEventListener("pointermove", (e) => tipAt(e.clientX, e.clientY));
+  box.addEventListener("pointermove", (e) => aim(e.clientX, e.clientY));
   box.addEventListener("pointerleave", () => showTip(null));
   addEventListener("pointerdown", (e) => !box.contains(e.target as Node) && close(), true);
   addEventListener("keydown", (e) => e.key === "Escape" && close());
@@ -249,7 +265,7 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
   await listen<Room>("overlay-room", ({ payload }) => apply(payload));
   await listen<[number, number] | null>("overlay-cursor", ({ payload }) => {
     pointer = payload;
-    if (payload && !box.hidden) tipAt(...payload);
+    if (payload && !box.hidden) aim(...payload);
     // Outside the window the backend lets clicks through by itself.
     if (!payload) {
       close();

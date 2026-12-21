@@ -53,6 +53,19 @@ pub fn float_over_fullscreen(window: &tauri::WebviewWindow) {
     ns_window.setLevel(NSStatusWindowLevel);
 }
 
+/// The pointing hand over the right click menu's buttons, or the arrow again. The overlay's page is not told where the
+/// pointer is while Keyduck is behind another app (no hover, no cursor of its own), so the page asks for it here.
+#[cfg(target_os = "macos")]
+pub fn pointing_hand(on: bool) {
+    use objc2_app_kit::NSCursor;
+
+    if on {
+        NSCursor::pointingHandCursor().set();
+    } else {
+        NSCursor::arrowCursor().set();
+    }
+}
+
 /// The character over the desktop: on every Space but not over another app's full screen one, out of the window
 /// switcher, and a click on it must not bring Keyduck forward, or the keyboard would leave the app being typed in.
 #[cfg(target_os = "macos")]

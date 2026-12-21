@@ -1096,6 +1096,7 @@ pub fn run() {
             clear_records,
             overlay::get_overlay,
             overlay::overlay_hit,
+            overlay::overlay_hand,
             overlay::overlay_seen,
             overlay::overlay_drag,
             overlay::overlay_resting,

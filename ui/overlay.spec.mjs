@@ -200,6 +200,31 @@ test("the menu sets its sections apart and shows a pointer only on what can be p
   expect(await css(menu.locator(".omenu-title").first(), "cursor")).toBe("default");
 });
 
+test("the row under the backend's pointer is marked and asks for the pointing hand (no hover behind other apps)", async ({
+  page,
+}) => {
+  await overlay(page);
+  await page.mouse.click(MID.x, MID.y, { button: "right" });
+  const menu = page.locator("#omenu");
+  const centre = (loc) => loc.evaluate((el) => [el.getBoundingClientRect().x + 20, el.getBoundingClientRect().y + 5]);
+  const row = menu.locator("button").nth(7);
+  await emit(page, "overlay-cursor", await centre(row));
+  await expect(row).toHaveClass(/hot/);
+  expect(await sent(page, "overlay_hand")).toContainEqual({ on: true });
+  await emit(page, "overlay-cursor", await centre(menu.locator(".omenu-title").first()));
+  await expect(menu.locator(".hot")).toHaveCount(0);
+  expect((await sent(page, "overlay_hand")).at(-1)).toEqual({ on: false });
+  await emit(page, "overlay-cursor", await centre(menu.locator("input")));
+  await expect(menu.locator("input")).toHaveClass(/hot/);
+  // Each row is set apart from the next by a line, and the one under the pointer is filled.
+  expect(
+    await menu
+      .locator("button")
+      .nth(8)
+      .evaluate((b) => getComputedStyle(b, "::after").height),
+  ).toBe("1px");
+});
+
 test("the menu closes on Esc and when the pointer leaves the window; hide and settings work", async ({ page }) => {
   await overlay(page);
   const menu = page.locator("#omenu");
