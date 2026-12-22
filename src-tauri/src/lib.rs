@@ -44,6 +44,8 @@ pub struct AppState {
     fallen: AtomicBool,
     /// What the rage gauge measures time from.
     launched: Instant,
+    /// Language and milestone switch, kept so the ticker never reads the database for them. Refreshed by `apply_settings`.
+    ticker_settings: Mutex<(String, bool)>,
 }
 
 pub struct TrayItems {
@@ -391,6 +393,8 @@ fn save_overlay(conn: &Connection, settings: &Settings) -> Result<(), String> {
 }
 
 fn apply_settings(app: &AppHandle, settings: &Settings) {
+    *app.state::<AppState>().ticker_settings.lock().unwrap() =
+        (settings.language.clone(), settings.milestone_notifications);
     app.state::<overlay::Overlay>()
         .set(settings.overlay, settings.overlay_size);
     app.set_theme(forced_theme(&settings.theme));
@@ -544,6 +548,17 @@ fn spawn_tray(app: AppHandle) {
 
 /// The ticker's beat. Everything periodic counts beats, so it keeps real time whatever the send rate.
 const BEAT: Duration = Duration::from_millis(250);
+/// The beat while no window shows counts: nothing is waiting on it, so it wakes the app less.
+const IDLE_BEAT: Duration = Duration::from_secs(1);
+
+/// Beats between two runs of a periodic job: about 1s / 2s apart while a window is visible, 3s / 5s when not.
+fn every(visible: bool, seen: u32, idle: u32) -> u32 {
+    if visible {
+        seen
+    } else {
+        idle
+    }
+}
 /// How often counts are read while a window that shows them is open.
 const VISIBLE_EVERY: Duration = Duration::from_millis(100);
 
@@ -589,7 +604,7 @@ fn spawn_ticker(app: AppHandle) {
             });
             let beat = Instant::now() >= next_beat;
             if beat {
-                next_beat = (next_beat + BEAT).max(Instant::now());
+                next_beat = (next_beat + if visible { BEAT } else { IDLE_BEAT }).max(Instant::now());
                 let keys = state.pending.typed();
                 if keys != typed.0 {
                     typed = (keys, Instant::now());
@@ -599,7 +614,7 @@ fn spawn_ticker(app: AppHandle) {
             }
 
             let running = state.tracker.lock().unwrap().is_some();
-            if beat && tick.is_multiple_of(4) {
+            if beat && tick.is_multiple_of(every(visible, 4, 3)) {
                 let granted = input::permission_granted();
                 if last_granted != Some(granted) {
                     last_granted = Some(granted);
@@ -630,13 +645,7 @@ fn spawn_ticker(app: AppHandle) {
                     }
                 }
                 if keys > last_keys {
-                    let enabled = match load_settings(&state.db.lock().unwrap()) {
-                        Ok(st) => st.milestone_notifications,
-                        Err(e) => {
-                            eprintln!("settings unavailable for milestones: {e}");
-                            false
-                        }
-                    };
+                    let enabled = state.ticker_settings.lock().unwrap().1;
                     report_milestones(
                         last_keys,
                         keys,
@@ -684,11 +693,9 @@ fn spawn_ticker(app: AppHandle) {
                     }
                 }
 
-                if beat && tick.is_multiple_of(8) {
-                    let language = load_settings(&state.db.lock().unwrap()).map(|st| st.language);
-                    if let Ok(language) = language {
-                        show_menu(&app, &language, &s.total, running);
-                    }
+                if beat && tick.is_multiple_of(every(visible, 8, 5)) {
+                    let language = state.ticker_settings.lock().unwrap().0.clone();
+                    show_menu(&app, &language, &s.total, running);
                 }
             }
             if beat {
@@ -967,6 +974,7 @@ pub fn run() {
                 overlay: over,
                 overlay_size,
                 theme,
+                milestone_notifications,
                 ..
             } = load_settings(&conn)?;
             // Before any page draws, so that the other theme never flashes.
@@ -981,6 +989,7 @@ pub fn run() {
                 rage: Mutex::default(),
                 fallen: AtomicBool::new(false),
                 launched: Instant::now(),
+                ticker_settings: Mutex::new((language.clone(), milestone_notifications)),
             });
 
             // Texts are written by refresh_menu below, in the app language.
@@ -1122,6 +1131,13 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn periodic_jobs_run_less_often_while_nothing_is_visible() {
+        assert_eq!((every(true, 4, 3), every(false, 4, 3)), (4, 3));
+        // Hidden: 3 beats of 1s for permissions, 5 for the tray; both within a few seconds.
+        assert!(IDLE_BEAT * 3 <= Duration::from_secs(3) && IDLE_BEAT * 5 <= Duration::from_secs(5));
+    }
 
     #[test]
     fn a_paused_window_gets_the_counts_once_when_the_date_changes() {

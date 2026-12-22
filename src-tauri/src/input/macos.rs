@@ -168,6 +168,11 @@ pub fn start(sink: Arc<Pending>) -> Result<Listener, String> {
             CGEventTapOptions::ListenOnly,
             events,
             move |_proxy, etype, event: &CGEvent| {
+                // Mouse moves are by far the most frequent: add and leave, before anything else.
+                if matches!(etype, CGEventType::MouseMoved) {
+                    sink.apply(mouse_move(event));
+                    return CallbackResult::Keep;
+                }
                 if matches!(
                     etype,
                     CGEventType::TapDisabledByTimeout | CGEventType::TapDisabledByUserInput
@@ -379,6 +384,13 @@ mod tests {
     }
 }
 
+fn mouse_move(event: &CGEvent) -> InputEvent {
+    InputEvent::MouseMove {
+        dx: event.get_integer_value_field(EventField::MOUSE_EVENT_DELTA_X) as f64,
+        dy: event.get_integer_value_field(EventField::MOUSE_EVENT_DELTA_Y) as f64,
+    }
+}
+
 fn to_input_event(etype: CGEventType, event: &CGEvent) -> Option<InputEvent> {
     match etype {
         CGEventType::FlagsChanged => {
@@ -421,10 +433,7 @@ fn to_input_event(etype: CGEventType, event: &CGEvent) -> Option<InputEvent> {
         CGEventType::MouseMoved
         | CGEventType::LeftMouseDragged
         | CGEventType::RightMouseDragged
-        | CGEventType::OtherMouseDragged => Some(InputEvent::MouseMove {
-            dx: event.get_integer_value_field(EventField::MOUSE_EVENT_DELTA_X) as f64,
-            dy: event.get_integer_value_field(EventField::MOUSE_EVENT_DELTA_Y) as f64,
-        }),
+        | CGEventType::OtherMouseDragged => Some(mouse_move(event)),
         _ => None,
     }
 }
