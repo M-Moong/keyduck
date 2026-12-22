@@ -57,7 +57,32 @@ pub fn float_over_fullscreen(window: &tauri::WebviewWindow) {
 /// pointer is while Keyduck is behind another app (no hover, no cursor of its own), so the page asks for it here.
 #[cfg(target_os = "macos")]
 pub fn pointing_hand(on: bool) {
+    use core_foundation::base::TCFType;
+    use core_foundation::boolean::CFBoolean;
+    use core_foundation::string::{CFString, CFStringRef};
     use objc2_app_kit::NSCursor;
+
+    extern "C" {
+        fn CGSMainConnectionID() -> i32;
+        fn CGSSetConnectionProperty(
+            connection: i32,
+            target: i32,
+            key: CFStringRef,
+            value: *const std::ffi::c_void,
+        ) -> i32;
+    }
+    // Without this, the app in front owns the cursor and a window of an app behind it cannot change it. Private API
+    // (the one that Alfred and Hammerspoon use); if it is gone, the call fails and the cursor stays the arrow.
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| unsafe {
+        let id = CGSMainConnectionID();
+        CGSSetConnectionProperty(
+            id,
+            id,
+            CFString::new("SetsCursorInBackground").as_concrete_TypeRef(),
+            CFBoolean::true_value().as_concrete_TypeRef().cast(),
+        );
+    });
 
     if on {
         NSCursor::pointingHandCursor().set();
