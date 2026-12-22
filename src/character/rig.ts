@@ -428,6 +428,7 @@ export class Character {
     earless = false,
   ) {
     const spec = CHARS[id];
+    this.root.userData.u = this.u; // what show.ts watches to know when the shadow must be drawn again
     // The ears are the last limbs, so leaving them out moves no other limb's bones.
     const c = (this.c = earless ? { ...spec, limbs: spec.limbs.filter((l) => !l.name.startsWith("ear")) } : spec);
     this.f = bodySdf(c);

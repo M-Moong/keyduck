@@ -20,9 +20,9 @@ const MAX_KEYS = 8; // per report; more only happens after a stall
 const SHAKE = [10, 10, 3]; // limits of the key shake: px, px, degrees
 const RETRY_MS = [500, 5_000, 60_000]; // after a lost WebGL context
 const FAST_MS = 500; // drawn at the screen's rate this long after an input or the last visible movement
-// While waiting, a refresh this soon after the last frame is left out: 60 frames a second on a 120 Hz screen.
-// shortcut: 72 on 144 Hz and 50 on 100 Hz; keep a frame deadline if such screens matter.
-const QUIET_GAP_MS = 10.5;
+// While waiting, a refresh this soon after the last frame is left out: at most 60 frames a second on 60 and 120 Hz
+// screens. shortcut: 48 on 144 Hz; keep a frame deadline if such screens matter.
+const QUIET_GAP_MS = 15;
 
 // Over the desktop it is always there, so while it only waits it draws less: 30 frames a second. Anything that moves
 // (typing, a walk, a blow, a thrown thing) at 30 goes in steps: then it draws as often as the dashboard waits.
@@ -30,7 +30,7 @@ const OVERLAY_GAP_MS = 30;
 
 type Shapes = Record<string, Shape>;
 const calm = matchMedia("(prefers-reduced-motion: reduce)");
-const DOZE_MS = 200; // between frames while it dozes over the desktop
+const DOZE_MS = 200; // between frames while it dozes
 const DRAG_PX = 5;
 
 export class Stage {
@@ -63,8 +63,9 @@ export class Stage {
   private dozing = 0; // the timer to the next frame of a doze
   /** The pointer is down on the character. */
   pressed = false;
-  /** Seconds without input before it dozes, and frames are far apart from then on. Only over the desktop. */
+  /** Seconds without input before it sleeps over the desktop (22 on the dashboard); it dozes from then on. */
   dozeAfter = 0;
+  private frameHooks: (() => void)[] = [];
   /** A drag picks the character up instead of turning the stage. */
   onDrag?: (on: boolean) => void;
 
@@ -284,6 +285,16 @@ export class Stage {
   get visiting() {
     const cure = this.previewing;
     return cure?.cure && cure.hospital ? 20 - (cure.until - performance.now()) / 1000 : null;
+  }
+
+  /** `fn` runs after each frame that is drawn, so that nothing polls while nothing is drawn. */
+  onFrame(fn: () => void) {
+    this.frameHooks.push(fn);
+  }
+
+  /** Something moved a moment ago, or does now: what the hit test under a still pointer must follow. */
+  get moving() {
+    return performance.now() <= this.fastUntil;
   }
 
   /** Whether the point of the window is on the character. */
@@ -657,14 +668,15 @@ export class Stage {
       const [x, y, r] = this.shake;
       this.host.style.transform = this.shake.some(Boolean) ? `translate3d(${x}px,${y}px,0) rotate(${r}deg)` : "";
     }
+    for (const fn of this.frameHooks) fn();
     this.next();
   };
 
-  // One frame for each refresh of the screen, about 60 a second while only waiting (30 over the desktop, where
-  // anything that moves gets 60). The motions go by the time that passed, whatever the rate.
+  // One frame for each refresh of the screen, at most 60 a second while only waiting (30 over the desktop, where
+  // anything that moves gets 60), and 5 once it dozes. The motions go by the time that passed, whatever the rate.
   private next() {
     if (document.hidden || this.raf || this.dozing) return;
-    if (this.dozeAfter && this.show?.dozing)
+    if (this.show?.dozing && performance.now() > this.fastUntil)
       this.dozing = window.setTimeout(() => {
         this.dozing = 0;
         this.raf = requestAnimationFrame(this.tick);
@@ -679,7 +691,7 @@ export class Stage {
   }
 
   // Something the user can see happens: from the next refresh on, one frame for each.
-  private wake() {
+  wake() {
     this.fastUntil = performance.now() + FAST_MS;
     clearTimeout(this.dozing);
     this.dozing = 0;

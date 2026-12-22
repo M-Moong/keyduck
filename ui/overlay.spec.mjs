@@ -525,6 +525,105 @@ test("waiting it draws 30 frames a second, and every refresh once something move
   expect(drawn).toEqual({ waiting: 30, walking: 60, typing: 60, resized: 0 });
 });
 
+// Fed the refreshes of a 120 Hz screen by hand.
+test("on the dashboard waiting draws 60 frames a second, and every refresh once something moves", async ({ page }) => {
+  await open(page);
+  const drawn = await page.evaluate(() => {
+    const stage = window.__stage;
+    const { show } = stage;
+    stage.sleep();
+    stage.next = () => {};
+    let draws = 0;
+    const draw = show.draw.bind(show);
+    show.draw = () => (draws++, draw());
+    let now = performance.now();
+    const second = () => {
+      Object.assign(stage, { fastUntil: 0, last: now });
+      draws = 0;
+      for (let i = 0; i < 120; i++) stage.tick((now += 1000 / 120));
+      return draws;
+    };
+    Object.assign(show, { fid: null, fidNext: 1e9, playNext: 1e9, aloneAt: 1e9 });
+    second();
+    const waiting = second();
+    show.keys(3, 0.1);
+    return { waiting, typing: second() };
+  });
+  expect(drawn).toEqual({ waiting: 60, typing: 120 });
+});
+
+test("the dashboard dozes too, a pause sooner, and a key wakes it", async ({ page }) => {
+  await open(page);
+  await page.evaluate(() => {
+    const { show } = window.__stage;
+    show.sleepAfter = 0.3;
+    const draw = show.draw.bind(show);
+    window.__frames = 0;
+    show.draw = () => (window.__frames++, draw());
+  });
+  await expect.poll(() => page.evaluate(() => window.__stage.show.dozing), { timeout: 20_000 }).toBe(true);
+  const frames = async (ms) => {
+    await page.evaluate(() => (window.__frames = 0));
+    await page.waitForTimeout(ms);
+    return page.evaluate(() => window.__frames);
+  };
+  await page.waitForTimeout(800);
+  expect(await frames(1000)).toBeLessThanOrEqual(7);
+  await page.evaluate(() => window.__mock.type(3));
+  expect(await frames(500)).toBeGreaterThan(10);
+  // Paused it dozes 10 seconds after the last stir, waiting only after 22.
+  const dozing = await page.evaluate(() => {
+    const { show } = window.__stage;
+    show.sleepAfter = 22;
+    const at = (id) => (show.play(id), (show.lastStir = show.now - 11), show.dozing);
+    return { idle: at("idle"), paused: at("rest") };
+  });
+  expect(dozing).toEqual({ idle: false, paused: true });
+});
+
+test("the shadow map is drawn again only when something that casts a shadow has moved", async ({ page }) => {
+  await open(page);
+  const got = await page.evaluate(() => {
+    const { show } = window.__stage;
+    Object.assign(show, { fid: null, fidNext: 1e9, playNext: 1e9, aloneAt: 1e9 });
+    show.home();
+    show.shadowStale(); // the first is always due
+    const still = show.shadowStale();
+    show.ch.u.uJ0.value.x += 0.5;
+    const waiting = show.shadowStale(); // moved, but waiting: not within the 66 ms of the last
+    show.now += 1;
+    const later = show.shadowStale();
+    show.ch.u.uJ0.value.x += 0.5;
+    show.keys(3, 0.1);
+    const moving = show.shadowStale(); // typing: at once
+    return { still, waiting, later, moving, lively: show.lively };
+  });
+  expect(got).toEqual({ still: false, waiting: false, later: true, moving: true, lively: true });
+});
+
+test("the pointer is probed only while the character moves", async ({ page }) => {
+  await overlay(page);
+  await page.evaluate(() => {
+    const stage = window.__stage;
+    const solid = stage.solid.bind(stage);
+    Object.assign(stage.show, { fid: null, fidNext: 1e9, playNext: 1e9, aloneAt: 1e9 });
+    window.__probes = 0;
+    stage.solid = (x, y) => (window.__probes++, solid(x, y));
+  });
+  await emit(page, "overlay-cursor", [MID.x, MID.y]);
+  await page.waitForTimeout(1500); // whatever was moving settles
+  const probes = async (ms) => {
+    await page.evaluate(() => (window.__probes = 0));
+    await page.waitForTimeout(ms);
+    return page.evaluate(() => window.__probes);
+  };
+  expect(await probes(1500)).toBeLessThanOrEqual(1);
+  await page.evaluate(() => window.__mock.type(3));
+  expect(await probes(1000)).toBeGreaterThanOrEqual(3);
+  await page.waitForTimeout(1500);
+  expect(await probes(1000)).toBeLessThanOrEqual(1);
+});
+
 const dir = new URL("shots/overlay-menu", import.meta.url).pathname;
 for (const layout of ["default", "hud"]) {
   const q = layout === "hud" ? "&layout=hud" : "";

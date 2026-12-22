@@ -54,14 +54,18 @@ export async function shareStage<Extra>(label: string, stage: Stage, page: Page<
   // Both windows show the character. What happens to it in one (a blow, a treatment, a mark) is told to the other.
   const other = label === OVERLAY ? "main" : OVERLAY;
   let told = "";
-  setInterval(() => {
+  let checked = 0;
+  stage.onFrame(() => {
+    const t = performance.now();
+    if (t - checked < SYNC_MS) return;
+    checked = t;
     const now = stage.syncKey;
     if (now === told) return;
     const first = !told; // what it started with is not news
     told = now;
     if (first || !now) return;
     void emit("sync", { to: other, stage: stage.snapshot() });
-  }, SYNC_MS);
+  });
   await listen<{ to: string; stage: ReturnType<Stage["snapshot"]> }>("sync", ({ payload }) => {
     if (payload.to !== label) return;
     stage.restore(payload.stage);
@@ -119,27 +123,39 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
     const sides = (["left", "right", "top", "bottom"] as const).filter((_, i) => r.walls?.[i]);
     stage.setWalls(Object.fromEntries(sides.map((s) => [s, (r[s] * 3.5) / r.size])));
     stage.resize();
+    dirty = true;
+    stage.wake();
   };
   addEventListener("resize", () => last && apply(last));
 
   let pointer: [number, number] | null = null;
   let solid = false;
+  let dirty = true; // the character, the window or the menu changed since the last probe
   const onButton = (x: number, y: number) => !!document.elementFromPoint(x, y)?.closest(".kit");
   const box = document.getElementById("omenu")!;
   // While it is open the whole window takes clicks, so that one outside the menu closes it.
   const probe = () => {
-    if (!pointer || stage.pressed) return;
+    dirty = false;
+    if (!pointer) return;
+    if (stage.pressed) return void (dirty = true); // again once it is let go
     const [x, y] = pointer;
     const next = !box.hidden || onButton(x, y) || stage.solid(x, y);
     stage.point(x, y, next);
     if (next !== solid) void invoke("overlay_hit", { solid: (solid = next) });
   };
   let resting = false;
-  setInterval(() => {
-    probe();
+  let probed = 0;
+  // The character moves under a pointer that does not: only while it moves, and about every PROBE_MS.
+  stage.onFrame(() => {
+    dirty ||= stage.moving;
+    const t = performance.now();
+    if (dirty && t - probed >= PROBE_MS) {
+      probed = t;
+      probe();
+    }
     const now = stage.resting;
     if (now !== resting) void invoke("overlay_resting", { on: (resting = now) });
-  }, PROBE_MS);
+  });
 
   stage.onDrag = (on) => void invoke("overlay_drag", { on });
   // Behind another app the page gets no hover and sets no cursor, so the row under the pointer, as the backend

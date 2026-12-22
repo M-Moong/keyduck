@@ -34,7 +34,7 @@ import { Marks } from "./marks";
 import { Rest, type Blown } from "./rest";
 import * as wounds from "./wounds";
 import { KB } from "./props";
-import type { BufferGeometry } from "three";
+import type { BufferAttribute, BufferGeometry } from "three";
 import { LEG, REST, word, type Character, type Pose } from "./rig";
 import { geometry, makeStage } from "./scene";
 import type { Shape } from "./sdf";
@@ -45,6 +45,9 @@ const ANGLES = new Set<PoseKey>(["yaw", "fx", "fy", "fz", "fLw", "fRw", "kw"]);
 const SNAP = new Set<PoseKey>(["happy", "squint", "ko"]);
 const TAU = Math.PI * 2;
 const SLEEP_AFTER = 22;
+const PAUSE_DOZE = 10; // seconds into a pause after which only the breathing is left to draw
+const SHADOW_WAIT_S = 0.066; // at least this long between shadow maps while it only waits
+const SHADOW_EPS = 0.01; // how far what casts a shadow may change before the shadow map is drawn again (a texel is 0.009)
 const TWIRL = 0.5; // seconds for one turn when the face changes
 const PLASTER_AT = 0.9; // seconds into getting up
 const GETTING_UP = 1.6; // seconds in which keys do not cut it off
@@ -162,6 +165,7 @@ export class Show {
     private calm: boolean,
   ) {
     this.st = makeStage(canvas);
+    this.st.r.shadowMap.autoUpdate = false; // drawn again only when `shadowStale` says so
     this.kb = new Keyboard(props);
     this.fx = new Fx(this.st.scene, props);
     this.fx.calm = calm;
@@ -413,10 +417,11 @@ export class Show {
   /** Nothing but slow breathing left to draw, and no input for a while. */
   get dozing() {
     const { group } = MOTIONS[this.id];
+    const after = group === "paused" ? Math.min(PAUSE_DOZE, this.sleepAfter) : this.sleepAfter;
     const still =
       !!MOTIONS[this.id].asleep ||
       ((group === "paused" || (group === "idle" && !MOTIONS[this.id].dur) || this.id === "gone") &&
-        this.now - this.lastStir > this.sleepAfter);
+        this.now - this.lastStir > after);
     return still && !this.fid && !this.face && this.change.phase === "done" && !this.airborne && !this.pet.shown;
   }
 
@@ -1037,6 +1042,36 @@ export class Show {
     return true;
   }
 
+  private shadowKey: number[] = [];
+  private shadowNow: number[] = [];
+  private shadowAt = -1;
+
+  /** Whether anything that casts a shadow has moved, changed shape or appeared since the shadow map was drawn. */
+  private shadowStale() {
+    const now = this.shadowNow;
+    now.length = 0;
+    const { scene } = this.st;
+    scene.updateMatrixWorld();
+    scene.traverseVisible((o) => {
+      // What the body shaders are fed (bones, swelling, dents): a character carries them in its root.
+      const u = o.userData.u as Record<string, { value: number | { elements?: number[]; toArray(): number[] }[] }>;
+      for (const { value } of Object.values(u ?? {}))
+        for (const v of Array.isArray(value) ? value : [value])
+          now.push(...(typeof v === "number" ? [v] : (v.elements ?? v.toArray())));
+      if (!o.castShadow) return;
+      now.push(o.id, ...o.matrixWorld.elements);
+      const at = (o as Mesh).geometry?.attributes.position as BufferAttribute | undefined;
+      if (at) now.push(at.version);
+    });
+    const was = this.shadowKey;
+    const stale = was.length !== now.length || now.some((v, i) => Math.abs(v - was[i]) > SHADOW_EPS);
+    // Waiting, its breathing and tail wag are slow and the shadow is soft: a few times a second is enough.
+    if (!stale || (!this.lively && this.now - this.shadowAt < SHADOW_WAIT_S)) return false;
+    this.shadowAt = this.now;
+    [this.shadowKey, this.shadowNow] = [now, was];
+    return true;
+  }
+
   draw() {
     const { width, height, box } = this.frame;
     const cam = this.st.cam;
@@ -1057,15 +1092,16 @@ export class Show {
       [x + Math.cos(this.now * 70) * this.quake * 0.4, v, 0.3],
     );
     const { r, scene } = this.st;
+    if (this.shadowStale()) r.shadowMap.needsUpdate = true;
     r.render(scene, cam);
     if (!this.pet.shown) return;
     // The hand once more, over everything: where the body curves back or bulges out, it would sink out of sight.
     const rest = scene.children.filter((o) => o.visible && o !== this.pet.root && !(o as Light).isLight);
     for (const o of rest) o.visible = false;
-    r.autoClear = r.shadowMap.autoUpdate = false;
+    r.autoClear = false;
     r.clearDepth();
     r.render(scene, cam);
-    r.autoClear = r.shadowMap.autoUpdate = true;
+    r.autoClear = true;
     for (const o of rest) o.visible = true;
   }
 }
