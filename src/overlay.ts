@@ -93,7 +93,7 @@ export interface MenuSpec {
   /** id, emoji, name */
   tools: [string, string, string][];
   tool: string;
-  /** Percent, `SIZE_MIN` to `SIZE_MAX` */
+  /** Percent of the largest size, `SIZE_MIN` to `SIZE_MAX` */
   size: number;
   bubble: boolean;
   pickTool(id: string): void;

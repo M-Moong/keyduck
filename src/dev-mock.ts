@@ -96,7 +96,7 @@ export function installMock(params: URLSearchParams) {
       ? { id: 1, on: true, region: null, color: "", ears: "", deco: "", zoom: 1, x: 0, y: 0 }
       : null,
     overlay: true,
-    overlay_size: 100,
+    overlay_size: 50,
     overlay_bubble: !params.has("quiet"),
     show_cure: !params.has("nocure"),
     theme: "system",

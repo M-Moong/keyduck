@@ -106,7 +106,7 @@ export function makeStage(canvas: HTMLCanvasElement, shadow = 1024) {
   contact.rotation.x = -Math.PI / 2;
   contact.position.y = 0.004;
   scene.add(contact);
-  const cam = new PerspectiveCamera(26, 1, 0.1, 60);
+  const cam = new PerspectiveCamera(26, 1, 0.1, 400);
   return {
     r,
     scene,

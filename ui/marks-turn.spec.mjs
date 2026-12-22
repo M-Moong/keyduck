@@ -2,7 +2,7 @@
 import { expect, test } from "@playwright/test";
 import { open } from "./helpers.mjs";
 
-const SIZES = [105, 140, 190, 260, 350]; // overlay.rs
+const SIZES = [35, 105, 140, 190, 260, 350]; // overlay.rs
 const emit = (page, event, payload) => page.evaluate(([e, p]) => window.__mock.emit(e, p), [event, payload]);
 
 function turn() {

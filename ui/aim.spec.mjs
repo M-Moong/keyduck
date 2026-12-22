@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import { open, shots } from "./helpers.mjs";
 import { STYLES } from "../src/character/strikes.ts";
 
-const SIZES = [105, 140, 190, 260, 350]; // overlay.rs
+const SIZES = [35, 105, 140, 190, 260, 350]; // overlay.rs
 const emit = (page, event, payload) => page.evaluate(([e, p]) => window.__mock.emit(e, p), [event, payload]);
 // Where on the character, from its middle, in box widths: head, body, a flank.
 const SPOTS = { head: [0, -0.3], body: [0.02, 0.05], side: [0.3, 0.05] };

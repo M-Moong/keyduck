@@ -14,29 +14,38 @@ use crate::placement::{Area, Display};
 use crate::{db, on_screen, panel, AppState};
 
 pub const LABEL: &str = "overlay";
-/// The size on screen, in percent of the usual one (the character is 190 pt square at 100), in steps of ten.
-pub const PERCENTS: std::ops::RangeInclusive<u32> = 60..=180;
-pub const USUAL: u32 = 100;
+/// The size on screen, in percent of the largest one (350 pt square at 100), in steps of one.
+pub const PERCENTS: std::ops::RangeInclusive<u32> = 10..=100;
+pub const USUAL: u32 = 50;
+const LARGEST_PT: f64 = 350.0;
 
-/// What is saved: a percent, or one of the five names an earlier version saved.
-pub fn percent_saved(saved: Option<String>) -> u32 {
-    let Some(saved) = saved else { return USUAL };
-    match saved.as_str() {
-        "xsmall" => 60,
-        "small" => 70,
-        "medium" => USUAL,
-        "large" => 140,
-        "xlarge" => 180,
-        _ => saved.parse().ok().filter(|p| PERCENTS.contains(p)).unwrap_or(USUAL),
+/// What is saved, as a percent (`now`) or as an earlier version saved it (`before`: one of five names, or a percent
+/// of 190 pt from 60 to 180), moved to the percent of the same size on screen.
+pub fn percent_saved(now: Option<String>, before: Option<String>) -> u32 {
+    if let Some(p) = now.and_then(|v| v.parse().ok()).filter(|p| PERCENTS.contains(p)) {
+        return p;
     }
+    let pt = match before.as_deref() {
+        Some("xsmall") => 105.0,
+        Some("small") => 140.0,
+        Some("medium") => 190.0,
+        Some("large") => 260.0,
+        Some("xlarge") => LARGEST_PT,
+        Some(v) => match v.parse::<f64>() {
+            Ok(p) if (60.0..=180.0).contains(&p) => 1.9 * p,
+            _ => return USUAL,
+        },
+        None => return USUAL,
+    };
+    ((pt / LARGEST_PT * 100.0).round() as u32).clamp(*PERCENTS.start(), *PERCENTS.end())
 }
 /// Room around the character for the bubble above or below it and the kit beside it, in points.
 const BUBBLE: f64 = 90.0;
 const SIDE: f64 = 60.0;
-const MIN_WIDTH: f64 = 400.0;
+const MIN_WIDTH: f64 = 440.0;
 /// The right click menu (about 220 x 290) must fit in the part of the window that is on screen, which at a corner
 /// reaches only half the window and the character's reach beyond its middle.
-const MIN_HEIGHT: f64 = 520.0;
+const MIN_HEIGHT: f64 = 600.0;
 /// How far the drawn character reaches from its middle, in box sides: left, right, top, bottom. This much of it
 /// stays on screen; the rest of its box is empty and may hang over the edge.
 const REACH: [f64; 4] = [0.42, 0.42, 0.45, 0.44];
@@ -57,7 +66,7 @@ const DISPLAYS_EVERY: Duration = Duration::from_secs(1);
 
 /// Side of the square the character is framed in, in points.
 fn box_pt(percent: u32) -> f64 {
-    190.0 * f64::from(percent) / 100.0
+    LARGEST_PT * f64::from(percent) / 100.0
 }
 
 fn window_pt(size: u32) -> (f64, f64) {
@@ -568,14 +577,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn saved_sizes_become_percents() {
-        let saved = |v: &str| percent_saved(Some(v.into()));
-        assert_eq!(percent_saved(None), 100);
+    fn saved_sizes_become_percents_of_the_same_size() {
+        let before = |v: &str| percent_saved(None, Some(v.into()));
+        assert_eq!(percent_saved(None, None), 50);
         assert_eq!(
-            ["xsmall", "small", "medium", "large", "xlarge"].map(saved),
-            [60, 70, 100, 140, 180]
+            ["xsmall", "small", "medium", "large", "xlarge"].map(before),
+            [30, 40, 54, 74, 100]
         );
-        assert_eq!((saved("120"), saved("500"), saved("junk")), (120, 100, 100));
+        assert_eq!((before("60"), before("100"), before("180")), (33, 54, 98));
+        assert_eq!((before("500"), before("junk")), (50, 50));
+        assert_eq!(percent_saved(Some("17".into()), Some("xlarge".into())), 17);
+        assert_eq!(percent_saved(Some("0".into()), Some("xlarge".into())), 100);
     }
 
     /// A macOS display in points, 37 pt menu bar.

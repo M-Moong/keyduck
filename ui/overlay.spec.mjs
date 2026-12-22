@@ -129,8 +129,8 @@ test("a right click opens the menu, with the size bar at its middle step", async
   await expect(menu.locator("button").nth(6)).toHaveText("말풍선 보이기");
   await expect(menu.locator("button").nth(7)).toHaveText("설정 열기");
   await expect(menu.locator("button").nth(8)).toHaveText("오버레이 숨기기");
-  await expect(menu.locator('input[type="range"]')).toHaveValue("100");
-  await expect(menu.locator(".omenu-pct")).toHaveText("100%");
+  await expect(menu.locator('input[type="range"]')).toHaveValue("50");
+  await expect(menu.locator(".omenu-pct")).toHaveText("50%");
   await expect(menu.locator('[aria-checked="true"]')).toHaveCount(1); // the bubble
   // The tools are one row of emoji buttons with no words; the name is the label and the tooltip.
   const tools = menu.locator(".omenu-tools button");
@@ -170,12 +170,12 @@ test("the size bar changes the size at once, and the window takes clicks only wh
   const bar = page.locator("#omenu input");
   await bar.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(bar).toHaveValue("110");
-  await expect(page.locator(".omenu-pct")).toHaveText("110%");
-  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(110);
-  await bar.fill("60");
-  await expect(page.locator(".omenu-pct")).toHaveText("60%");
-  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(60);
+  await expect(bar).toHaveValue("51"); // one percent at a time
+  await expect(page.locator(".omenu-pct")).toHaveText("51%");
+  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(51);
+  await bar.fill("10");
+  await expect(page.locator(".omenu-pct")).toHaveText("10%");
+  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(10);
   // The character does not move when it opens.
   const stage = await rectOf(page, "#stage");
   expect([stage.l + stage.w / 2, stage.t + stage.h / 2]).toEqual([MID.x, MID.y]);
@@ -328,7 +328,7 @@ test("with the bubble turned off, the character on screen says nothing; turned o
     character: "duck",
     layout: "default",
     overlay: true,
-    overlay_size: 100,
+    overlay_size: 50,
     milestone_notifications: true,
     picture: null,
     overlay_bubble: true,
@@ -369,6 +369,33 @@ test("counts from while it was away are not acted out", async ({ page }) => {
   expect(await page.evaluate(() => window.__keys)).toEqual([3]);
 });
 
+test("the smallest size (10%) still draws the character, with its bubble and menu", async ({ page }) => {
+  await page.setViewportSize({ width: 440, height: 600 });
+  await open(page, "&window=overlay");
+  await emit(page, "overlay-room", { size: 35, left: 700, right: 700, top: 500, bottom: 500 });
+  await emit(page, "holder", "overlay");
+  await expect(page.locator("#stage")).toHaveClass(/live/); // the 3D stage, not the still picture
+  await page.waitForTimeout(800);
+  const box = { x: 205, y: 288, width: 30, height: 30 }; // inside the 35 px box, below the bubble
+  // The camera must reach the character however far it backs off to fit the window around a box this small.
+  await expect
+    .poll(async () => {
+      const png = await page.screenshot({ clip: box });
+      return page.evaluate(async (b64) => {
+        const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+        const c = new OffscreenCanvas(img.width, img.height).getContext("2d");
+        c.drawImage(img, 0, 0);
+        const px = c.getImageData(0, 0, img.width, img.height).data;
+        let inked = 0;
+        for (let i = 0; i < px.length; i += 4) if (px[i + 2] < 150) inked++; // the yellow of the duck
+        return inked > 30;
+      }, png.toString("base64"));
+    })
+    .toBe(true);
+  await page.mouse.click(220, 300, { button: "right" });
+  await expect(page.locator("#omenu")).toBeVisible();
+});
+
 test("the dashboard sets the size in percent, as the menu does", async ({ page }) => {
   await open(page);
   await page.locator("#open-settings").click();
@@ -376,17 +403,17 @@ test("the dashboard sets the size in percent, as the menu does", async ({ page }
   const bar = page.locator("#overlay-size");
   const percent = page.locator(".size-set output");
   expect([await bar.getAttribute("min"), await bar.getAttribute("max"), await bar.getAttribute("step")]).toEqual([
-    "60",
-    "180",
     "10",
+    "100",
+    "1",
   ]);
-  await expect(bar).toHaveValue("100");
-  await expect(percent).toHaveText("100%");
-  await bar.fill("120");
-  await expect(percent).toHaveText("120%");
-  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(120);
-  await bar.fill("180");
-  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(180);
+  await expect(bar).toHaveValue("50");
+  await expect(percent).toHaveText("50%");
+  await bar.fill("73");
+  await expect(percent).toHaveText("73%");
+  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(73);
+  await bar.fill("100");
+  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(100);
 });
 
 test("the backend hears when the character is down or being treated", async ({ page }) => {
@@ -518,11 +545,11 @@ for (const layout of ["default", "hud"]) {
 }
 
 // The window in points per size (overlay.rs window_pt) and how far the character stands from each screen edge there.
-const BOXES = { xsmall: 105, small: 140, medium: 190, large: 260, xlarge: 350 };
-const MIN_HEIGHT = 520;
+const BOXES = { tiny: 35, xsmall: 105, small: 140, medium: 190, large: 260, xlarge: 350 }; // 10% to 100% of 350
+const MIN_HEIGHT = 600;
 for (const [name, box] of Object.entries(BOXES)) {
   test(`the whole menu is on screen at every corner, size ${name}`, async ({ page }) => {
-    const w = Math.max(box + 120, 400);
+    const w = Math.max(box + 120, 440);
     const h = Math.max(box + 180, MIN_HEIGHT);
     await page.setViewportSize({ width: w, height: h });
     await open(page, "&window=overlay");
@@ -556,7 +583,7 @@ for (const [name, box] of Object.entries(BOXES)) {
         ),
         corner,
       ).toBeLessThanOrEqual(0);
-      if (name === "xsmall" || name === "xlarge")
+      if (name === "tiny" || name === "xlarge")
         await page.screenshot({ path: `${dir}-fit-${name}-${corner.replace(" ", "-")}.png` });
       await page.keyboard.press("Escape");
     }

@@ -333,7 +333,10 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
         picture: picture::load(conn).map_err(err)?,
         // On until turned off.
         overlay: db::get_setting(conn, "overlay").map_err(err)?.is_none_or(|v| v == "1"),
-        overlay_size: overlay::percent_saved(db::get_setting(conn, "overlay_size").map_err(err)?),
+        overlay_size: overlay::percent_saved(
+            db::get_setting(conn, "overlay_percent").map_err(err)?,
+            db::get_setting(conn, "overlay_size").map_err(err)?,
+        ),
         overlay_bubble: db::get_setting(conn, "overlay_bubble")
             .map_err(err)?
             .is_none_or(|v| v == "1"),
@@ -380,7 +383,7 @@ fn change_overlay(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Result
 fn save_overlay(conn: &Connection, settings: &Settings) -> Result<(), String> {
     let on = if settings.overlay { "1" } else { "0" };
     db::set_setting(conn, "overlay", on).map_err(|e| e.to_string())?;
-    db::set_setting(conn, "overlay_size", &settings.overlay_size.to_string()).map_err(|e| e.to_string())?;
+    db::set_setting(conn, "overlay_percent", &settings.overlay_size.to_string()).map_err(|e| e.to_string())?;
     let bubble = if settings.overlay_bubble { "1" } else { "0" };
     db::set_setting(conn, "overlay_bubble", bubble).map_err(|e| e.to_string())?;
     let cure = if settings.show_cure { "1" } else { "0" };
