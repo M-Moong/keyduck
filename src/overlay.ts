@@ -124,7 +124,6 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
     stage.setWalls(Object.fromEntries(sides.map((s) => [s, (r[s] * 3.5) / r.size])));
     stage.resize();
     dirty = true;
-    stage.wake();
   };
   addEventListener("resize", () => last && apply(last));
 
