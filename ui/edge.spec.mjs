@@ -164,6 +164,24 @@ test("squeezed into a corner it dozes there instead of getting up to sleep", asy
   expect(await motion(page)).not.toBe("corner");
 });
 
+test("counting stopped, a character in a corner dozes after the pause's 10 seconds, not the 120 of waiting", async ({
+  page,
+}) => {
+  await at(page, { bottom: 84, right: 80 });
+  await expect.poll(() => motion(page)).toBe("nook");
+  const dozes = (seconds) =>
+    page.evaluate((n) => {
+      const { show } = window.__stage;
+      show.sleepAfter = 120; // as over the desktop
+      for (let i = 0; i < n * 30; i++) show.step(1 / 30);
+      return { id: show.id, dozing: show.dozing };
+    }, seconds);
+  expect(await dozes(12)).toEqual({ id: "nook", dozing: false }); // counting: it waits for the 120 seconds
+  await page.evaluate(() => window.__stage.setRunning(false));
+  expect((await dozes(1)).id).toBe("nook"); // a pause pose does not replace the edge
+  expect((await dozes(12)).dozing).toBe(true);
+});
+
 const ALONE = ["stroll", "glance", "reach", "bounce", "balance", "pluck", "slide", "slot"];
 const run = (page, seconds, wake) =>
   page.evaluate(

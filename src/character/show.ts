@@ -417,7 +417,8 @@ export class Show {
   /** Nothing but slow breathing left to draw, and no input for a while. */
   get dozing() {
     const { group } = MOTIONS[this.id];
-    const after = group === "paused" ? Math.min(PAUSE_DOZE, this.sleepAfter) : this.sleepAfter;
+    // Paused, the edge it sits at (a corner, a ledge) dozes as soon as a pause pose would: nobody is there to type.
+    const after = group === "paused" || !this.running ? Math.min(PAUSE_DOZE, this.sleepAfter) : this.sleepAfter;
     const still =
       !!MOTIONS[this.id].asleep ||
       ((group === "paused" || (group === "idle" && !MOTIONS[this.id].dur) || this.id === "gone") &&
