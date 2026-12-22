@@ -67,9 +67,9 @@ Close or minimize the dashboard and your character comes out to sit over your ot
 
 ### Downs and marks
 
-- **Keyboard down**: typing fills the rage gauge; when it is full the character drops flat.
+- **Keyboard down**: typing fills the rage gauge; when it is full the character drops flat. Instead of marks the hand swells (up to 4 stages) and, after 30 minutes without typing, goes down one stage (up to 3); the ice button, shown from stage 3, treats it.
 - **Mouse down**: hit it enough with the mouse and it drops.
-- **Marks**: a keyboard down lies for 10 seconds, a mouse down for 5, and it gets up with one more plaster. Pet it up early and it is still one.
+- **Marks**: a mouse down lies for 5 seconds and it gets up with one more plaster. A critical hit leaves a bruise where it landed. Pet it up early and it is still one.
 - **Self-care**: from 5 marks a first-aid kit appears. Click it and the character patches itself up.
 - **Hospital visit**: from 10 marks it is an ambulance. Click it to see the doctor.
 - **Revive**: with all 12 marks it cannot get up. Press the revive button and it wakes in a beam of light with none. Keys and hits are counted meanwhile.
@@ -161,6 +161,12 @@ Smart App Control or a company policy can block unsigned apps entirely. ([Micros
 </details>
 
 ## Changes
+
+**v2.0.0** (2026-12-22)
+
+- On-screen character above other apps, with a right-click menu for size, weapon and hand
+- Keycap body, photo keycap characters, swollen hands with ice treatment, bruises
+- Dark mode, side settings panel, Homebrew install, performance work
 
 **v1.4.0** (2026-12-11)
 
