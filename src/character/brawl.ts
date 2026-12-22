@@ -241,12 +241,6 @@ export class Brawl {
       const dir = spot.n.clone().negate().addScaledVector(come, 0.3).normalize();
       this.crit = { swing, ko: r.ko, phase: "coming", left: 0, spot: { p: spot.p, dir, n: spot.n } };
     }
-    // A handful: the others follow the first, which alone is the hit.
-    if (THROWN.has(weapon))
-      (style.beats ?? []).forEach((wait, i) => {
-        if (!this.spare[weapon].length) return;
-        this.swings.push({ ...swing, g: this.take(weapon), t: -wait, n: i + 1, land: null });
-      });
   }
 
   /** A critical has the scene: further blows and petting are not taken. */

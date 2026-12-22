@@ -69,13 +69,12 @@ export const STYLES: Record<Weapon, Style[]> = {
     { id: "fast", at: ["body", "side"], hit: 0.1, kick: { bx: 8, tw: 4, rip: 3 }, give: { side: 1.3 } },
     { id: "skip", at: ["body", "side"], hit: 0.3, kick: { s: 5, bz: -3 }, give: { y: 0.18, sq: -0.08 } },
     { id: "drop", at: ["head"], hit: 0.24, kick: { s: -6, rip: 1 }, give: { side: 0, roll: 0, yaw: 0, sq: 0.2 } },
-    // beats: when the rest of the handful is let go
-    { id: "scatter", at: ["head", "body", "side"], combo: true, hit: 0.16, beats: [0.07, 0.14], kick: PELT },
+    { id: "scatter", at: ["head", "body", "side"], combo: true, hit: 0.16, kick: PELT },
   ],
   rubber: [
     { id: "toss", at: ["head", "body", "side"], hit: 0.2, stay: 0.55, kick: PELT },
     { id: "plop", at: ["head"], hit: 0.26, stay: 0.55, kick: THUMP, give: { side: 0, roll: 0, yaw: 0, sq: 0.24 } },
-    { id: "flock", at: ["head", "body", "side"], combo: true, hit: 0.2, stay: 0.55, beats: [0.08, 0.16], kick: PELT },
+    { id: "flock", at: ["head", "body", "side"], combo: true, hit: 0.2, stay: 0.55, kick: PELT },
   ],
   plunger: [
     { id: "jab", at: ["head", "body", "side"], hit: 0.2, pull: { after: 0.17, kick: POP }, kick: SUCK },

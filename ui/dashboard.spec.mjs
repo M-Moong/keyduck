@@ -167,3 +167,27 @@ test("the on-screen character button shows whether it is on, and switches it", a
   await expect(b).toHaveAttribute("aria-pressed", "false");
   expect(await page.evaluate(() => window.__mock.settings.overlay)).toBe(false);
 });
+
+// One click throws exactly one, in every way of throwing; quick clicks throw as many (up to the six in the air).
+for (const [weapon, styles] of [
+  ["cap", ["lob", "fast", "skip", "drop", "scatter"]],
+  ["rubber", ["toss", "plop", "flock"]],
+])
+  for (const style of styles)
+    for (const clicks of [1, 4])
+      test(`${clicks} click(s) throw ${clicks} ${weapon} (${style})`, async ({ page }) => {
+        const n = await page.evaluate(
+          ([w, s, n]) => {
+            const { brawl } = window.__stage.show;
+            window.__stage.sleep();
+            brawl.calm = true; // no random critical, which takes the scene and puts the others away
+            for (let i = 0; i < n; i++) {
+              brawl.strike(w, 0.2, 0, 0, 0, s);
+              brawl.after(0.01);
+            }
+            return brawl.swings.filter((x) => x.id === w && x.g.visible).length;
+          },
+          [weapon, style, clicks],
+        );
+        expect(n).toBe(clicks);
+      });
