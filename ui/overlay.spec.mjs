@@ -129,7 +129,8 @@ test("a right click opens the menu, with the size bar at its middle step", async
   await expect(menu.locator("button").nth(6)).toHaveText("말풍선 보이기");
   await expect(menu.locator("button").nth(7)).toHaveText("설정 열기");
   await expect(menu.locator("button").nth(8)).toHaveText("오버레이 숨기기");
-  await expect(menu.locator('input[type="range"]')).toHaveValue("2");
+  await expect(menu.locator('input[type="range"]')).toHaveValue("100");
+  await expect(menu.locator(".omenu-pct")).toHaveText("100%");
   await expect(menu.locator('[aria-checked="true"]')).toHaveCount(1); // the bubble
   // The tools are one row of emoji buttons with no words; the name is the label and the tooltip.
   const tools = menu.locator(".omenu-tools button");
@@ -169,10 +170,12 @@ test("the size bar changes the size at once, and the window takes clicks only wh
   const bar = page.locator("#omenu input");
   await bar.focus();
   await page.keyboard.press("ArrowRight");
-  await expect(bar).toHaveValue("3");
-  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe("large");
-  await bar.fill("0");
-  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe("xsmall");
+  await expect(bar).toHaveValue("110");
+  await expect(page.locator(".omenu-pct")).toHaveText("110%");
+  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(110);
+  await bar.fill("60");
+  await expect(page.locator(".omenu-pct")).toHaveText("60%");
+  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(60);
   // The character does not move when it opens.
   const stage = await rectOf(page, "#stage");
   expect([stage.l + stage.w / 2, stage.t + stage.h / 2]).toEqual([MID.x, MID.y]);
@@ -325,7 +328,7 @@ test("with the bubble turned off, the character on screen says nothing; turned o
     character: "duck",
     layout: "default",
     overlay: true,
-    overlay_size: "medium",
+    overlay_size: 100,
     milestone_notifications: true,
     picture: null,
     overlay_bubble: true,
@@ -366,15 +369,24 @@ test("counts from while it was away are not acted out", async ({ page }) => {
   expect(await page.evaluate(() => window.__keys)).toEqual([3]);
 });
 
-test("the dashboard picks one of five sizes", async ({ page }) => {
+test("the dashboard sets the size in percent, as the menu does", async ({ page }) => {
   await open(page);
   await page.locator("#open-settings").click();
   await page.locator("#stab-overlay").click();
-  const sizes = page.locator("[data-set-size]");
-  await expect(sizes).toHaveCount(5);
-  await expect(page.locator('[data-set-size="medium"]')).toHaveAttribute("aria-pressed", "true");
-  await page.locator('[data-set-size="xlarge"]').click();
-  await expect(page.locator('[data-set-size="xlarge"]')).toHaveAttribute("aria-pressed", "true");
+  const bar = page.locator("#overlay-size");
+  const percent = page.locator(".size-set output");
+  expect([await bar.getAttribute("min"), await bar.getAttribute("max"), await bar.getAttribute("step")]).toEqual([
+    "60",
+    "180",
+    "10",
+  ]);
+  await expect(bar).toHaveValue("100");
+  await expect(percent).toHaveText("100%");
+  await bar.fill("120");
+  await expect(percent).toHaveText("120%");
+  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(120);
+  await bar.fill("180");
+  expect(await page.evaluate(() => window.__mock.settings.overlay_size)).toBe(180);
 });
 
 test("the backend hears when the character is down or being treated", async ({ page }) => {

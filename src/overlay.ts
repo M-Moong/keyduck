@@ -4,6 +4,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { emit, listen } from "@tauri-apps/api/event";
 import type { Stage } from "./character/stage";
+import { SIZE_MAX, SIZE_MIN, SIZE_STEP, showSize } from "./shared";
 
 export const OVERLAY = "overlay";
 const BUBBLE = 90; // as in overlay.rs
@@ -92,11 +93,11 @@ export interface MenuSpec {
   /** id, emoji, name */
   tools: [string, string, string][];
   tool: string;
-  /** 0 to 4 */
+  /** Percent, `SIZE_MIN` to `SIZE_MAX` */
   size: number;
   bubble: boolean;
   pickTool(id: string): void;
-  setSize(step: number): void;
+  setSize(percent: number): void;
   setBubble(on: boolean): void;
   openSettings(): void;
   hide(): void;
@@ -213,14 +214,14 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
     slider.className = "omenu-size";
     const range = document.createElement("input");
     range.type = "range";
-    range.min = "0";
-    range.max = "4";
-    range.step = "1";
+    range.min = String(SIZE_MIN);
+    range.max = String(SIZE_MAX);
+    range.step = String(SIZE_STEP);
     range.value = String(m.size);
-    const fill = () => range.style.setProperty("--p", String(+range.value / 4));
-    fill();
-    range.oninput = () => (fill(), m.setSize(+range.value));
-    slider.append(Object.assign(document.createElement("span"), { textContent: m.words.size }), range);
+    const percent = Object.assign(document.createElement("output"), { className: "omenu-pct" });
+    slider.append(Object.assign(document.createElement("span"), { textContent: m.words.size }), range, percent);
+    showSize(range);
+    range.oninput = () => (showSize(range), m.setSize(+range.value));
     box.replaceChildren(
       title(m.words.items),
       tools,

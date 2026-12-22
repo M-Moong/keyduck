@@ -6,7 +6,7 @@ const sent = (page, cmd) => page.evaluate((c) => window.__mock.sent.filter(([x])
 const html = (page) => page.locator("html");
 const TABS = {
   look: ["[data-set-layout]", "#tiles", "#own-choose"],
-  overlay: ["#overlay-on + span", "[data-set-size]", "#overlay-bubble + span"],
+  overlay: ["#overlay-on + span", "#overlay-size", "#overlay-bubble + span"],
   general: ["[data-lang]", "#milestones + span", "#test-notif", "#clear-today", "#update"],
 };
 

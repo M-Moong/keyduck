@@ -203,9 +203,9 @@ pub struct Settings {
     layout: String,
     /// The user's own face picture, if one is saved.
     picture: Option<picture::Placed>,
-    /// The character over the desktop: on or off, and one of `overlay::SIZES`.
+    /// The character over the desktop: on or off, and its size in percent (`overlay::PERCENTS`).
     overlay: bool,
-    overlay_size: String,
+    overlay_size: u32,
     /// Whether the character over the desktop shows its speech bubble.
     overlay_bubble: bool,
     /// Whether the treatment buttons (for marks and for swollen hands) show.
@@ -333,9 +333,7 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
         picture: picture::load(conn).map_err(err)?,
         // On until turned off.
         overlay: db::get_setting(conn, "overlay").map_err(err)?.is_none_or(|v| v == "1"),
-        overlay_size: db::get_setting(conn, "overlay_size")
-            .map_err(err)?
-            .unwrap_or_else(|| "medium".into()),
+        overlay_size: overlay::percent_saved(db::get_setting(conn, "overlay_size").map_err(err)?),
         overlay_bubble: db::get_setting(conn, "overlay_bubble")
             .map_err(err)?
             .is_none_or(|v| v == "1"),
@@ -382,7 +380,7 @@ fn change_overlay(app: &AppHandle, change: impl FnOnce(&mut Settings)) -> Result
 fn save_overlay(conn: &Connection, settings: &Settings) -> Result<(), String> {
     let on = if settings.overlay { "1" } else { "0" };
     db::set_setting(conn, "overlay", on).map_err(|e| e.to_string())?;
-    db::set_setting(conn, "overlay_size", &settings.overlay_size).map_err(|e| e.to_string())?;
+    db::set_setting(conn, "overlay_size", &settings.overlay_size.to_string()).map_err(|e| e.to_string())?;
     let bubble = if settings.overlay_bubble { "1" } else { "0" };
     db::set_setting(conn, "overlay_bubble", bubble).map_err(|e| e.to_string())?;
     let cure = if settings.show_cure { "1" } else { "0" };
@@ -391,7 +389,7 @@ fn save_overlay(conn: &Connection, settings: &Settings) -> Result<(), String> {
 
 fn apply_settings(app: &AppHandle, settings: &Settings) {
     app.state::<overlay::Overlay>()
-        .set(settings.overlay, &settings.overlay_size);
+        .set(settings.overlay, settings.overlay_size);
     app.set_theme(forced_theme(&settings.theme));
     show_name(app, &settings.language);
     refresh_menu(app, &settings.language);
@@ -853,7 +851,7 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
     if !["default", "hud"].contains(&settings.layout.as_str()) {
         return Err(format!("unknown layout: {}", settings.layout));
     }
-    if !overlay::SIZES.contains(&settings.overlay_size.as_str()) {
+    if !overlay::PERCENTS.contains(&settings.overlay_size) {
         return Err(format!("unknown size: {}", settings.overlay_size));
     }
     if !["system", "light", "dark"].contains(&settings.theme.as_str()) {

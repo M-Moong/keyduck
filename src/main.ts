@@ -18,6 +18,7 @@ import {
   MILESTONE,
   renderProgress,
   setText,
+  showSize,
   state,
   stepLabel,
   t,
@@ -535,7 +536,6 @@ function showTab(hits: boolean) {
 const WEAPON_KEY = "weapon"; // remembered in this window only
 const TOOLS = [...WEAPONS, "pet"] as const;
 const TOOL_EMOJI = { hand: "✋", hammer: "🔨", cap: "⌨️", rubber: "🦆", plunger: "🪠", pet: "💗" };
-const SIZES: Settings["overlay_size"][] = ["xsmall", "small", "medium", "large", "xlarge"];
 function chooseWeapon(w: (typeof TOOLS)[number], tell = true) {
   const changed = stage.tool !== w;
   stage.tool = w;
@@ -756,9 +756,8 @@ function renderSettings() {
   document.querySelectorAll<HTMLButtonElement>("[data-set-theme]").forEach((b) => {
     b.setAttribute("aria-pressed", String(b.dataset.setTheme === settings.theme));
   });
-  document.querySelectorAll<HTMLButtonElement>("[data-set-size]").forEach((b) => {
-    b.setAttribute("aria-pressed", String(b.dataset.setSize === settings.overlay_size));
-  });
+  ($("overlay-size") as HTMLInputElement).value = String(settings.overlay_size);
+  showSize($("overlay-size") as HTMLInputElement);
   document.querySelectorAll<HTMLButtonElement>(".tile").forEach((b) => {
     const on = b.dataset.char === settings.character;
     b.setAttribute("aria-checked", String(on && !settings.picture?.on));
@@ -1157,10 +1156,10 @@ function bindUi() {
     $("tab-hours").setAttribute("aria-expanded", String(open));
     root.toggleAttribute("data-hours", open);
   });
-  document.querySelectorAll<HTMLButtonElement>("[data-set-size]").forEach((b) => {
-    b.addEventListener("click", () => {
-      void saveSettings({ ...settings, overlay_size: b.dataset.setSize as Settings["overlay_size"] });
-    });
+  $("overlay-size").addEventListener("input", (e) => {
+    const bar = e.target as HTMLInputElement;
+    showSize(bar);
+    void saveSettings({ ...settings, overlay_size: +bar.value });
   });
   document.querySelectorAll<HTMLButtonElement>("[data-set-theme]").forEach((b) => {
     b.addEventListener("click", () => {
@@ -1347,10 +1346,10 @@ async function init() {
         },
         tools: TOOLS.map((w) => [w, TOOL_EMOJI[w], t(w === "pet" ? "petHand" : w)]),
         tool: savedWeapon(),
-        size: SIZES.indexOf(settings.overlay_size),
+        size: settings.overlay_size,
         bubble: settings.overlay_bubble,
         pickTool: (w) => chooseWeapon(w as (typeof TOOLS)[number]),
-        setSize: (i) => void saveSettings({ ...settings, overlay_size: SIZES[i] }),
+        setSize: (percent) => void saveSettings({ ...settings, overlay_size: percent }),
         setBubble: (on) => void saveSettings({ ...settings, overlay_bubble: on }),
         openSettings: () => void invoke("overlay_settings"),
         hide: () => void saveSettings({ ...settings, overlay: false }),

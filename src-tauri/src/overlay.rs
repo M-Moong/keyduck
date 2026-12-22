@@ -14,7 +14,22 @@ use crate::placement::{Area, Display};
 use crate::{db, on_screen, panel, AppState};
 
 pub const LABEL: &str = "overlay";
-pub const SIZES: [&str; 5] = ["xsmall", "small", "medium", "large", "xlarge"];
+/// The size on screen, in percent of the usual one (the character is 190 pt square at 100), in steps of ten.
+pub const PERCENTS: std::ops::RangeInclusive<u32> = 60..=180;
+pub const USUAL: u32 = 100;
+
+/// What is saved: a percent, or one of the five names an earlier version saved.
+pub fn percent_saved(saved: Option<String>) -> u32 {
+    let Some(saved) = saved else { return USUAL };
+    match saved.as_str() {
+        "xsmall" => 60,
+        "small" => 70,
+        "medium" => USUAL,
+        "large" => 140,
+        "xlarge" => 180,
+        _ => saved.parse().ok().filter(|p| PERCENTS.contains(p)).unwrap_or(USUAL),
+    }
+}
 /// Room around the character for the bubble above or below it and the kit beside it, in points.
 const BUBBLE: f64 = 90.0;
 const SIDE: f64 = 60.0;
@@ -41,17 +56,11 @@ const HIDDEN: Duration = Duration::from_millis(150);
 const DISPLAYS_EVERY: Duration = Duration::from_secs(1);
 
 /// Side of the square the character is framed in, in points.
-fn box_pt(size: &str) -> f64 {
-    match size {
-        "xsmall" => 105.0,
-        "small" => 140.0,
-        "large" => 260.0,
-        "xlarge" => 350.0,
-        _ => 190.0,
-    }
+fn box_pt(percent: u32) -> f64 {
+    190.0 * f64::from(percent) / 100.0
 }
 
-fn window_pt(size: &str) -> (f64, f64) {
+fn window_pt(size: u32) -> (f64, f64) {
     let side = box_pt(size);
     (
         (side + 2.0 * SIDE).max(MIN_WIDTH),
@@ -74,7 +83,7 @@ pub struct Room {
 
 struct Inner {
     enabled: bool,
-    size: String,
+    size: u32,
     holder: &'static str,
     room: Option<Room>,
     drag: bool,
@@ -86,7 +95,7 @@ struct Inner {
 pub struct Overlay(Mutex<Inner>);
 
 impl Overlay {
-    pub fn new(enabled: bool, size: String) -> Self {
+    pub fn new(enabled: bool, size: u32) -> Self {
         Overlay(Mutex::new(Inner {
             enabled,
             size,
@@ -102,10 +111,10 @@ impl Overlay {
         self.0.lock().unwrap().enabled
     }
 
-    pub fn set(&self, enabled: bool, size: &str) {
+    pub fn set(&self, enabled: bool, size: u32) {
         let mut inner = self.0.lock().unwrap();
         inner.enabled = enabled;
-        inner.size = size.into();
+        inner.size = size;
     }
 }
 
@@ -167,7 +176,7 @@ pub fn overlay_settings(app: AppHandle) {
 }
 
 pub fn create(app: &AppHandle) -> tauri::Result<()> {
-    let (w, h) = window_pt("medium");
+    let (w, h) = window_pt(USUAL);
     let window = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
         .title("Keyduck")
         .inner_size(w, h)
@@ -419,7 +428,7 @@ struct Loop {
     /// Pointer minus centre while the character is held.
     grab: Option<(i32, i32)>,
     /// What the window was last set to: centre and size.
-    placed: Option<((i32, i32), String)>,
+    placed: Option<((i32, i32), u32)>,
     shown: bool,
     pointer: Option<(f64, f64)>,
 }
@@ -443,7 +452,7 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
     let window = app.get_webview_window(LABEL).ok_or("the window is missing")?;
     let (enabled, size, drag, resting, seen) = {
         let inner = overlay.0.lock().unwrap();
-        (inner.enabled, inner.size.clone(), inner.drag, inner.resting, inner.seen)
+        (inner.enabled, inner.size, inner.drag, inner.resting, inner.seen)
     };
     let holder = if enabled && !(seen && on_screen(app, "main")) {
         LABEL
@@ -459,10 +468,10 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
         let signature = signature(&displays);
         if signature != at.signature {
             let saved = saved_place(&app.state::<AppState>().db.lock().unwrap(), &signature);
-            at.centre = saved.or(at.centre).or_else(|| first_place(&displays, box_pt(&size)));
+            at.centre = saved.or(at.centre).or_else(|| first_place(&displays, box_pt(size)));
             // Kept even if never dragged, so that these displays coming back bring the character back.
             if saved.is_none() {
-                if let Some(start) = at.centre.and_then(|c| keep_inside(&displays, c, box_pt(&size), REACH)) {
+                if let Some(start) = at.centre.and_then(|c| keep_inside(&displays, c, box_pt(size), REACH)) {
                     save_place(app, &signature, start);
                 }
             }
@@ -483,7 +492,7 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
         return Ok(HIDDEN);
     }
 
-    let side = box_pt(&size);
+    let side = box_pt(size);
     let cursor = app.cursor_position().map_err(|e| e.to_string())?;
     // The same units as panel::desktop: points on macOS, pixels on Windows.
     let unit = if cfg!(target_os = "macos") {
@@ -516,12 +525,12 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
         centre
     };
     let display = nearest(&at.displays, centre).ok_or("no display found")?;
-    let (w, h) = window_pt(&size);
+    let (w, h) = window_pt(size);
     let origin = (
         centre.0 - (w * display.per_pt / 2.0).round() as i32,
         centre.1 - (h * display.per_pt / 2.0).round() as i32,
     );
-    if at.placed.as_ref() != Some(&(centre, size.clone())) {
+    if at.placed.as_ref() != Some(&(centre, size)) {
         window.set_size(LogicalSize::new(w, h)).map_err(|e| e.to_string())?;
         panel::move_to(&window, origin.0, origin.1)?;
         at.placed = Some((centre, size));
@@ -557,6 +566,17 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn saved_sizes_become_percents() {
+        let saved = |v: &str| percent_saved(Some(v.into()));
+        assert_eq!(percent_saved(None), 100);
+        assert_eq!(
+            ["xsmall", "small", "medium", "large", "xlarge"].map(saved),
+            [60, 70, 100, 140, 180]
+        );
+        assert_eq!((saved("120"), saved("500"), saved("junk")), (120, 100, 100));
+    }
 
     /// A macOS display in points, 37 pt menu bar.
     fn mac(x: i32, y: i32, w: i32, h: i32) -> Display {

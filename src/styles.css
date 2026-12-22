@@ -1924,14 +1924,17 @@ number-flow {
   color: var(--ink);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
 }
-.seg.sizes {
+.size-set {
   display: flex;
+  align-items: center;
+  gap: 10px;
   margin-top: 8px;
 }
-.seg.sizes button {
-  flex: 1;
-  white-space: nowrap;
-  padding-inline: 4px;
+.size-set output {
+  min-width: 4ch;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 .pick {
   display: block;
@@ -2300,9 +2303,6 @@ number-flow {
 .side .row-set small.warn {
   color: var(--c-keys);
 }
-.side .seg.sizes button {
-  font-size: 12px;
-}
 @media (prefers-reduced-motion: reduce) {
   :root[data-glide] .side,
   :root[data-glide] #open-settings,
@@ -2553,6 +2553,11 @@ number-flow {
   white-space: nowrap;
   pointer-events: none;
 }
+.omenu-pct {
+  min-width: 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
 .omenu-tip[hidden] {
   display: none;
 }
@@ -2562,9 +2567,11 @@ number-flow {
   gap: 10px;
   padding: 6px 8px 6px 24px;
 }
-.omenu-size input {
+.omenu-size input,
+.size-set input {
   --p: 0.5;
   flex: 1;
+  width: 90px;
   min-width: 90px;
   height: 14px;
   margin: 0;
@@ -2573,12 +2580,14 @@ number-flow {
   background: transparent;
   cursor: pointer;
 }
-.omenu-size input::-webkit-slider-runnable-track {
+.omenu-size input::-webkit-slider-runnable-track,
+.size-set input::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 999px;
   background: linear-gradient(to right, var(--c-dist) calc(var(--p) * 100%), var(--track) 0);
 }
-.omenu-size input::-webkit-slider-thumb {
+.omenu-size input::-webkit-slider-thumb,
+.size-set input::-webkit-slider-thumb {
   -webkit-appearance: none;
   width: 14px;
   height: 14px;

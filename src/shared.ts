@@ -17,12 +17,22 @@ export interface Settings {
   picture: Picture | null;
   /** The character over the desktop, and its size. */
   overlay: boolean;
-  overlay_size: "xsmall" | "small" | "medium" | "large" | "xlarge";
+  /** Percent of the usual size, in steps of `SIZE_STEP` from `SIZE_MIN` to `SIZE_MAX` (overlay.rs `PERCENTS`). */
+  overlay_size: number;
   overlay_bubble: boolean;
   /** Whether the treatment buttons (marks, swollen hands) show. */
   show_cure: boolean;
   /** Screen mode. The backend sets the windows' theme from it; the stylesheet only sees prefers-color-scheme. */
   theme: "system" | "light" | "dark";
+}
+export const SIZE_MIN = 60;
+export const SIZE_MAX = 180;
+export const SIZE_STEP = 10;
+/** The size bar's fill and the percent beside it (the next element), from its value. */
+export function showSize(bar: HTMLInputElement) {
+  bar.style.setProperty("--p", String((+bar.value - SIZE_MIN) / (SIZE_MAX - SIZE_MIN)));
+  const label = bar.nextElementSibling;
+  if (label) label.textContent = `${bar.value}%`;
 }
 export const DEFAULTS: Settings = {
   language: "en",
@@ -31,7 +41,7 @@ export const DEFAULTS: Settings = {
   layout: "default",
   picture: null,
   overlay: true,
-  overlay_size: "medium",
+  overlay_size: 100,
   overlay_bubble: true,
   show_cure: true,
   theme: "system",
