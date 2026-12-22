@@ -51,10 +51,8 @@ const reached = ([act, before]) => {
       return b.react?.weapon === a && b.react.style.id === c;
     case "combo":
       return b.hits.combo >= 8;
-    case "lump":
-      return b.lumpLeft > 0;
     case "bruise":
-      return b.patchLeft > 0;
+      return show.bruised.length > 0;
     case "typinghit":
       return b.tears > 0;
     case "dizzy":

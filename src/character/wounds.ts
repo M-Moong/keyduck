@@ -86,6 +86,53 @@ export function save(store: Pick<Storage, "setItem">, who: string, wounds: reado
   }
 }
 
+// A blow that lands hard leaves a bruise on the skin where it hit. It stays until a treatment takes it off; with too many
+// it is never one that goes, the nearest one only goes deeper (bigger and darker) instead.
+export interface Bruise {
+  /** Where on the body, as modelled (`p` and the way out `n`). */
+  p: number[];
+  n: number[];
+  /** 1 to BRUISE_DEEP. */
+  level: number;
+}
+export const BRUISE_MAX = 8;
+export const BRUISE_DEEP = 4;
+/** A blow this close (stage units) to a bruise is on it. */
+export const BRUISE_NEAR = 0.25;
+
+/** The bruises after one more blow at `p`: a new one, or the nearest one deeper when it is on it or there is no room. */
+export function bruise(list: readonly Bruise[], p: number[], n: number[]): Bruise[] {
+  const far = (b: Bruise) => Math.hypot(b.p[0] - p[0], b.p[1] - p[1], b.p[2] - p[2]);
+  const near = list.reduce((m, b, i) => (far(b) < far(list[m]) ? i : m), 0);
+  if (!list.length || (far(list[near]) >= BRUISE_NEAR && list.length < BRUISE_MAX))
+    return [...list, { p, n, level: 1 }];
+  return list.map((b, i) => (i === near ? { ...b, level: Math.min(BRUISE_DEEP, b.level + 1) } : b));
+}
+
+const bruiseKey = (who: string) => `bruises.${who}`;
+const vec = (v: unknown) => Array.isArray(v) && v.length === 3 && v.every((a) => Number.isFinite(a));
+
+/** What was saved for a character; anything unreadable counts as none. */
+export function loadBruises(store: Pick<Storage, "getItem">, who: string): Bruise[] {
+  try {
+    const list: unknown = JSON.parse(store.getItem(bruiseKey(who)) ?? "[]");
+    if (!Array.isArray(list)) return [];
+    return (list as Partial<Bruise>[])
+      .filter((b) => vec(b?.p) && vec(b?.n))
+      .slice(0, BRUISE_MAX)
+      .map((b) => ({ p: b.p!, n: b.n!, level: Math.min(BRUISE_DEEP, Math.max(1, Math.round(Number(b.level)) || 1)) }));
+  } catch {
+    return [];
+  }
+}
+export function saveBruises(store: Pick<Storage, "setItem">, who: string, list: readonly Bruise[]) {
+  try {
+    store.setItem(bruiseKey(who), JSON.stringify(list));
+  } catch {
+    // no storage: they last until the window closes
+  }
+}
+
 // Hands swell with every keyboard down (a mouse down leaves marks instead): four steps, kept apart from the marks.
 export const SWELL_MAX = 4;
 /** Minutes of not typing after which a swelling of up to step 3 goes down one step; 4 only a hand treatment cures. */

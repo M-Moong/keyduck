@@ -92,7 +92,7 @@ for (const swell of [false, true])
           if (/^(ko|kick|pet:makeup)$/.test(a)) return 8;
           if (a === "pet:long") return 11;
           if (/^(crit|critnow)/.test(a)) return 3.5;
-          if (a === "lump" || a === "bruise") return 6;
+          if (a === "bruise") return 6;
           if (a.startsWith("fidget:")) return FIDGETS[a.slice(7)].d + 0.3;
           return 5;
         }, a);

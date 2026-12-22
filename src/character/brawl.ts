@@ -10,7 +10,7 @@ import { clamp, lerp, smooth } from "./sdf";
 import type { Show } from "./show";
 import { CRIT_SHOW, hitStop, pickStyle, STYLES, swingK, type Style } from "./strikes";
 import { MOVES } from "./swing";
-import { glove, makeWeapon, swelling } from "./weapons";
+import { glove, makeWeapon } from "./weapons";
 
 export type Report =
   | { type: "hit"; outcome: Outcome; weapon: Weapon; combo: number; ko: boolean; typing: boolean; x: number; y: number }
@@ -29,7 +29,6 @@ const AFTER = 0.34; // the weapon stays this long after it landed
 const AIR = 6; // copies of a thrown weapon; beyond that the oldest is thrown again
 const FLIGHT = 1.15;
 const DODGE_TIME = 0.75;
-const MARKS = 14; // seconds a bump or bruise stays
 const { sin, cos, abs, PI, max, min } = Math;
 const bump = (u: number) => sin(PI * clamp(u));
 
@@ -95,12 +94,6 @@ export class Brawl {
   private halo: Mesh[] = [];
   private gloves = [glove(-1), glove(1)];
   private gloved = 0; // seconds the gloves stay on after a block
-  private lump = swelling();
-  private lumpLeft = 0;
-  private patchLeft = 0;
-  private lumpX = 0;
-  // Where on the body, as modelled (`p` and the way out `n`); saved marks from before have only a spot on the front face.
-  private patchAt: { x: number; y: number } | { p: number[]; n: number[] } = { x: 0, y: 0 };
   private flew = false;
 
   constructor(
@@ -120,7 +113,7 @@ export class Brawl {
       emissiveIntensity: 0.45,
     });
     this.halo = [0, 1, 2, 3].map(() => new Mesh(star, gold));
-    const all = [...Object.values(this.spare).flat(), ...this.halo, ...this.gloves, this.lump];
+    const all = [...Object.values(this.spare).flat(), ...this.halo, ...this.gloves];
     for (const o of all) {
       o.visible = false;
       scene.add(o);
@@ -134,13 +127,13 @@ export class Brawl {
     this.show.ch?.unpress();
     this.rub.on = false;
     this.rub.k = this.rub.t = 0;
-    this.tears = this.freeze = this.gloved = this.lumpLeft = this.patchLeft = 0;
+    this.tears = this.freeze = this.gloved = 0;
   }
 
   /** What a blow has left behind, for another window to carry on from. */
   snapshot() {
-    const { tears, gloved, lumpLeft, lumpX, patchLeft, patchAt } = this;
-    return { hits: this.hits.save(this.now), tears, gloved, lumpLeft, lumpX, patchLeft, patchAt };
+    const { tears, gloved } = this;
+    return { hits: this.hits.save(this.now), tears, gloved };
   }
 
   restore({ hits, ...left }: ReturnType<Brawl["snapshot"]>) {
@@ -159,7 +152,6 @@ export class Brawl {
     show.stir(0);
     // A photo keycap may move on the cat's body, but is no cat: it dodges as the duck does.
     const who = ch.own ? "duck" : (ch.id as CharId);
-    const head = y > 0.35;
     // With every wound it can have, it only rocks a little.
     const r = show.full ? { outcome: "down" as const, combo: 0, ko: false } : this.hits.hit(this.now, who);
     const style = STYLES[weapon].find((s) => s.id === only) ?? pickStyle(weapon, x, y, r.combo, this.last[weapon]);
@@ -220,7 +212,7 @@ export class Brawl {
         };
       if (r.outcome === "block" || r.outcome === "counter") this.gloved = this.hits.grudge ? 1.2 : 0;
       if (r.outcome === "hit" || r.outcome === "crit") {
-        this.feel(weapon, style, -from, at, head, x, r.outcome === "crit", r.combo, typing);
+        this.feel(weapon, style, -from, at, r.outcome === "crit", r.combo, typing);
         if (!THROWN.has(weapon) && !close) swing.beats = [...(style.beats ?? [])];
         // Stopping time for every plain hit of a barrage would stop all that is still flying, and it stutters. Those of
         // one click share `at`.
@@ -309,17 +301,7 @@ export class Brawl {
     return g;
   }
 
-  private feel(
-    weapon: Weapon,
-    style: Style,
-    push: number,
-    at: Vector3,
-    head: boolean,
-    x: number,
-    crit: boolean,
-    combo: number,
-    typing: boolean,
-  ) {
+  private feel(weapon: Weapon, style: Style, push: number, at: Vector3, crit: boolean, combo: number, typing: boolean) {
     const k = (crit ? 1.4 : 1) * (this.calm ? 0.3 : 1);
     // Shake, stars and dust all grow with the blow and with the combo.
     const power = (crit ? 1.8 : 1) * (1 + min(combo, 10) * 0.08);
@@ -332,17 +314,9 @@ export class Brawl {
     this.fx.hit(at.x, at.y, at.z + 0.15, Math.round(5 * power));
     if (typing) this.tears = 2.6;
     if (crit || combo % 4 === 0) {
-      if (head) {
-        this.lumpLeft = MARKS;
-        this.lumpX = clamp(x, -0.6, 0.6);
-      }
-      // The bruise stays where it was hit, and follows the body from there.
-      if (crit || !head) {
-        // The press of a critical is on the same point.
-        const { p, n } = this.crit?.spot ?? this.show.ch.contact(at);
-        this.patchLeft = MARKS;
-        this.patchAt = { p: p.toArray(), n: n.toArray() };
-      }
+      // The bruise stays where it was hit, and follows the body from there. The press of a critical is on the same point.
+      const { p, n } = this.crit?.spot ?? this.show.ch.contact(at);
+      this.show.bruise(p.toArray(), n.toArray());
     }
     if (crit) {
       this.flew = false;
@@ -401,7 +375,7 @@ export class Brawl {
         show.stir(0);
         const makeup = this.hits.down || this.hits.grudge || this.hits.daze >= this.hits.wobblyAt || this.tears > 0;
         this.hits.reset();
-        this.tears = this.lumpLeft = this.patchLeft = this.gloved = 0;
+        this.tears = this.gloved = 0;
         this.react = null;
         show.ch.kick("s", 3);
         this.fx.love(show.ch.headTop());
@@ -451,8 +425,6 @@ export class Brawl {
     } else if (was === "calm" && ["cry", "strike", "guard"].includes(this.show.id)) this.show.home();
     this.tears -= dt;
     this.gloved -= dt;
-    this.lumpLeft -= dt;
-    this.patchLeft -= dt;
     if (this.dodge && (this.dodge.t += dt) > DODGE_TIME + 0.4) this.dodge = null;
     const rub = this.rub;
     rub.k += ((rub.on ? 1 : 0) - rub.k) * (1 - Math.exp(-dt * (rub.on ? 9 : 4)));
@@ -865,26 +837,9 @@ export class Brawl {
       if (gloves) o.position.copy(ch.hand(i ? 1 : -1));
     });
 
-    this.lump.visible = shown && this.lumpLeft > 0;
-    if (this.lump.visible) {
-      // Pops up, throbs and goes down again.
-      const grow = smooth(0, 0.35, MARKS - this.lumpLeft) * smooth(0, 1.5, this.lumpLeft);
-      this.lump.position.copy(top);
-      this.lump.position.x += this.lumpX;
-      this.lump.position.y += 0.02;
-      this.lump.position.z += 0.15;
-      this.lump.scale.setScalar(grow * (1 + sin(this.now * 6) * 0.05));
-    }
-    if (ch.bruise) ch.bruise.visible = false;
-    if (shown && this.patchLeft > 0) {
-      // Old marks have only a spot on the front face.
-      const w = this.patchAt;
-      const at =
-        "p" in w
-          ? w
-          : (({ p, n }) => ({ p: p.toArray(), n: n.toArray() }))(ch.keycapPoint([w.x, w.y, 3], [w.x, w.y, 0]));
-      ch.stick(at.p, at.n, smooth(0, 1, this.patchLeft));
-    }
+    ch.bruises.forEach((b) => (b.visible = false));
+    if (shown)
+      this.show.bruised.forEach(({ p, n, level }, i) => ch.stick(i, p, n, 1 + (level - 1) * 0.18, 0.62 + level * 0.1));
   }
 }
 

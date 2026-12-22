@@ -2,6 +2,11 @@ import assert from "node:assert/strict";
 import { test } from "vitest";
 import {
   add,
+  bruise,
+  BRUISE_DEEP,
+  BRUISE_MAX,
+  loadBruises,
+  saveBruises,
   CALM,
   kindOf,
   KIT_AT,
@@ -144,4 +149,29 @@ test("swelling goes up to 4, down one step from 1-3 after a rest, once, and is k
   assert.deepEqual(loadSwell(store, "duck"), down);
   assert.deepEqual(load(store, "duck"), []);
   assert.equal(loadSwell({ getItem: () => "x" }, "duck"), CALM);
+});
+
+test("a bruise is never pushed out: a new place adds one, the same or a full place deepens the nearest", () => {
+  const n = [0, 0, 1];
+  let list = [];
+  for (let i = 0; i < BRUISE_MAX; i++) list = bruise(list, [i, 0, 0], n);
+  assert.equal(list.length, BRUISE_MAX);
+  assert.ok(list.every((b) => b.level === 1));
+  // On one: it goes deeper, up to the deepest, and stays there.
+  const on = bruise(list, [3.05, 0, 0], n);
+  assert.equal(on.length, BRUISE_MAX);
+  assert.equal(on[3].level, 2);
+  // No room: the nearest goes deeper, none is dropped.
+  let full = list;
+  for (let i = 0; i < 9; i++) full = bruise(full, [20, 0, 0], n);
+  assert.equal(full.length, BRUISE_MAX);
+  assert.deepEqual(
+    full.map((b) => b.p),
+    list.map((b) => b.p),
+  );
+  assert.equal(full[BRUISE_MAX - 1].level, BRUISE_DEEP);
+  const store = memory();
+  saveBruises(store, "cat", full);
+  assert.deepEqual(loadBruises(store, "cat"), full);
+  assert.deepEqual(loadBruises({ getItem: () => '[{"p":[1,"x",2],"n":[0,0,1]}]' }, "cat"), []);
 });

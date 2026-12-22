@@ -24,7 +24,7 @@ function arm(src) {
   show.brawl.after = (dt) => {
     after(dt);
     if (!w.on || ++w.k % 5) return;
-    for (const r of window.__measure()) if (r.part === "bruise" || r.part === "lump") w.rows.push(r);
+    for (const r of window.__measure()) if (r.part === "bruise") w.rows.push(r);
   };
 }
 
@@ -90,6 +90,7 @@ async function run(page, who, label) {
       const { show } = window.__stage;
       show.home();
       show.brawl.reset();
+      show.bruised = [];
       window.__watch.rows = [];
     });
     await page.waitForTimeout(900);
@@ -106,8 +107,8 @@ async function run(page, who, label) {
     await page.evaluate(() => (Math.random = window.__random));
     await page.waitForTimeout(1200);
     const seen = await page.evaluate(() => {
-      const b = window.__stage.show.brawl;
-      return b.patchLeft > 0 ? JSON.stringify(b.patchAt) : null;
+      const [b] = window.__stage.show.bruised;
+      return b ? JSON.stringify(b.p) : null;
     });
     if (!seen) {
       table.push(`${who} ${label} ${spot}: no bruise`);
@@ -117,29 +118,25 @@ async function run(page, who, label) {
     const before = await page.evaluate(() => window.__watch.rows.splice(0));
     await turn();
     const during = await page.evaluate(() => window.__watch.rows.splice(0));
-    const same = await page.evaluate(() => JSON.stringify(window.__stage.show.brawl.patchAt));
+    const same = await page.evaluate(() => JSON.stringify(window.__stage.show.bruised[0]?.p));
     for (const id of ["glance", "wiggle", "stroll"]) {
       await page.evaluate((m) => (window.__stage.show.play(m), window.__stage.wake()), id);
       await page.waitForTimeout(3000);
     }
     const idle = await page.evaluate(() => window.__watch.rows.splice(0));
-    // Lying down (the body is turned over), and then fading away: it shrinks into its middle.
+    // Lying down (the body is turned over).
     for (const id of ["faceplant", "beetle"]) {
       await page.evaluate((m) => (window.__stage.show.play(m), window.__stage.wake()), id);
       await page.waitForTimeout(2500);
     }
     const lying = await page.evaluate(() => window.__watch.rows.splice(0));
-    await page.evaluate(() => (window.__stage.show.brawl.patchLeft = 0.75));
-    await page.waitForTimeout(200);
-    const fading = await page.evaluate(() => window.__watch.rows.splice(0));
     await page.evaluate(() => (window.__watch.on = false));
-    const every = worst([...before, ...during, ...idle, ...lying, ...fading]);
+    const every = worst([...before, ...during, ...idle, ...lying]);
     for (const [what, rows] of [
       ["press+settle", before],
       ["turn", during],
       ["idle", idle],
       ["lying", lying],
-      ["fading", fading],
     ]) {
       const o = worst(rows);
       table.push(

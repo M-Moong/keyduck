@@ -75,7 +75,7 @@ test("thrown keycaps and ducks do not pile up", async ({ page }) => {
       const mats = new Set();
       let meshes = 0;
       st.scene.traverse((o) => {
-        if (!o.isMesh) return;
+        if (!o.isMesh || show.ch.bruises.includes(o)) return; // bruises are kept, at most eight
         meshes++;
         for (const m of [o.material].flat()) mats.add(m);
       });

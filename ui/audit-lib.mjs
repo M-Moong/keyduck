@@ -154,15 +154,11 @@ export function measure() {
   part("tongue", ch.tongue);
   ch.whisk.forEach((w, i) => part("whisker" + i, w.g));
 
-  // What a blow leaves on the body: the lump grows out of the head; the bruise is skin of its own, measured at each of
-  // its vertices as the body's are.
-  const { lump, patchAt } = show.brawl;
-  if (lump.visible && shown(lump)) {
-    lump.updateMatrixWorld(true);
-    part("lump", lump, 400);
-  }
-  if (ch.bruise?.visible && shown(ch.bruise)) {
-    const pos = ch.bruise.geometry.attributes.position;
+  // What a blow leaves on the body: a bruise is skin of its own, measured at each of its vertices as the body's are.
+  for (const [bi, bruise] of ch.bruises.entries()) {
+    if (!bruise.visible || !shown(bruise)) continue;
+    const patchAt = show.bruised[bi];
+    const pos = bruise.geometry.attributes.position;
     let min = 1e9,
       max = -1e9,
       fmin = 1e9,
@@ -180,7 +176,7 @@ export function measure() {
     }
     // How far the middle of the bruise lies from the point that was hit, along the skin (what is left of the distance after the lift).
     const row = { part: "bruise", gap: min, out: max, tilt: 0, sd: 0, press: ch.u.uPush.value.w, slide: 0, fmin, fmax };
-    if ("p" in patchAt) {
+    if (patchAt) {
       const hit = ch.dent(ch.skin(patchAt.p[0], patchAt.p[1], patchAt.p[2], new V3()));
       v.fromBufferAttribute(pos, 0);
       const c = ch.dent(ch.skin(v.x, v.y, v.z, v));
@@ -285,7 +281,7 @@ export function judge(row) {
     if (p === "arm" && row.bend > 140) add("bend", row.bend);
     if (p === "leg" && row.fb < 0.5 && row.bend > 155) add("bend", row.bend);
     // Standing: the foot on the ground it was sent to. Blows fling the body and a beetle lies on its back, a long petting melts it: by design.
-    const flung = /^(crit|lump|bruise|motion:beetle|pet:long)/.test(row.a);
+    const flung = /^(crit|bruise|motion:beetle|pet:long)/.test(row.a);
     if (p === "leg" && row.fb < 0.5 && Math.abs(row.fy) < 0.03 && !row.press && !flung && Math.abs(row.foot) > 0.12)
       add("foot", Math.abs(row.foot));
   }

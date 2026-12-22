@@ -188,11 +188,3 @@ export function glove(s: number) {
   add(g, new CylinderGeometry(0.18, 0.2, 0.15, 48), soft("#ffffff"), [0, -0.25, 0]);
   return g;
 }
-
-/** A swelling on the head. */
-export function swelling() {
-  const g = new Group();
-  add(g, ball, soft("#ff8c86", 0.35), [0, 0.02, 0], [0.2, 0.23, 0.2]);
-  add(g, ball, soft("#ffd0c9", 0.35), [-0.06, 0.15, 0.08], [0.06, 0.07, 0.05]);
-  return g;
-}

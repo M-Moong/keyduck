@@ -504,7 +504,6 @@ export function mountDevPanel(h: DevHooks) {
               for (let i = 0; i < 8; i++) later(i * 220, () => blow(show, "hand", "hit", { x: i % 2 ? 0.5 : -0.5 }));
             }),
         ],
-        ["lump", "머리에 혹", () => hit("hammer", "crit", { y: 0.8 }, 6000)],
         ["bruise", "몸에 멍", () => hit("hand", "crit", { y: -0.3 }, 6000)],
         [
           "typinghit",

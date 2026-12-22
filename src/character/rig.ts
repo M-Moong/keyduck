@@ -28,7 +28,7 @@ import {
 } from "three";
 import type { Own } from "./look";
 import { stickerShape } from "./sticker";
-import { BRUISE, lay, shrink } from "./bruise";
+import { BRUISE, lay } from "./bruise";
 import { bodySdf, CHARS, H, plainSdf, type BodyId, type CharSpec } from "./chars";
 import { geometry } from "./scene";
 import { clamp, grad, lerp, march, smooth, type P3, type Sdf, type Shape } from "./sdf";
@@ -849,9 +849,9 @@ export class Character {
     );
   }
 
-  /** The bruise a blow leaves: skin of its own on the body, shown while `stick` lays it. */
-  bruise?: Mesh<BufferGeometry, MeshPhysicalMaterial>;
-  private stuck: { p: P3; n: P3; laid: Float32Array; k: number } | null = null;
+  /** The bruises blows have left: each is skin of its own on the body, shown while `stick` lays it. */
+  bruises: Mesh<BufferGeometry, MeshPhysicalMaterial>[] = [];
+  private stuck: { p: P3; n: P3; scale: number }[] = [];
 
   // Made when first needed: only a blow leaves one.
   private makeBruise() {
@@ -861,13 +861,15 @@ export class Character {
         attrs: {
           position: { data: new Float32Array(n), size: 3 },
           normal: { data: new Float32Array(n), size: 3 },
-          color: { data: BRUISE.colors, size: 3 },
+          color: { data: BRUISE.colors, size: 4 },
           aLimb: { data: new Float32Array(n), size: 3 },
         },
         index: BRUISE.index,
       },
       new MeshPhysicalMaterial({
         vertexColors: true,
+        transparent: true,
+        depthWrite: false,
         roughness: 0.55,
         clearcoat: 0.5,
         clearcoatRoughness: 0.25,
@@ -875,25 +877,22 @@ export class Character {
         polygonOffsetFactor: -2,
       }),
     );
-    return (this.bruise = mesh);
+    this.bruises.push(mesh);
+    return mesh;
   }
 
-  /** Lays the bruise on the skin at `p`, facing `n` (as modelled), `k` of its size; it follows the body from there. */
-  stick(p: P3, n: P3, k: number) {
-    const bruise = this.bruise ?? this.makeBruise();
+  /** Lays bruise `i` on the skin at `p`, facing `n` (as modelled), `scale` of its usual size and `opacity` deep; it follows the body from there. */
+  stick(i: number, p: P3, n: P3, scale: number, opacity: number) {
+    while (this.bruises.length <= i) this.makeBruise();
+    const bruise = this.bruises[i];
     bruise.visible = true;
-    const was = this.stuck;
-    if (was && was.k === k && was.p.every((a, i) => a === p[i]) && was.n.every((a, i) => a === n[i])) return;
+    bruise.material.opacity = opacity;
+    const was = this.stuck[i];
+    if (was && was.scale === scale && was.p.every((a, k) => a === p[k]) && was.n.every((a, k) => a === n[k])) return;
     const { position, normal } = bruise.geometry.attributes;
-    let laid = was?.laid;
-    if (!laid || !was!.p.every((a, i) => a === p[i]) || !was!.n.every((a, i) => a === n[i])) {
-      laid = new Float32Array(BRUISE.count * 3);
-      lay(this.plain, p, n, laid, normal.array as Float32Array);
-      normal.needsUpdate = true;
-    }
-    shrink(laid, p, n, k, position.array as Float32Array);
-    position.needsUpdate = true;
-    this.stuck = { p, n, laid, k };
+    lay(this.plain, p, n, scale, position.array as Float32Array, normal.array as Float32Array);
+    position.needsUpdate = normal.needsUpdate = true;
+    this.stuck[i] = { p, n, scale };
   }
 
   /** No face at all, for the pictures that get one drawn on later (tools/render.ts). */

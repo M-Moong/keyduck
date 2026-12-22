@@ -40,7 +40,6 @@ const POSES = [
   ...[0, 1, 2].map((v) => [`getup:${v}`, [1.2]]),
   // 0.7 s of a critical is slow motion: these are looked at that much later.
   ...["hand", "hammer", "cap", "rubber", "plunger"].map((w) => [`crit:${w}`, [2.9]]),
-  ["lump", [3.2]],
   ["bruise", [3.2]],
   ["motion:gone", [3]],
   ...rests,

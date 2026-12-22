@@ -92,6 +92,8 @@ export class Show {
   petTool = false;
   /** The marks this character carries: kept for each apart, over days and restarts. */
   marked: wounds.Wound[] = [];
+  /** Where blows left a bruise: kept like the marks, until a treatment takes them off. */
+  bruised: wounds.Bruise[] = [];
   /** How swollen the hands are, from keyboard downs: apart from the marks. */
   swell: wounds.Swell = wounds.CALM;
   private fresh: wounds.Spot | null = null;
@@ -223,6 +225,7 @@ export class Show {
     this.brawl.reset();
     this.fresh = null;
     this.marked = wounds.load(storage(), ch.id);
+    this.bruised = wounds.loadBruises(storage(), ch.id);
     this.marks.set(this.marked);
     this.loadSwell();
     if (this.full || this.id === "sleep" || MOTIONS[this.id].group === "hurt") this.home();
@@ -348,6 +351,12 @@ export class Show {
     this.marks.set(next, this.fresh);
   }
 
+  /** A hard blow at `p` (facing `n`) leaves a bruise, or deepens the one there. */
+  bruise(p: number[], n: number[]) {
+    this.bruised = wounds.bruise(this.bruised, p, n);
+    wounds.saveBruises(storage(), this.ch.id, this.bruised);
+  }
+
   // The marks go one by one as the treatment works; the record is cleared only when it is done.
   private mend(b: Blown) {
     if (!b.cure || b.hand || this.elsewhere || this.patient !== this.ch.id) return;
@@ -376,8 +385,9 @@ export class Show {
       this.brawl.onReport?.({ type: "healed", hand: true });
       return;
     }
-    this.marked = [];
+    this.marked = this.bruised = [];
     wounds.save(storage(), this.ch.id, this.marked);
+    wounds.saveBruises(storage(), this.ch.id, this.bruised);
     this.marks.set(this.marked);
     this.ch.kick("s", 3.5);
     this.fx.party(36);
@@ -514,6 +524,7 @@ export class Show {
     return {
       who: this.ch.id,
       marked: this.marked,
+      bruised: this.bruised,
       swell: this.swell,
       fresh: this.fresh,
       patient: this.patient,
@@ -526,7 +537,9 @@ export class Show {
   restore(s: ReturnType<Show["snapshot"]>) {
     if (s.who !== this.ch.id) return this.reload();
     this.marked = s.marked;
+    this.bruised = s.bruised;
     wounds.save(storage(), this.ch.id, s.marked);
+    wounds.saveBruises(storage(), this.ch.id, s.bruised);
     // One just made shows as it gets up, as it does where it was made.
     this.fresh = s.fresh;
     this.mended = 0;
@@ -543,6 +556,7 @@ export class Show {
   /** The marks as last saved: another window may have added or taken off some. */
   reload() {
     this.marked = wounds.load(storage(), this.ch.id);
+    this.bruised = wounds.loadBruises(storage(), this.ch.id);
     this.marks.set(this.marked);
     this.loadSwell();
     if (this.id === "gone" && !this.full) this.home();

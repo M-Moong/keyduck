@@ -15,6 +15,7 @@ function landed([px, py, weapon, style, size]) {
   const { brawl } = show;
   show.home();
   brawl.reset();
+  show.bruised = [];
   const at = show.locate(px, py);
   const random = Math.random;
   Math.random = () => 0.5; // no critical, no dodge
@@ -81,6 +82,7 @@ function bruised([px, py, size]) {
   const { brawl } = show;
   show.home();
   brawl.reset();
+  show.bruised = [];
   const at = show.locate(px, py);
   const random = Math.random;
   Math.random = () => 0; // the critical
@@ -94,15 +96,14 @@ function bruised([px, py, size]) {
   for (let i = 0; i < 120; i++) show.step(1 / 60);
   Math.random = random;
   show.draw();
-  const old = "x" in brawl.patchAt;
   // The middle of the bruise: its first vertex, where the skin has it now.
   const { ch } = show;
-  const m = ch.bruise.geometry.attributes.position;
+  const m = ch.bruises[0].geometry.attributes.position;
   const v = ch.dent(ch.skin(m.getX(0), m.getY(0), m.getZ(0), ch.bodyPoint(0, 0, 0))).project(show.st.cam);
   const { width, height } = show.frame;
   const sx = ((v.x + 1) / 2) * width;
   const sy = ((1 - v.y) / 2) * height;
-  return { old, press, shown: !!ch.bruise?.visible, off: Math.hypot(sx - px, sy - py) / size, p: brawl.patchAt.p };
+  return { press, shown: !!ch.bruises[0]?.visible, off: Math.hypot(sx - px, sy - py) / size, p: show.bruised[0].p };
 }
 
 test("a critical leaves its bruise where it landed, at the five sizes", async ({ page }) => {
@@ -118,7 +119,7 @@ test("a critical leaves its bruise where it landed, at the five sizes", async ({
     });
     for (const [spot, [dx, dy]] of Object.entries(SPOTS)) {
       const r = await page.evaluate(bruised, [c[0] + dx * size, c[1] + dy * size, size]);
-      expect([size, spot, r.old, r.shown]).toEqual([size, spot, false, true]);
+      expect([size, spot, r.shown]).toEqual([size, spot, true]);
       expect(r.off, `${size} ${spot}`).toBeLessThan(0.25);
       expect(r.p, `${size} ${spot} bruise on the press`).toEqual(r.press); // the same point as the press, and the blow
     }
@@ -146,6 +147,7 @@ function deepest([px, py]) {
   const { brawl } = show;
   show.home();
   brawl.reset();
+  show.bruised = [];
   const at = show.locate(px, py);
   const random = Math.random;
   Math.random = () => 0;
