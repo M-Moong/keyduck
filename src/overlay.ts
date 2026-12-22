@@ -94,7 +94,7 @@ export async function shareStage<Extra>(label: string, stage: Stage, page: Page<
 /** What the right click menu shows and does; read again each time it opens. */
 export interface MenuSpec {
   words: { items: string; screen: string; size: string; bubble: string; settings: string; hide: string };
-  /** id, emoji, name */
+  /** id, icon (svg markup), name */
   tools: [string, string, string][];
   tool: string;
   /** Percent of the largest size, `SIZE_MIN` to `SIZE_MAX` */
@@ -213,10 +213,10 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
     tools.setAttribute("role", "group");
     tools.setAttribute("aria-label", m.words.items);
     tools.append(
-      ...m.tools.map(([id, emoji, name]) => {
+      ...m.tools.map(([id, icon, name]) => {
         const b = document.createElement("button");
         b.type = "button";
-        b.textContent = emoji;
+        b.innerHTML = icon;
         b.setAttribute("aria-label", name);
         b.setAttribute("aria-pressed", String(id === m.tool));
         b.onfocus = () => showTip(b);

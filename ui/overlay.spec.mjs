@@ -132,9 +132,11 @@ test("a right click opens the menu, with the size bar at its middle step", async
   await expect(menu.locator('input[type="range"]')).toHaveValue("50");
   await expect(menu.locator(".omenu-pct")).toHaveText("50%");
   await expect(menu.locator('[aria-checked="true"]')).toHaveCount(1); // the bubble
-  // The tools are one row of emoji buttons with no words; the name is the label and the tooltip.
+  // The tools are one row of line icon buttons with no words or emoji; the name is the label and the tooltip.
   const tools = menu.locator(".omenu-tools button");
-  await expect(tools).toHaveText(["✋", "🔨", "⌨️", "🦆", "🪠", "💗"]);
+  await expect(tools).toHaveText(["", "", "", "", "", ""]);
+  await expect(tools.locator("svg")).toHaveCount(6);
+  expect(new Set(await tools.evaluateAll((bs) => bs.map((b) => b.innerHTML))).size).toBe(6);
   await expect(tools.nth(3)).toHaveAttribute("aria-label", "고무 오리");
   expect(new Set(await tools.evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().top))).size).toBe(1);
   await expect(menu.locator('.omenu-tools [aria-pressed="true"]')).toHaveCount(1);

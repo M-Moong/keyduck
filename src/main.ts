@@ -39,6 +39,7 @@ import { Stage } from "./character/stage";
 import { STILLS } from "./character/still";
 import { Maker } from "./own";
 import { bindOverlay, holding, OVERLAY, shareStage } from "./overlay";
+import { TOOL_ICON } from "./tool-icons";
 import {
   greetings,
   FALLEN_LINES,
@@ -535,7 +536,6 @@ function showTab(hits: boolean) {
 
 const WEAPON_KEY = "weapon"; // remembered in this window only
 const TOOLS = [...WEAPONS, "pet"] as const;
-const TOOL_EMOJI = { hand: "✋", hammer: "🔨", cap: "⌨️", rubber: "🦆", plunger: "🪠", pet: "💗" };
 function chooseWeapon(w: (typeof TOOLS)[number], tell = true) {
   const changed = stage.tool !== w;
   stage.tool = w;
@@ -1344,7 +1344,7 @@ async function init() {
           settings: t("menuSettings"),
           hide: t("menuHide"),
         },
-        tools: TOOLS.map((w) => [w, TOOL_EMOJI[w], t(w === "pet" ? "petHand" : w)]),
+        tools: TOOLS.map((w) => [w, TOOL_ICON[w], t(w === "pet" ? "petHand" : w)]),
         tool: savedWeapon(),
         size: settings.overlay_size,
         bubble: settings.overlay_bubble,
