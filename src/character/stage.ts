@@ -2,14 +2,14 @@
 // Draws only while the window can be seen. Without WebGL, or after losing it, the still picture stays.
 import type { Walls } from "./motions";
 import type { Report } from "./brawl";
-import { CARE_FROM, DOWN_S, REVIVE_S, VISIT_FROM } from "./wounds";
+import { CARE_FROM, DOWN_S, HAND_CARE, HAND_S, REVIVE_S, VISIT_FROM } from "./wounds";
 
 const CARES = 10; // ways of looking after itself, as in rest.ts
 import type { CharId, MeshId } from "./chars";
 import type { Weapon } from "./hit";
 import { meshOf, type Look } from "./look";
 import type { Character } from "./rig";
-import { HAND_CARE, HAND_S, type Blown } from "./rest";
+import type { Blown } from "./rest";
 import type { Shape } from "./sdf";
 import type { Show } from "./show";
 import { Still } from "./still";

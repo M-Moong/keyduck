@@ -7,6 +7,8 @@ const host = process.env.TAURI_DEV_HOST;
 export default defineConfig(() => ({
   // Three pages: the main window, the menu bar panel and the milestone toast.
   build: {
+    // The 3D chunk (three.js) is loaded after the first screen is up, so its size is no news.
+    chunkSizeWarningLimit: 700,
     rollupOptions: {
       input: { main: "index.html", panel: "panel.html", toast: "toast.html" },
     },

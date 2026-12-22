@@ -42,7 +42,7 @@ import { purified, REVIVED_AT, Revive } from "./revive";
 import type { Character, Pose } from "./rig";
 import { clamp, grad, lerp, march, smooth } from "./sdf";
 import { CURE_AT, Visit } from "./visit";
-import { CARE_FROM, DOWN_S, REVIVE_S, VISIT_FROM } from "./wounds";
+import { CARE_FROM, DOWN_S, HAND_CARE, HAND_S, REVIVE_S, VISIT_FROM } from "./wounds";
 
 export interface Blown {
   boom: boolean;
@@ -55,10 +55,7 @@ export interface Blown {
   hand?: boolean; // the hands in iced water: only the swelling goes, not the marks
 }
 
-/** The care for swollen hands: its own, never picked for the marks (stage.ts counts the others). */
-export const HAND_CARE = 10;
 const TREAT = 20; // seconds of a treatment's clock, which starts at `careFrom`
-export const HAND_S = 3; // the iced water: dip, cool off, hands out
 const long = (b: Pick<Blown, "cure" | "revive" | "hand">) =>
   b.revive ? REVIVE_S : b.hand ? HAND_S : b.cure ? TREAT : DOWN_S;
 const POP = 1; // the moment it bursts

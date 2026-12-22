@@ -29,6 +29,9 @@ export const AMBULANCE_AT = 10;
 /** Seconds down after a full gauge (REST in rage.rs); a KO by hitting is shorter (DOWN in hit.ts), and seconds a revival takes. */
 export const DOWN_S = 10;
 export const REVIVE_S = 9.5;
+/** The care for swollen hands: its own, never picked for the marks (stage.ts counts the others). */
+export const HAND_CARE = 10;
+export const HAND_S = 3; // the iced water: dip, cool off, hands out
 /** Seconds into a rest at which the doctor's visit starts: the ambulance goes straight there. */
 export const VISIT_FROM = 4.2;
 /** And at which the looking after itself starts when no blow-up came before: the first-aid kit goes straight there. */
