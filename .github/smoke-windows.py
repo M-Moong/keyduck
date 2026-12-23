@@ -350,6 +350,8 @@ def settings_and_toast(window):
     check(wait(lambda: in_window(window)[2] > width + 100, 10), "the gear opens the settings panel")
     time.sleep(2)
     x, y, width, height = in_window(window)
+    click_at(x + width - 83, y + 89)  # the "General" tab, where the test notification is
+    time.sleep(1)
     shot("5-settings")
     # The rows are taller than the window: the test button is clicked with the page scrolled to its end.
     user32.SetCursorPos(x + width - 200, y + height // 2)
@@ -508,8 +510,10 @@ try:
     dx, dy, dw, _ = in_window(window)
     click_at(dx + dw - 172, dy + 37)  # "On-screen character" button
     check(wait(lambda: not overlay_window(app.pid), 10), "the button takes the character off the desktop")
+    shot("2b-character-off")
     click_at(dx + dw - 172, dy + 37)
     check(wait(lambda: overlay_window(app.pid), 10), "and brings it back")
+    shot("2c-character-back")
     other = subprocess.Popen(["notepad.exe"])
     time.sleep(3)
     notepad = user32.FindWindowW("Notepad", None)
