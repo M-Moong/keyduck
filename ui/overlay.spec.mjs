@@ -690,3 +690,39 @@ for (const [name, box] of Object.entries(BOXES)) {
     }
   });
 }
+
+for (const scheme of ["dark", "light"])
+  test(`menu text rows stay readable on hover, hot and focus in the ${scheme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await overlay(page);
+    await page.mouse.click(MID.x, MID.y, { button: "right" });
+    const rows = page.locator("#omenu > button");
+    await expect(rows).toHaveCount(3);
+    const lum = (c) => {
+      const [r, g, b] = c
+        .match(/[\d.]+/g)
+        .slice(0, 3)
+        .map((v) => {
+          v /= 255;
+          return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        });
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = async (row) => {
+      const [fg, bg] = await row.evaluate((b) => [getComputedStyle(b).color, getComputedStyle(b).backgroundColor]);
+      const [a, z] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+      return (a + 0.05) / (z + 0.05);
+    };
+    for (let i = 0; i < 3; i++) {
+      const row = rows.nth(i);
+      await row.hover();
+      await expect.poll(() => ratio(row)).toBeGreaterThanOrEqual(4.5);
+      await page.mouse.move(MID.x, 2); // off the menu
+      await row.evaluate((b) => b.classList.add("hot"));
+      await expect.poll(() => ratio(row)).toBeGreaterThanOrEqual(4.5);
+      await row.evaluate((b) => (b.classList.remove("hot"), b.focus()));
+      await page.keyboard.press("Shift+Tab");
+      await row.focus();
+      await expect.poll(() => ratio(row)).toBeGreaterThanOrEqual(4.5);
+    }
+  });

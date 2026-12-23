@@ -2543,8 +2543,9 @@ number-flow {
   display: block;
   margin: 0 auto;
 }
-/* The highlight is light in both themes, so the line goes dark on it. */
-.omenu .omenu-tools button:is([aria-pressed="true"], :hover, .hot, :focus-visible) {
+/* The highlight is light in both themes, so the text and line go dark on it. */
+.omenu button:is(:hover, .hot, :focus-visible),
+.omenu .omenu-tools button[aria-pressed="true"] {
   color: #17392b;
 }
 .omenu .omenu-tools button[aria-pressed="true"] {
