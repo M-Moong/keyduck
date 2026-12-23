@@ -726,3 +726,72 @@ for (const scheme of ["dark", "light"])
       await expect.poll(() => ratio(row)).toBeGreaterThanOrEqual(4.5);
     }
   });
+
+// The window at the largest size, which the backend holds while the menu is open (overlay.rs place).
+const FRAME = { width: 470, height: 600 };
+const walls = { left: 80, right: 80, top: 86, bottom: 80 };
+const SPOTS = {
+  middle: { left: 700, right: 700, top: 500, bottom: 500 },
+  left: { ...roomy, left: walls.left, walls: [true, false, false, false] },
+  right: { ...roomy, right: walls.right, walls: [false, true, false, false] },
+  top: { ...roomy, top: walls.top, walls: [false, false, true, false] },
+  bottom: { ...roomy, bottom: walls.bottom, walls: [false, false, false, true] },
+  "top left": { ...roomy, left: walls.left, top: walls.top, walls: [true, false, true, false] },
+  "top right": { ...roomy, right: walls.right, top: walls.top, walls: [false, true, true, false] },
+  "bottom left": { ...roomy, left: walls.left, bottom: walls.bottom, walls: [true, false, false, true] },
+  "bottom right": { ...roomy, right: walls.right, bottom: walls.bottom, walls: [false, true, false, true] },
+};
+
+for (const [spot, room] of Object.entries(SPOTS)) {
+  test(`the menu stays where it is on the screen while the size bar runs to the largest and back (${spot})`, async ({
+    page,
+  }) => {
+    await overlay(page);
+    await emit(page, "overlay-room", { ...room, size: 35 });
+    await page.mouse.click(MID.x, MID.y, { button: "right" });
+    // The backend is told, and holds the window at the largest frame around the same middle.
+    expect(await sent(page, "overlay_menu")).toEqual([{ on: true }]);
+    await page.setViewportSize(FRAME);
+    // The menu is drawn from the window's middle, which is where the character stays: that is its place on the screen.
+    const fromMiddle = () =>
+      page.evaluate(() => {
+        const r = document.getElementById("omenu").getBoundingClientRect();
+        return [r.left - innerWidth / 2, r.top - innerHeight / 2];
+      });
+    const first = await fromMiddle();
+    const bar = page.locator("#omenu input");
+    for (const percent of [100, 10, 55, 10]) {
+      await bar.fill(String(percent));
+      await emit(page, "overlay-room", { ...room, size: (350 * percent) / 100 });
+      const [dx, dy] = (await fromMiddle()).map((v, i) => v - first[i]);
+      expect(Math.abs(dx)).toBeLessThan(1e-6);
+      expect(Math.abs(dy)).toBeLessThan(1e-6);
+      const stage = await rectOf(page, "#stage");
+      expect([stage.l + stage.w / 2, stage.t + stage.h / 2]).toEqual([FRAME.width / 2, FRAME.height / 2]);
+    }
+    expect(await sent(page, "overlay_menu")).toEqual([{ on: true }]);
+  });
+}
+
+test("every way the menu closes tells the backend to let the window go", async ({ page }) => {
+  await overlay(page);
+  const menu = page.locator("#omenu");
+  const ways = {
+    "an item": () => menu.getByText("말풍선 보이기").click(),
+    "a tool": () => menu.locator(".omenu-tools button").first().click(),
+    "a click outside": () => page.mouse.click(5, 5),
+    Esc: () => page.keyboard.press("Escape"),
+    "the pointer leaving the window": () => emit(page, "overlay-cursor", null),
+    hiding: () => menu.getByText("오버레이 숨기기").click(),
+  };
+  let n = 0;
+  for (const close of Object.values(ways)) {
+    await page.mouse.click(MID.x, MID.y, { button: "right" });
+    await expect(menu).toBeVisible();
+    await close();
+    await expect(menu).toBeHidden();
+    n += 1;
+    expect(await sent(page, "overlay_menu")).toHaveLength(2 * n);
+    expect((await sent(page, "overlay_menu")).at(-1)).toEqual({ on: false });
+  }
+});

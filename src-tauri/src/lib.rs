@@ -1110,6 +1110,7 @@ pub fn run() {
             overlay::overlay_seen,
             overlay::overlay_drag,
             overlay::overlay_resting,
+            overlay::overlay_menu,
             overlay::overlay_settings
         ])
         .build(tauri::generate_context!())

@@ -165,6 +165,7 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
     if (box.hidden) return;
     box.hidden = true;
     box.replaceChildren();
+    void invoke("overlay_menu", { on: false });
     hot = null;
     if (hand) void invoke("overlay_hand", { on: (hand = false) });
     probe();
@@ -260,6 +261,8 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
     const hi = [x1, y1];
     box.style.maxHeight = `${hi[1] - lo[1] - 2 * gap}px`;
     box.hidden = false;
+    // The window keeps its size and place while the menu is open (overlay.rs place), so the size bar cannot move it.
+    void invoke("overlay_menu", { on: true });
     const place = (at: number, size: number, min: number, max: number) =>
       Math.max(min + gap, Math.min(at + size > max - gap ? at - size : at, max - gap - size));
     const mx = place(x, box.offsetWidth, lo[0], hi[0]);

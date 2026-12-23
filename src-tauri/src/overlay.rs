@@ -77,6 +77,55 @@ fn window_pt(size: u32) -> (f64, f64) {
     )
 }
 
+/// Where the window goes: the middle it is on (`shown`), its size in points and its top left corner.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Placed {
+    /// The character's place, kept whole on screen; what is remembered.
+    kept: (i32, i32),
+    shown: (i32, i32),
+    window: (f64, f64),
+    origin: (i32, i32),
+}
+
+/// The window around the character at `wanted`. While the menu is open (`menu`) the window is the frame of the
+/// largest size and, once it has been placed (`held`), stays on the middle it had: the menu is drawn from that middle,
+/// so it does not move whatever the size bar does. The character may then reach past the edge until the menu closes.
+fn place(
+    displays: &[Display],
+    wanted: (i32, i32),
+    size: u32,
+    resting: bool,
+    menu: bool,
+    held: Option<(i32, i32)>,
+) -> Option<Placed> {
+    let side = box_pt(size);
+    let (kept, shown) = match held.filter(|_| menu) {
+        Some(held) => (wanted, held),
+        None => {
+            let kept = keep_inside(displays, wanted, side, REACH)?;
+            // Moved in while resting, without moving the place it was left at.
+            let shown = if resting {
+                keep_inside(displays, kept, side, RESTING)?
+            } else {
+                kept
+            };
+            (kept, shown)
+        }
+    };
+    let display = nearest(displays, shown)?;
+    let window = window_pt(if menu { *PERCENTS.end() } else { size });
+    let origin = (
+        shown.0 - (window.0 * display.per_pt / 2.0).round() as i32,
+        shown.1 - (window.1 * display.per_pt / 2.0).round() as i32,
+    );
+    Some(Placed {
+        kept,
+        shown,
+        window,
+        origin,
+    })
+}
+
 /// From the character's middle to the edges of the work area, in points: the page turns the bubble and the kit
 /// to the side that has room.
 #[derive(Clone, Copy, PartialEq, Serialize)]
@@ -97,6 +146,8 @@ struct Inner {
     room: Option<Room>,
     drag: bool,
     resting: bool,
+    /// The right click menu is open: the window is held (`place`).
+    menu: bool,
     /// The dashboard's page is drawing: not when other windows cover it, though it is still on screen then.
     seen: bool,
 }
@@ -112,6 +163,7 @@ impl Overlay {
             room: None,
             drag: false,
             resting: false,
+            menu: false,
             seen: true,
         }))
     }
@@ -176,6 +228,13 @@ pub fn overlay_drag(overlay: State<'_, Overlay>, on: bool) {
 #[tauri::command]
 pub fn overlay_resting(overlay: State<'_, Overlay>, on: bool) {
     overlay.0.lock().unwrap().resting = on;
+}
+
+/// The right click menu is open or closed. While it is open the window keeps its size and place, so that the menu
+/// does not move when the size bar changes the character.
+#[tauri::command]
+pub fn overlay_menu(overlay: State<'_, Overlay>, on: bool) {
+    overlay.0.lock().unwrap().menu = on;
 }
 
 /// "Open settings" in the character's menu, which the page draws itself.
@@ -436,8 +495,10 @@ struct Loop {
     centre: Option<(i32, i32)>,
     /// Pointer minus centre while the character is held.
     grab: Option<(i32, i32)>,
-    /// What the window was last set to: centre and size.
-    placed: Option<((i32, i32), u32)>,
+    /// What the window was last set to: centre and the size of its frame.
+    placed: Option<((i32, i32), (f64, f64))>,
+    /// The middle the window is held on while the menu is open.
+    held: Option<(i32, i32)>,
     shown: bool,
     pointer: Option<(f64, f64)>,
 }
@@ -459,9 +520,16 @@ pub fn spawn(app: AppHandle) {
 fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
     let overlay = app.state::<Overlay>();
     let window = app.get_webview_window(LABEL).ok_or("the window is missing")?;
-    let (enabled, size, drag, resting, seen) = {
+    let (enabled, size, drag, resting, menu, seen) = {
         let inner = overlay.0.lock().unwrap();
-        (inner.enabled, inner.size, inner.drag, inner.resting, inner.seen)
+        (
+            inner.enabled,
+            inner.size,
+            inner.drag,
+            inner.resting,
+            inner.menu,
+            inner.seen,
+        )
     };
     let holder = if enabled && !(seen && on_screen(app, "main")) {
         LABEL
@@ -486,6 +554,7 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
             }
             at.signature = signature;
             at.placed = None;
+            at.held = None;
         }
         at.displays = displays;
         at.read = Some(Instant::now());
@@ -496,7 +565,12 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
         if std::mem::take(&mut at.shown) {
             os::hide(&window).map_err(|e| e.to_string())?;
             overlay.0.lock().unwrap().drag = false;
+            overlay.0.lock().unwrap().menu = false;
             at.grab = None;
+            at.held = None;
+            // The page closes a menu that was left open.
+            at.pointer = None;
+            let _ = app.emit_to(LABEL, "overlay-cursor", None::<(f64, f64)>);
         }
         return Ok(HIDDEN);
     }
@@ -520,29 +594,35 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
     } else {
         before
     };
-    let centre = keep_inside(&at.displays, wanted, side, REACH).ok_or("no display found")?;
-    at.centre = Some(centre);
+    let Placed {
+        kept,
+        shown: centre,
+        window: (w, h),
+        origin,
+    } = place(&at.displays, wanted, size, resting, menu, at.held).ok_or("no display found")?;
+    at.centre = Some(kept);
+    at.held = menu.then_some(centre);
     // Let go: the place is kept.
     if !drag && at.grab.take().is_some() {
-        save_place(app, &at.signature, centre);
+        save_place(app, &at.signature, kept);
     }
 
-    // Moved in while resting, without moving the place it was left at.
-    let centre = if resting {
-        keep_inside(&at.displays, centre, side, RESTING).ok_or("no display found")?
-    } else {
-        centre
-    };
     let display = nearest(&at.displays, centre).ok_or("no display found")?;
-    let (w, h) = window_pt(size);
-    let origin = (
-        centre.0 - (w * display.per_pt / 2.0).round() as i32,
-        centre.1 - (h * display.per_pt / 2.0).round() as i32,
-    );
-    if at.placed.as_ref() != Some(&(centre, size)) {
-        window.set_size(LogicalSize::new(w, h)).map_err(|e| e.to_string())?;
-        panel::move_to(&window, origin.0, origin.1)?;
-        at.placed = Some((centre, size));
+    if at.placed != Some((centre, (w, h))) {
+        // Both in one turn of the main thread, so that no frame shows the new size at the old corner.
+        let target = window.clone();
+        window
+            .run_on_main_thread(move || {
+                let moved = target
+                    .set_size(LogicalSize::new(w, h))
+                    .map_err(|e| e.to_string())
+                    .and_then(|()| panel::move_to(&target, origin.0, origin.1));
+                if let Err(e) = moved {
+                    eprintln!("overlay: {e}");
+                }
+            })
+            .map_err(|e| e.to_string())?;
+        at.placed = Some((centre, (w, h)));
     }
     let room = room(&at.displays, display, centre, side);
     if overlay.0.lock().unwrap().room.replace(room) != Some(room) {
@@ -560,6 +640,10 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
     let pointer = (local.0 >= 0.0 && local.0 < w && local.1 >= 0.0 && local.1 < h).then_some(local);
     if pointer != at.pointer {
         at.pointer = pointer;
+        if pointer.is_none() {
+            // The page closes the menu then; this keeps the window from staying held if it does not.
+            overlay.0.lock().unwrap().menu = false;
+        }
         if pointer.is_none() && !drag {
             os::click_through(&window, true).map_err(|e| e.to_string())?;
         }
@@ -652,5 +736,93 @@ mod tests {
         assert_eq!(walls(&[a, b], b, (1600, 500)), [false, true, true, true]);
         // Below where the two meet, the taller one's side is open desktop no longer.
         assert_eq!(walls(&[a, b], b, (1600, 1000)), [true, true, true, true]);
+    }
+
+    /// A Windows display in pixels at 150 %, 48 px taskbar.
+    fn win(x: i32, y: i32, w: i32, h: i32) -> Display {
+        Display {
+            bounds: Area { x, y, w, h },
+            work: Area { x, y, w, h: h - 48 },
+            per_pt: 1.5,
+            tray_scale: 1.0,
+        }
+    }
+
+    /// The window's middle on the desktop: the menu is drawn from it, so it is where the menu is.
+    fn middle(p: &Placed, d: &[Display]) -> (f64, f64) {
+        let per_pt = nearest(d, p.shown).unwrap().per_pt;
+        (
+            p.origin.0 as f64 + p.window.0 * per_pt / 2.0,
+            p.origin.1 as f64 + p.window.1 * per_pt / 2.0,
+        )
+    }
+
+    /// The character at the middle, the four edges and the four corners of each work area.
+    fn spots(displays: &[Display]) -> Vec<(i32, i32)> {
+        displays
+            .iter()
+            .flat_map(|d| {
+                let Area { x, y, w, h } = d.work;
+                let (xs, ys) = ([x, x + w / 2, x + w], [y, y + h / 2, y + h]);
+                xs.into_iter()
+                    .flat_map(move |px| ys.into_iter().map(move |py| (px, py)))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_menu_does_not_move_while_the_size_bar_runs_from_smallest_to_largest_and_back() {
+        let layouts = [
+            vec![mac(0, 0, 1512, 982)],
+            vec![mac(0, 0, 1512, 982), mac(1512, 0, 3008, 1692)],
+            vec![win(0, 0, 1920, 1080), win(1920, 0, 3840, 2160)],
+        ];
+        let sizes = (10..=100).step_by(1).chain((10..100).rev());
+        for displays in &layouts {
+            for resting in [false, true] {
+                for at in spots(displays) {
+                    let small = *PERCENTS.start();
+                    // The menu opens: the character is kept whole at the smallest size, and the window is held there.
+                    let kept = keep_inside(displays, at, box_pt(small), REACH).unwrap();
+                    let open = place(displays, kept, small, resting, true, None).unwrap();
+                    let (frame, middle_at) = (open.window, middle(&open, displays));
+                    assert_eq!(frame, window_pt(*PERCENTS.end()));
+                    for size in sizes.clone() {
+                        let p = place(displays, kept, size, resting, true, Some(open.shown)).unwrap();
+                        assert_eq!(
+                            (p.window, middle(&p, displays), p.origin),
+                            (frame, middle_at, open.origin)
+                        );
+                        // The place that is remembered does not change either.
+                        assert_eq!(p.kept, kept);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn without_the_hold_the_window_follows_the_size_at_an_edge() {
+        let displays = [mac(0, 0, 1512, 982)];
+        let corner = (1512, 982);
+        let at = |size| {
+            let kept = keep_inside(&displays, corner, box_pt(size), REACH).unwrap();
+            middle(&place(&displays, kept, size, false, false, None).unwrap(), &displays)
+        };
+        assert_ne!(at(10), at(100));
+    }
+
+    #[test]
+    fn closing_the_menu_fits_the_window_to_the_size_and_keeps_the_character_whole() {
+        let displays = [mac(0, 0, 1512, 982)];
+        let open = place(&displays, (1500, 970), 100, false, true, Some((1479, 940))).unwrap();
+        assert_eq!((open.shown, open.kept), ((1479, 940), (1500, 970)));
+        let closed = place(&displays, open.kept, 100, false, false, None).unwrap();
+        assert_eq!(closed.window, window_pt(100));
+        assert_eq!(
+            Some(closed.shown),
+            keep_inside(&displays, (1500, 970), box_pt(100), REACH)
+        );
+        assert_ne!(closed.shown, open.shown);
     }
 }

@@ -210,6 +210,7 @@ export function installMock(params: URLSearchParams) {
     overlay_seen: note("overlay_seen"),
     overlay_drag: note("overlay_drag"),
     overlay_resting: note("overlay_resting"),
+    overlay_menu: note("overlay_menu"),
     overlay_settings: note("overlay_settings"),
     hide_panel: () => undefined,
     send_test_notification: () =>
