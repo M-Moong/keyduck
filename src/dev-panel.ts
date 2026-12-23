@@ -136,6 +136,12 @@ const FIDGET_NAMES: Record<keyof typeof FIDGETS, string> = {
   back: "뒤돌았다 흘끔",
   angle: "비스듬히 구경",
   squirm: "꼼지락",
+  neck: "목 돌리고 으쓱",
+  rub: "하품하고 눈 비비기",
+  doze: "꾸벅 졸다 깜짝",
+  wrists: "손목 풀기",
+  scratch: "머리 긁적",
+  hum: "앉아서 콧노래",
 };
 const CARE_NAMES = ["반창고", "얼음주머니", "붕대", "링거", "알약", "충전", "파스", "목욕", "죽", "공중 스트레칭"];
 const WEAPON_NAMES: Record<Weapon, string> = {

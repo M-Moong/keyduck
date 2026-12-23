@@ -3128,6 +3128,11 @@ export interface Fidget {
   d: number;
   fn(p: Pose, u: number, c: Cue, side: number): void; // side: -1 or 1, one for the whole fidget
 }
+// 0 to 1 from a to b, back to 0 from c to d.
+const span = (u: number, a: number, b: number, c: number, d: number) => smooth(a, b, u) * smooth(d, c, u);
+// A hand on its way from wherever the motion has it to a place of its own.
+const reachTo = (p: Pose, s: Side, k: number, x: number, y: number, z: number) =>
+  hand(p, s, lerp(p[`h${s}x`], x, k), lerp(p[`h${s}y`], y, k), lerp(p[`h${s}z`], z, k), 1);
 const fidgets = {
   stretch: {
     d: 2.4,
@@ -3304,13 +3309,172 @@ const fidgets = {
       p.wag = sin(c.t * 9) * k;
     },
   },
+  // Rolls the stiffness out of its neck, then lifts its shoulders and lets them drop.
+  neck: {
+    d: 3.2,
+    fn(p, u, _c, side) {
+      const k = span(u, 0.04, 0.2, 0.5, 0.66);
+      const a = smooth(0.06, 0.64, u) * PI * 2;
+      p.bx += side * sin(a) * 0.3 * k;
+      p.bz += cos(a) * 0.24 * k;
+      p.roll -= side * sin(a - 0.5) * 0.07 * k;
+      const up = span(u, 0.62, 0.74, 0.76, 0.83);
+      p.sq += 0.04 * span(u, 0, 0.06, 0.08, 0.16) + 0.13 * up - 0.07 * bump((u - 0.8) / 0.14);
+      p.hLy += 0.45 * up;
+      p.hRy += 0.45 * up;
+      const content = span(u, 0.8, 0.86, 0.92, 0.98);
+      p.open = k > 0.5 || up > 0.5 ? 0 : 1;
+      p.happy = content > 0.5 ? 1 : p.happy;
+      p.mouth = max(p.mouth, 0.3 * content);
+      p.earL = p.earR = -0.3 * k + 0.4 * up;
+    },
+  },
+  // A small yawn, then both paws rub the sleep out of its eyes, and it blinks.
+  rub: {
+    d: 3.4,
+    fn(p, u, c) {
+      const yawn = span(u, 0.02, 0.12, 0.18, 0.28);
+      const k = span(u, 0.2, 0.34, 0.64, 0.76);
+      const f = c.t * 13;
+      p.mouth = max(p.mouth, 0.8 * yawn);
+      p.sq += 0.07 * yawn - 0.05 * k;
+      p.bz += -0.12 * yawn + 0.16 * k;
+      reachTo(p, "L", k, -0.46 + cos(f) * 0.07, 0.98 + sin(f) * 0.09, 1.22);
+      reachTo(p, "R", smooth(0.02, 1, k), 0.46 - cos(f + 1) * 0.07, 0.98 + sin(f + 1) * 0.09, 1.22);
+      const blink = bump((u - 0.77) / 0.07) + bump((u - 0.86) / 0.07);
+      p.open = yawn > 0.6 || k > 0.3 || blink > 0.5 ? 0 : 1 + 0.15 * span(u, 0.92, 0.94, 0.96, 1);
+      p.bx += sin(f * 0.5) * 0.04 * k;
+      p.earL = p.earR = -0.35 * k;
+    },
+  },
+  // Nods off, further each time, wakes with a jolt and looks about as if nothing had happened.
+  doze: {
+    d: 4.6,
+    fn(p, u, c) {
+      const awake = smooth(0.56, 0.6, u);
+      const sink = (0.55 * span(u, 0.04, 0.22, 0.24, 0.32) + smooth(0.28, 0.54, u)) * (1 - awake);
+      p.bz += 0.34 * sink;
+      p.bx += 0.1 * smooth(0.3, 0.54, u) * (1 - awake);
+      p.sq -= 0.07 * sink;
+      p.hLy -= 0.12 * sink;
+      p.hRy -= 0.12 * sink;
+      p.lid = max(p.lid, 0.75 * smooth(0, 0.16, u) * (1 - awake));
+      p.open = sink > 0.75 ? 0 : 1;
+      if (c.pass(2.1, u * 4.6)) c.fx.snore(c.ch.bodyPoint(0.65, 1.5, 0.3));
+      const jolt = span(u, 0.55, 0.59, 0.62, 0.7);
+      stand(p, 0.2 * bump((u - 0.56) / 0.12));
+      p.sq += 0.16 * jolt;
+      p.hLx -= 0.25 * jolt;
+      p.hRx += 0.25 * jolt;
+      p.hLy += 0.5 * jolt;
+      p.hRy += 0.5 * jolt;
+      if (jolt > 0.3) p.open = 1.3;
+      const left = span(u, 0.66, 0.71, 0.75, 0.8);
+      const right = span(u, 0.77, 0.82, 0.87, 0.93);
+      const see = right - left;
+      p.lx = lerp(p.lx, see, max(left, right));
+      p.tw += 0.3 * see;
+      p.bx += 0.08 * see;
+      p.mouth = max(p.mouth, 0.45 * jolt + 0.2 * max(left, right));
+      p.earL = p.earR = -0.4 * sink + 0.7 * jolt;
+    },
+  },
+  // Circles its wrists, pushes its paws out to loosen the fingers, and shakes them out.
+  wrists: {
+    d: 3.2,
+    fn(p, u, c) {
+      const k = span(u, 0.02, 0.16, 0.82, 0.96);
+      const push = span(u, 0.46, 0.57, 0.65, 0.74);
+      const flick = span(u, 0.7, 0.76, 0.82, 0.9);
+      const a = smooth(0.12, 0.5, u) * PI * 4;
+      const r = 0.17 * (1 - push);
+      for (const [s, m] of [
+        ["L", -1],
+        ["R", 1],
+      ] as const) {
+        const x = m * lerp(0.55, 0.14, push) + m * cos(a) * r;
+        const y = 0.62 + 0.12 * push + sin(a) * r + sin(c.t * 34 + m) * 0.12 * flick;
+        reachTo(p, s, k, x, y, 1.3 + 0.35 * push);
+      }
+      p.bz += 0.08 * k - 0.24 * push;
+      p.sq += 0.08 * push;
+      p.ly = lerp(p.ly, -0.6, k * (1 - push));
+      p.open = push > 0.5 ? 0 : p.open;
+      p.mouth = max(p.mouth, 0.35 * push);
+      p.bx += sin(a * 0.5) * 0.07 * k;
+    },
+  },
+  // Scratches its head with one paw, head on one side, puzzling over something.
+  scratch: {
+    d: 2.8,
+    fn(p, u, c, side) {
+      const k = span(u, 0.04, 0.22, 0.74, 0.92);
+      const rub = span(u, 0.22, 0.3, 0.62, 0.7);
+      const f = sin(c.t * 21) * rub;
+      const s = side < 0 ? "L" : "R";
+      reachTo(p, s, k, side * (0.98 + f * 0.07), 1.55 + f * 0.13, 0.95);
+      const tip = smooth(0.1, 0.32, u) * smooth(0.96, 0.78, u);
+      p.bx -= side * 0.26 * tip - f * 0.012;
+      p.roll += side * 0.06 * tip;
+      p.lx = lerp(p.lx, -side * 0.6, tip);
+      p.ly = lerp(p.ly, 0.7, tip);
+      p.brow = max(p.brow, tip);
+      p.browA = lerp(p.browA, -0.8, tip);
+      p.mouth = max(p.mouth, 0.22 * tip);
+      p[s === "L" ? "earL" : "earR"] = -0.5 * rub;
+    },
+  },
+  // Pushes the keyboard aside, sits down and hums, kicking its feet and swaying.
+  hum: {
+    d: 4.6,
+    fn(p, u, c, side) {
+      const k = span(u, 0.02, 0.18, 0.82, 0.98);
+      const on = span(u, 0.16, 0.26, 0.74, 0.84);
+      const beat = c.t * 5.5;
+      sit(p, k);
+      p.kx = side * 1.3 * k;
+      p.kz = lerp(p.kz, -0.15, k);
+      p.ky += bump(k) * 0.5;
+      p.kw = side * 0.6 * k;
+      const l = max(0, sin(beat)) * on,
+        r = max(0, -sin(beat)) * on;
+      p.fLy += l * 0.42;
+      p.fRy += r * 0.42;
+      p.fLp -= l * 0.5;
+      p.fRp -= r * 0.5;
+      reachTo(p, "L", k, -1.15, 0.22, -0.15);
+      reachTo(p, "R", k, 1.15, 0.22, -0.15);
+      p.bx += sin(beat * 0.5 - 0.5) * 0.2 * on;
+      p.roll += sin(beat * 0.5 - 0.9) * 0.06 * on;
+      p.sq += abs(sin(beat)) * 0.04 * on - 0.03 * k;
+      p.happy = on > 0.5 ? 1 : p.happy;
+      p.mouth = max(p.mouth, (0.25 + 0.2 * abs(sin(beat * 2))) * on);
+      p.wag = lerp(p.wag, sin(beat), on);
+    },
+  },
 } satisfies Record<string, Fidget>;
 type FidgetId = keyof typeof fidgets;
 export const FIDGETS: Record<FidgetId, Fidget> = fidgets;
+// Everyday things any of them does.
+const DAILY: FidgetId[] = ["neck", "rub", "doze", "wrists", "scratch", "hum"];
 export const FAVOURITES: Record<CharId, FidgetId[]> = {
-  duck: ["flap", "flap", "tilt", "stretch", "hop", "shake", "peek", "yawn", "profile", "back", "angle", "squirm"],
-  dog: ["shake", "tilt", "tilt", "hop", "stretch", "peek", "yawn", "profile", "back", "angle", "squirm"],
-  cat: ["wash", "wash", "stretch", "yawn", "tilt", "shake", "peek", "profile", "back", "angle", "squirm"],
+  duck: [
+    "flap",
+    "flap",
+    "tilt",
+    "stretch",
+    "hop",
+    "shake",
+    "peek",
+    "yawn",
+    "profile",
+    "back",
+    "angle",
+    "squirm",
+    ...DAILY,
+  ],
+  dog: ["shake", "tilt", "tilt", "hop", "stretch", "peek", "yawn", "profile", "back", "angle", "squirm", ...DAILY],
+  cat: ["wash", "wash", "stretch", "yawn", "tilt", "shake", "peek", "profile", "back", "angle", "squirm", ...DAILY],
 };
 
 /** What it gets up to with the keyboard while it waits, and the ways it goes to sleep. */

@@ -129,3 +129,63 @@ test("with reduced motion it neither plays nor picks a special way to sleep", as
   });
   expect(seen).toEqual(["idle", "sleep"]);
 });
+
+const DAILY = ["neck", "rub", "doze", "wrists", "scratch", "hum"];
+
+test("everyday fidgets start and end in the waiting pose, move smoothly, and give way to a key", async ({ page }) => {
+  const out = await page.evaluate(async (ids) => {
+    const { FIDGETS, FAVOURITES } = await import("/src/character/motions.ts");
+    const { show } = window.__stage;
+    show.sleepAfter = Infinity;
+    show.playNext = Infinity;
+    const run = (id, seconds) => {
+      show.play("idle");
+      window.__run(1);
+      show.fid = { ...FIDGETS[id], t: 0, side: 1 };
+      let last = { ...show.pose },
+        jump = 0,
+        moved = 0;
+      window.__run(seconds, (s) => {
+        for (const k of ["hLy", "hRy", "hRx", "bx", "bz", "y", "fLy", "kx"]) {
+          const d = Math.abs(s.pose[k] - last[k]);
+          jump = Math.max(jump, d);
+          moved += d;
+        }
+        last = { ...s.pose };
+      });
+      return { jump, moved };
+    };
+    return Object.values(ids).map((id) => {
+      const whole = run(id, FIDGETS[id].d + 0.5);
+      const over = !show.fid && Math.abs(show.pose.hRy - 0.34) < 0.1 && Math.abs(show.pose.kx) < 0.05;
+      run(id, FIDGETS[id].d / 2);
+      show.keys(1, 1);
+      window.__run(1);
+      return {
+        id,
+        ...whole,
+        over,
+        cut: !show.fid && show.id !== "idle",
+        all: Object.values(FAVOURITES).every((f) => f.includes(id)),
+      };
+    });
+  }, DAILY);
+  for (const o of out) {
+    expect(o.moved, o.id).toBeGreaterThan(1);
+    expect(o.jump, o.id).toBeLessThan(0.3); // in a 30th of a second
+    expect([o.over, o.cut, o.all], o.id).toEqual([true, true, true]);
+  }
+});
+
+test("with reduced motion none of them starts by itself", async ({ page }) => {
+  const seen = await page.evaluate(() => {
+    const { show } = window.__stage;
+    show.setCalm(true);
+    show.sleepAfter = Infinity;
+    show.fidNext = 0;
+    let n = 0;
+    window.__run(30, (s) => (n += !!s.fid));
+    return n;
+  });
+  expect(seen).toBe(0);
+});
