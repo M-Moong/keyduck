@@ -315,6 +315,11 @@ export class Stage {
     this.wake();
   }
 
+  /** Where the window in front is, from the character's middle in points; null for none. */
+  lookToward(to: [number, number] | null) {
+    if (this.show?.lookToward(to)) this.wake();
+  }
+
   stir(k: number) {
     this.show?.stir(k);
     if (k) this.wake();

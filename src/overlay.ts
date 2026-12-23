@@ -292,6 +292,8 @@ export async function bindOverlay(stage: Stage, menu: () => MenuSpec) {
       stage.point(0, 0, false);
     } else probe();
   });
+  // Where the app being worked in is, from the character's middle in points; null when there is none.
+  await listen<[number, number] | null>("overlay-front", ({ payload }) => stage.lookToward(payload));
   // Read after listening, so that no change falls between.
   const { room } = await invoke<Snapshot>("get_overlay");
   if (room) apply(room);

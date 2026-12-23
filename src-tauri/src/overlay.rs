@@ -63,6 +63,8 @@ const WATCHING: Duration = Duration::from_millis(40);
 const AWAY: Duration = Duration::from_millis(100);
 const HIDDEN: Duration = Duration::from_millis(150);
 const DISPLAYS_EVERY: Duration = Duration::from_secs(1);
+/// How often the window in front is found, for the character to look at.
+const FRONT_EVERY: Duration = Duration::from_millis(500);
 
 /// Side of the square the character is framed in, in points.
 fn box_pt(percent: u32) -> f64 {
@@ -431,6 +433,124 @@ fn save_place(app: &AppHandle, signature: &str, (x, y): (i32, i32)) {
     }
 }
 
+/// From the character's middle to the middle of `window`, in points.
+fn toward(window: Area, centre: (i32, i32), per_pt: f64) -> (f64, f64) {
+    (
+        (f64::from(window.x + window.w / 2 - centre.0) / per_pt).round(),
+        (f64::from(window.y + window.h / 2 - centre.1) / per_pt).round(),
+    )
+}
+
+/// Smaller than this is a tool tip or a helper, not what is being worked in.
+const SMALLEST: i32 = 100;
+
+/// The window of another app that is in front, in desktop units. Only its place and size are read: no title, content
+/// or app name, so no permission is asked for (macOS asks for screen recording only for names and pictures).
+#[cfg(target_os = "macos")]
+fn front_window() -> Option<Area> {
+    use core_foundation::base::{CFType, TCFType};
+    use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
+    use core_foundation::number::CFNumber;
+    use core_foundation::string::{CFString, CFStringRef};
+    use core_graphics::geometry::CGRect;
+    use core_graphics::window as cg;
+
+    objc2::rc::autoreleasepool(|_| {
+        // From the front to the back.
+        let all = cg::copy_window_info(
+            cg::kCGWindowListOptionOnScreenOnly | cg::kCGWindowListExcludeDesktopElements,
+            cg::kCGNullWindowID,
+        )?;
+        let own = f64::from(std::process::id());
+        all.iter().find_map(|item| {
+            // Each item of this list is a dictionary with the keys CoreGraphics names.
+            let window: CFDictionary<CFString, CFType> =
+                unsafe { TCFType::wrap_under_get_rule(*item as CFDictionaryRef) };
+            let value = |key: CFStringRef| {
+                let key = unsafe { CFString::wrap_under_get_rule(key) };
+                window.find(&key).map(|v| v.clone())
+            };
+            let number = |key| value(key)?.downcast::<CFNumber>()?.to_f64();
+            // Layer 0 is where ordinary windows are: not the menu bar, the Dock or what floats over them.
+            let (layer, pid, alpha) = unsafe {
+                (
+                    number(cg::kCGWindowLayer)?,
+                    number(cg::kCGWindowOwnerPID)?,
+                    number(cg::kCGWindowAlpha)?,
+                )
+            };
+            if layer != 0.0 || pid == own || alpha <= 0.0 {
+                return None;
+            }
+            let bounds = unsafe { value(cg::kCGWindowBounds) }?.downcast::<CFDictionary>()?;
+            let r = CGRect::from_dict_representation(&bounds)?;
+            let area = Area {
+                x: r.origin.x as i32,
+                y: r.origin.y as i32,
+                w: r.size.width as i32,
+                h: r.size.height as i32,
+            };
+            (area.w >= SMALLEST && area.h >= SMALLEST).then_some(area)
+        })
+    })
+}
+
+/// The desktop, the taskbar, the Start menu, search and Task View.
+#[cfg(target_os = "windows")]
+const SHELL: [&str; 7] = [
+    "Progman",
+    "WorkerW",
+    "Shell_TrayWnd",
+    "Shell_SecondaryTrayWnd",
+    "Windows.UI.Core.CoreWindow",
+    "XamlExplorerHostIslandWindow",
+    "MultitaskingViewFrame",
+];
+
+#[cfg(target_os = "windows")]
+fn is_shell(window: windows_sys::Win32::Foundation::HWND) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::GetClassNameW;
+
+    let mut class = [0u16; 32];
+    // Writes at most the length it is given.
+    let len = unsafe { GetClassNameW(window, class.as_mut_ptr(), class.len() as i32) }.max(0) as usize;
+    SHELL.contains(&String::from_utf16_lossy(&class[..len]).as_str())
+}
+
+#[cfg(target_os = "windows")]
+fn front_window() -> Option<Area> {
+    use windows_sys::Win32::Foundation::RECT;
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+    };
+
+    // Plain Win32 reads into locals.
+    unsafe {
+        let front = GetForegroundWindow();
+        if front.is_null() || IsIconic(front) != 0 || is_shell(front) {
+            return None;
+        }
+        let mut pid = 0;
+        GetWindowThreadProcessId(front, &mut pid);
+        let mut r: RECT = std::mem::zeroed();
+        if pid == std::process::id() || GetWindowRect(front, &mut r) == 0 {
+            return None;
+        }
+        let area = Area {
+            x: r.left,
+            y: r.top,
+            w: r.right - r.left,
+            h: r.bottom - r.top,
+        };
+        (area.w >= SMALLEST && area.h >= SMALLEST).then_some(area)
+    }
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+fn front_window() -> Option<Area> {
+    None
+}
+
 /// Windows: a full screen app on the character's display. macOS needs no check: the window stays off other
 /// apps' full screen spaces (native.rs).
 #[cfg(target_os = "windows")]
@@ -440,7 +560,7 @@ fn covered_by_fullscreen((x, y): (i32, i32)) -> bool {
         GetMonitorInfoW, MonitorFromPoint, MonitorFromWindow, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsZoomed, GWL_STYLE, WS_CAPTION,
+        GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, IsZoomed, GWL_STYLE, WS_CAPTION,
     };
 
     // Plain Win32 reads into local structs of the stated sizes.
@@ -449,17 +569,8 @@ fn covered_by_fullscreen((x, y): (i32, i32)) -> bool {
         if front.is_null() {
             return false;
         }
-        let mut class = [0u16; 32];
-        let len = GetClassNameW(front, class.as_mut_ptr(), class.len() as i32).max(0) as usize;
         // The desktop itself covers the screen too, and so do the Start menu, search and Task View.
-        const SHELL: [&str; 5] = [
-            "Progman",
-            "WorkerW",
-            "Windows.UI.Core.CoreWindow",
-            "XamlExplorerHostIslandWindow",
-            "MultitaskingViewFrame",
-        ];
-        if SHELL.contains(&String::from_utf16_lossy(&class[..len]).as_str()) {
+        if is_shell(front) {
             return false;
         }
         // A maximised window reaches past the screen too when the taskbar hides itself, or has none. A full
@@ -501,6 +612,8 @@ struct Loop {
     held: Option<(i32, i32)>,
     shown: bool,
     pointer: Option<(f64, f64)>,
+    /// When the window in front was last found.
+    looked: Option<Instant>,
 }
 
 /// Shows, hides and moves the window, and tells the page where the pointer is over it.
@@ -632,6 +745,12 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
         os::show(&window).map_err(|e| e.to_string())?;
         at.shown = true;
     }
+    // Told each time, changed or not: a page that has just loaded needs it too.
+    if at.looked.is_none_or(|t| t.elapsed() >= FRONT_EVERY) {
+        at.looked = Some(Instant::now());
+        let to = front_window().map(|w| toward(w, centre, display.per_pt));
+        let _ = app.emit_to(LABEL, "overlay-front", to);
+    }
 
     let local = (
         (cursor.0 - origin.0) as f64 / display.per_pt,
@@ -688,6 +807,15 @@ mod tests {
             per_pt: 1.0,
             tray_scale: 2.0,
         }
+    }
+
+    #[test]
+    fn the_window_in_front_is_told_from_the_character_in_points() {
+        let window = |x, y| Area { x, y, w: 800, h: 600 };
+        // On a second display left of and above the main one.
+        assert_eq!(toward(window(-1920, -300), (1400, 900), 1.0), (-2920.0, -900.0));
+        // Windows at 150 %: pixels become points.
+        assert_eq!(toward(window(1920, 0), (1800, 900), 1.5), (347.0, -400.0));
     }
 
     #[test]
