@@ -874,7 +874,8 @@ export class Show {
       }
     }
     const group = MOTIONS[this.id].group;
-    if (WORKING.includes(group) || group === "idle" || group === "pant") wear(p, c, this.heat);
+    if (WORKING.includes(group) || group === "idle" || group === "pant")
+      wear(p, c, this.heat, this.mood.steam(this.now));
     if (this.id === "blown" && this.resting && this.rest.pose(p, c, this.resting))
       this.brawl.onReport?.({ type: "pop", boom: this.resting.boom });
     this.brawl.pose(p, c);

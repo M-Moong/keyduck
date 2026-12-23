@@ -796,3 +796,40 @@ test("every way the menu closes tells the backend to let the window go", async (
     expect((await sent(page, "overlay_menu")).at(-1)).toEqual({ on: false });
   }
 });
+
+test("the menu, the settings switches and what shows agree with the saved bubble and treatment choices", async ({
+  page,
+}) => {
+  for (const on of [true, false]) {
+    await overlay(page, on ? "" : "&quiet&nocure");
+    await emit(page, "milestone", { keys: 10000 });
+    await expect(page.locator(".say")).toBeVisible({ visible: on });
+    await expect(page.locator("html[data-no-cure]")).toHaveCount(on ? 0 : 1);
+    await expect(page.locator("#overlay-bubble")).toBeChecked({ checked: on });
+    await expect(page.locator("#show-cure")).toBeChecked({ checked: on });
+    await page.mouse.click(MID.x, MID.y, { button: "right" });
+    await expect(page.getByRole("menuitemcheckbox", { name: "말풍선 보이기" })).toBeChecked({ checked: on });
+  }
+});
+
+test("a hot character steams only around the keys, and not once they stop", async ({ page }) => {
+  await overlay(page);
+  await page.evaluate(() => {
+    const fx = window.__stage.show.fx;
+    const real = fx.steam.bind(fx);
+    window.__puffs = 0;
+    fx.steam = (...a) => (window.__puffs++, real(...a));
+    window.__mock.rage(99);
+  });
+  const puffs = () => page.evaluate(() => window.__puffs);
+  // Keys for six seconds: more than one whole round of burst and rest.
+  for (let i = 0; i < 30; i++) {
+    await page.evaluate(() => window.__mock.type(2));
+    await page.waitForTimeout(200);
+  }
+  expect(await puffs()).toBeGreaterThan(0);
+  await page.waitForTimeout(2000);
+  const after = await puffs();
+  await page.waitForTimeout(5000);
+  expect(await puffs()).toBe(after);
+});
