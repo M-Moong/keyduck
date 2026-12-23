@@ -1,3 +1,4 @@
+mod autostart;
 mod cutout;
 mod db;
 mod drawer;
@@ -1087,6 +1088,9 @@ pub fn run() {
             open_permission_settings,
             restart_app,
             get_settings,
+            autostart::get_autostart,
+            autostart::set_autostart,
+            autostart::open_login_items,
             set_settings,
             set_picture,
             remove_picture,

@@ -104,6 +104,7 @@ export function installMock(params: URLSearchParams) {
   const label = params.get("window") ?? "main";
   // What the page told the backend about the character over the desktop, for the tests to read.
   const sent: [string, unknown][] = [];
+  const autostart = { os: params.get("autostart") ?? "off" };
   const note = (cmd: string) => (args: unknown) => void sent.push([cmd, args]);
   let picture = params.has("pic") ? samplePicture() : new Uint8Array();
 
@@ -204,6 +205,14 @@ export function installMock(params: URLSearchParams) {
       note("set_side_panel")(a);
       handlers.get(started.id)?.({ index: 0, message: 0 } as never);
     },
+    // "Open at login": autostart.os stands for the system's own record; autostartfail refuses changes.
+    get_autostart: () => autostart.os,
+    set_autostart: ({ on }: { on: boolean }) => {
+      note("set_autostart")({ on });
+      if (params.has("autostartfail")) return Promise.reject("mock: not permitted");
+      autostart.os = on ? "on" : "off";
+    },
+    open_login_items: note("open_login_items"),
     get_overlay: () => ({ holder: "main", room: null }),
     overlay_hit: note("overlay_hit"),
     overlay_hand: note("overlay_hand"),
@@ -265,6 +274,7 @@ export function installMock(params: URLSearchParams) {
   Object.assign(window, {
     __mock: {
       settings,
+      autostart,
       sent,
       emit,
       rage(

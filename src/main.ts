@@ -212,12 +212,48 @@ function setBase(width: number) {
   root.style.setProperty("--vw", `${width / 100}px`);
 }
 
+// "Open at login" is whatever the system says, read anew each time: nothing is kept here.
+type Autostart = "on" | "off" | "approval" | "unsupported";
+let autostartRead = 0;
+let autostartFailed = false;
+
+async function readAutostart(fresh = false) {
+  if (fresh) autostartFailed = false;
+  const call = ++autostartRead;
+  const state = await invoke<Autostart>("get_autostart").catch(() => null);
+  if (!state || call !== autostartRead) return;
+  $("autostart-row").hidden = state === "unsupported";
+  ($("autostart") as HTMLInputElement).checked = state === "on";
+  const key = state === "approval" ? "autostartApproval" : autostartFailed ? "autostartFailed" : null;
+  const note = $("autostart-note");
+  note.hidden = !key;
+  if (key) {
+    note.dataset.i18n = key;
+    note.textContent = t(key);
+  }
+  $("autostart-open").hidden = state !== "approval";
+}
+
+async function setAutostart(on: boolean) {
+  const box = $("autostart") as HTMLInputElement;
+  box.disabled = true;
+  autostartFailed = false;
+  try {
+    await invoke("set_autostart", { on });
+  } catch {
+    autostartFailed = true;
+  }
+  await readAutostart();
+  box.disabled = false;
+}
+
 // The settings panel grows the window to the right by its width (drawer.rs). The dashboard keeps its width meanwhile.
 async function setSide(open: boolean, tab?: SideTab) {
   if (tab) showSideTab(tab);
   if (open === sideOpen) return;
   sideOpen = open;
   if (!open) maker.cancel();
+  else void readAutostart(true);
   const call = ++sideCall;
   if (open && !root.style.getPropertyValue("--base-w")) setBase(innerWidth);
   $("open-settings").setAttribute("aria-expanded", String(open));
@@ -1114,6 +1150,12 @@ function bindUi() {
     if (sideOpen) say("settings", true);
   });
   $("close-settings").addEventListener("click", () => void setSide(false));
+  $("autostart").addEventListener("change", (e) => void setAutostart((e.target as HTMLInputElement).checked));
+  $("autostart-open").addEventListener("click", () => void invoke("open_login_items"));
+  // It may have been changed in System Settings or Task Manager meanwhile.
+  window.addEventListener("focus", () => {
+    if (sideOpen) void readAutostart();
+  });
   addEventListener("resize", fitSide);
   document.querySelectorAll<HTMLButtonElement>("[data-stab]").forEach((b, i, all) => {
     b.addEventListener("click", () => showSideTab(b.dataset.stab as SideTab));
