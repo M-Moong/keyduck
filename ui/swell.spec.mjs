@@ -183,6 +183,39 @@ for (const query of ["", "&window=overlay"])
     expect(both.ice).toBeLessThan(both.kit - 40); // together, the hands sit above the kit
   });
 
+test("over the desktop the buttons grow and shrink with the character, whole beside it", async ({ page }) => {
+  await open(page, "&window=overlay");
+  await wound(page, 5);
+  await seed(page, 3);
+  await expect(page.locator("#kit")).toBeVisible();
+  await expect(page.locator("#ice")).toBeVisible();
+  // The character's box at 10, 50 and 100 %, in the window it gets (overlay.rs).
+  for (const [size, button, width] of [
+    [35, 24, 440],
+    [175, 40, 440],
+    [350, 48, 470],
+  ]) {
+    await page.setViewportSize({ width, height: 600 });
+    await expect(async () => {
+      await page.evaluate(
+        (size) => window.__mock.emit("overlay-room", { size, left: 700, right: 700, top: 500, bottom: 500 }),
+        size,
+      );
+      const [kit, ice, stage] = await page.evaluate(() =>
+        ["kit", "ice", "stage"].map((id) => document.getElementById(id).getBoundingClientRect().toJSON()),
+      );
+      expect(stage.width).toBeCloseTo(size, 0);
+      for (const r of [kit, ice]) {
+        expect(r.width).toBeCloseTo(button, 0);
+        expect(r.height).toBeCloseTo(button, 0);
+        expect(r.left).toBeGreaterThanOrEqual(stage.right);
+        expect(r.right).toBeLessThanOrEqual(width - 5); // room for the ring under the pointer
+      }
+      expect(kit.top - ice.bottom).toBeCloseTo(6, 0);
+    }).toPass({ timeout: 5000 });
+  }
+});
+
 test("the settings switch hides and shows both buttons, and the choice is kept", async ({ page }) => {
   await open(page);
   await wound(page, 5);

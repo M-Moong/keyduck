@@ -555,7 +555,7 @@ button:focus-visible,
 }
 /* The hand's own button stacks above the kit only while the kit shows; alone it takes the bottom place. */
 .kit.hand:has(~ #kit:not([hidden])) {
-  margin-bottom: 46px;
+  margin-bottom: calc(var(--kit, 40px) + 6px);
 }
 :root[data-no-cure] .kit {
   display: none;
@@ -2446,6 +2446,12 @@ number-flow {
   visibility: hidden;
 }
 :root[data-overlay] .kit {
+  /* Grows with the character: 24 px at its smallest (35 px box), 40 at the usual (175) and 48 at the largest (350),
+     as much as fits beside it (SIDE in overlay.rs). */
+  --kit: min(20px + var(--box, 190px) * 0.1143, 32px + var(--box, 190px) * 0.0457);
+  width: var(--kit);
+  height: var(--kit);
+  padding: calc(var(--kit) * 0.075);
   left: calc(50% + var(--box, 190px) / 2 + 6px);
   right: auto;
   /* As low as the character reaches (overlay.rs), so that the bottom edge of the screen does not cut it. */
