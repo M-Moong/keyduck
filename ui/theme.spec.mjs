@@ -22,6 +22,24 @@ test("the screen mode follows the system until one is chosen, and every choice i
   }
 });
 
+for (const lang of ["ko", "en"]) {
+  test(`the screen mode sits on one line, name left and choices right (${lang})`, async ({ page }) => {
+    await page.goto(`/?lang=${lang}&page=settings`);
+    await expect(page.locator('[data-set-theme="system"]')).toBeVisible();
+    const row = await page.locator(".row-set:has([data-set-theme])").evaluate((row) => {
+      const [r, name, seg] = [row, ...row.children].map((el) => el.getBoundingClientRect());
+      const lines = [...row.querySelectorAll("span, button")].map((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return new Set([...range.getClientRects()].map((b) => Math.round(b.top))).size;
+      });
+      return { left: name.left - r.left, right: r.right - seg.right, lines: Math.max(...lines) };
+    });
+    expect(row.lines).toBe(1);
+    expect(Math.abs(row.left - row.right)).toBeLessThan(1);
+  });
+}
+
 const TEXT_SIDE = [".sheet", "#settings", "#open-settings"];
 
 test("the colors follow the window's theme as it changes", async ({ page }) => {
