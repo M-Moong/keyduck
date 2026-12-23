@@ -3,7 +3,7 @@
 // squash and a twist and never stands off it. Nothing of it stands out: a rosy wash, a purple blotch with a dark middle,
 // a cartoon swirl and two little stars. Each stain fades out towards its edge (vertex alpha), so it melts into the skin.
 import { Color } from "three";
-import { grad, march, type P3, type Sdf } from "./sdf";
+import { grad, march, nearest, type P3, type Sdf } from "./sdf";
 
 interface Part {
   x: number;
@@ -54,6 +54,8 @@ const SIZE = 1.1;
 const RINGS = 4;
 const SEGS = 24;
 const STEPS = 28; // along a swirl
+/** How far from the flat plane of the stain the skin may be for it to lie there: a bend of the body, not another side. */
+const REACH = 0.25;
 
 /** Where each vertex lies in the plane of the stain (x, y) and how far over the skin; the same for every bruise. */
 const flat: number[] = [];
@@ -112,6 +114,11 @@ export const BRUISE = {
 
 /** The vertices of a bruise at `p`, facing `n` (as modelled), `scale` of its usual size: on the surface of `plain`, and the way out there. */
 export function lay(plain: Sdf, p: P3, n: P3, scale: number, pos: Float32Array, nor: Float32Array) {
+  // A spot saved off the body (a blow that missed it, before it was snapped on) goes to the skin nearest it.
+  if (!(Math.abs(plain(p)) < 0.02)) {
+    p = nearest(plain, p);
+    n = grad(plain, p);
+  }
   // x runs sideways and y up along the surface, as for the other things pinned to the body.
   let x = [n[2], 0, -n[0]];
   if (Math.hypot(...x) < 1e-3) x = [1, 0, 0];
@@ -121,15 +128,16 @@ export function lay(plain: Sdf, p: P3, n: P3, scale: number, pos: Float32Array, 
   const back = [-n[0], -n[1], -n[2]];
   for (let i = 0; i < BRUISE.count; i++) {
     const [u, v, lift] = [flat[i * 3] * scale * SIZE, flat[i * 3 + 1] * scale * SIZE, flat[i * 3 + 2]];
-    // Past the edge of the body the way in meets nothing: then the first place towards the middle that does.
+    // Past the edge of the body the way in meets nothing: then the first place towards the middle that does, and the
+    // middle itself when none does. A hit far from where the flat stain lies is another side of the body, not this one.
     let q: P3 = p;
     for (let t = 1; t >= 0; t -= 0.15) {
-      q = march(
-        plain,
-        [0, 1, 2].map((a) => p[a] + n[a] * 0.3 + (x[a] * u + y[a] * v) * t),
-        back,
-      );
-      if (Math.abs(plain(q)) < 0.003) break;
+      const [fx, fy, fz] = [0, 1, 2].map((a) => p[a] + (x[a] * u + y[a] * v) * t);
+      const r = march(plain, [fx + n[0] * 0.3, fy + n[1] * 0.3, fz + n[2] * 0.3], back);
+      if (Math.abs(plain(r)) < 0.003 && Math.hypot(r[0] - fx, r[1] - fy, r[2] - fz) < REACH) {
+        q = r;
+        break;
+      }
     }
     const g = grad(plain, q);
     for (let a = 0; a < 3; a++) {

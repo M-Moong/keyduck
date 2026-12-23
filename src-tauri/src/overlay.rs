@@ -638,12 +638,13 @@ fn step(app: &AppHandle, at: &mut Loop) -> Result<Duration, String> {
         (cursor.1 - origin.1) as f64 / display.per_pt,
     );
     let pointer = (local.0 >= 0.0 && local.0 < w && local.1 >= 0.0 && local.1 < h).then_some(local);
+    if pointer.is_none() {
+        // The page closes the menu then; this keeps the window from staying held if it does not (a page that
+        // reloaded with the menu open never says so, and the pointer may already be outside).
+        overlay.0.lock().unwrap().menu = false;
+    }
     if pointer != at.pointer {
         at.pointer = pointer;
-        if pointer.is_none() {
-            // The page closes the menu then; this keeps the window from staying held if it does not.
-            overlay.0.lock().unwrap().menu = false;
-        }
         if pointer.is_none() && !drag {
             os::click_through(&window, true).map_err(|e| e.to_string())?;
         }

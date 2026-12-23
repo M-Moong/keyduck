@@ -171,3 +171,16 @@ export function march(f: Sdf, p: P3, dir: P3) {
   }
   return q;
 }
+
+// The point of f's surface nearest to p, walked down the distance. A p far off (the slope of f is lost in rounding there) is first pulled in towards the origin.
+export function nearest(f: Sdf, p: P3) {
+  const r = Math.hypot(...p),
+    q = r > 8 ? p.map((a) => (a * 8) / r) : [...p];
+  for (let i = 0; i < 40; i++) {
+    const d = f(q);
+    if (Math.abs(d) < 1e-4) break;
+    const g = grad(f, q);
+    for (let a = 0; a < 3; a++) q[a] -= (g[a] * d) / Math.max(g[3], 0.5);
+  }
+  return q;
+}

@@ -31,7 +31,7 @@ import { stickerShape } from "./sticker";
 import { BRUISE, lay } from "./bruise";
 import { bodySdf, CHARS, H, plainSdf, type BodyId, type CharSpec } from "./chars";
 import { geometry } from "./scene";
-import { clamp, grad, lerp, march, smooth, type P3, type Sdf, type Shape } from "./sdf";
+import { clamp, grad, lerp, march, nearest, smooth, type P3, type Sdf, type Shape } from "./sdf";
 
 // One frame of a motion. Positions are on the stage; angles in radians.
 // x..roll: the body, fx..fz: flips about its middle, sq/bx/bz/tw: squash, bend and twist.
@@ -1007,7 +1007,7 @@ export class Character {
   /** Where on the body a blow at `at` (on the stage) lands, and the way out of it there; both as modelled. */
   contact(at: Vector3, eye?: Vector3) {
     const inv = N.copy(this.body).invert();
-    const { x, y } = at.clone().applyMatrix4(inv),
+    const { x, y, z } = at.clone().applyMatrix4(inv),
       side = Math.sign(x) || 1;
     // Looking through the clicked pixel: the very point of the skin under it, when the ray meets any.
     if (eye) {
@@ -1017,9 +1017,16 @@ export class Character {
       if (this.plain(hit.p.toArray() as P3) < 0.01) return hit;
     }
     // From above on the head, from the side on a flank, otherwise from the front.
-    if (y > 0.98) return this.keycapPoint([x, 3, 0.15], [x, 0, 0.15]);
-    if (Math.abs(x) > 0.34) return this.keycapPoint([side * 3, y, 0.1], [0, y, 0.1]);
-    return this.keycapPoint([x, y, 3], [x, y, 0]);
+    const hit =
+      y > 0.98
+        ? this.keycapPoint([x, 3, 0.15], [x, 0, 0.15])
+        : Math.abs(x) > 0.34
+          ? this.keycapPoint([side * 3, y, 0.1], [0, y, 0.1])
+          : this.keycapPoint([x, y, 3], [x, y, 0]);
+    if (this.plain(hit.p.toArray() as P3) < 0.01) return hit;
+    // A ray that passes beside the body (an ear, an arm, past the corner) never stops: the skin nearest the blow instead.
+    const p = nearest(this.plain, [x, y, z]);
+    return { p: new Vector3().fromArray(p), n: new Vector3().fromArray(grad(this.plain, p)) };
   }
 
   /** A direction on the stage, as modelled. */
