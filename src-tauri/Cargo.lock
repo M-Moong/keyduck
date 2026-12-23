@@ -776,7 +776,7 @@ dependencies = [
 
 [[package]]
 name = "desktrace"
-version = "1.4.0"
+version = "2.0.0"
 dependencies = [
  "chrono",
  "core-foundation 0.10.1",
