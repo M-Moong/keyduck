@@ -54,4 +54,15 @@ describe("Own character", () => {
       timeoutMsg: "the character was not kept",
     });
   });
+
+  // One app serves every spec, so what this one leaves behind (the open panel, the photo) is what the next one starts
+  // with. Puts both back, and waits until the stage has turned back into the duck.
+  after(async () => {
+    await click("#close-settings");
+    await browser.execute(() => window.__TAURI__.core.invoke("remove_picture"));
+    await browser.waitUntil(
+      () => browser.execute(() => window.__stage.show.change.phase === "done" && !window.__stage.show.ch.own),
+      { timeout: 10000, timeoutMsg: "the stage did not go back to the duck" },
+    );
+  });
 });
