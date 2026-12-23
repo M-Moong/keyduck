@@ -202,6 +202,14 @@ test("the settings switch hides and shows both buttons, and the choice is kept",
   await expect(page.locator("#kit")).toBeVisible();
   await expect(page.locator("#ice")).toBeVisible();
   expect(await page.evaluate(() => window.__mock.settings.show_cure)).toBe(true);
+  // The same round button as the first aid kit, only another picture.
+  const frame = (sel) =>
+    page.locator(sel).evaluate((el) => {
+      const c = getComputedStyle(el);
+      return [c.width, c.height, c.padding, c.borderRadius, c.backgroundColor, c.boxShadow];
+    });
+  expect(await frame("#ice")).toEqual(await frame("#kit"));
+  expect((await frame("#ice"))[5]).not.toBe("none");
 });
 
 for (const level of [1, 3, 4])

@@ -557,17 +557,6 @@ button:focus-visible,
 .kit.hand:has(~ #kit:not([hidden])) {
   margin-bottom: 46px;
 }
-/* The ice is only its picture: no frame, no shadow, no ring, and it keeps still. */
-.kit.hand,
-.kit.hand:hover {
-  background: none;
-  box-shadow: none;
-  animation: none;
-}
-.kit.hand svg {
-  width: 100%;
-  height: 100%;
-}
 :root[data-no-cure] .kit {
   display: none;
 }
@@ -2302,6 +2291,16 @@ number-flow {
 }
 .side .row-set small.warn {
   color: var(--c-keys);
+}
+/* Under the name and the buttons, over the whole width: one line in either language. */
+.side .row-set:has(> #clear-hint) {
+  flex-wrap: wrap;
+  row-gap: 6px;
+}
+.side #clear-hint {
+  flex: 0 0 100%;
+  margin-top: 0;
+  color: color-mix(in srgb, #e8394d 65%, var(--ink));
 }
 @media (prefers-reduced-motion: reduce) {
   :root[data-glide] .side,

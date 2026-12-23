@@ -40,6 +40,20 @@ for (const lang of ["ko", "en"]) {
   });
 }
 
+for (const lang of ["ko", "en"])
+  test(`the warning about cleared records is one line (${lang})`, async ({ page }) => {
+    await page.goto(`/?lang=${lang}&page=settings`);
+    await page.click("#stab-general");
+    const hint = page.locator("#clear-hint");
+    await expect(hint).toBeVisible();
+    const lines = await hint.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      return new Set([...range.getClientRects()].map((b) => Math.round(b.top))).size;
+    });
+    expect(lines).toBe(1);
+  });
+
 const TEXT_SIDE = [".sheet", "#settings", "#open-settings"];
 
 test("the colors follow the window's theme as it changes", async ({ page }) => {
