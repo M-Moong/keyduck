@@ -345,9 +345,11 @@ def toast(window, label):
 def settings_and_toast(window):
     focus(window)
     x, y, width, height = in_window(window)
-    scene = max(270, width * 0.36)  # the left column, with the gear at its top right
-    click_at(x + scene - 36, y + 34)
+    click_at(x + width - 43, y + 37)  # the gear, at the top right of the dashboard
+    # The panel opens by widening the window: no wider window, no panel, and no button to press.
+    check(wait(lambda: in_window(window)[2] > width + 100, 10), "the gear opens the settings panel")
     time.sleep(2)
+    x, y, width, height = in_window(window)
     shot("5-settings")
     # The rows are taller than the window: the test button is clicked with the page scrolled to its end.
     user32.SetCursorPos(x + width - 200, y + height // 2)
@@ -501,7 +503,13 @@ try:
     scan_codes()
     dead_keys()
 
-    check(not overlay_window(app.pid), "no character over the desktop while the dashboard is open")
+    # The character over the desktop stays while the dashboard is open, and its button switches it off and on.
+    check(wait(lambda: overlay_window(app.pid), 10), "the character is over the desktop while the dashboard is open")
+    dx, dy, dw, _ = in_window(window)
+    click_at(dx + dw - 172, dy + 37)  # "On-screen character" button
+    check(wait(lambda: not overlay_window(app.pid), 10), "the button takes the character off the desktop")
+    click_at(dx + dw - 172, dy + 37)
+    check(wait(lambda: overlay_window(app.pid), 10), "and brings it back")
     other = subprocess.Popen(["notepad.exe"])
     time.sleep(3)
     notepad = user32.FindWindowW("Notepad", None)
