@@ -709,6 +709,42 @@ export const HEAL_LINES = {
   ],
 } satisfies Record<string, Line[]>;
 
+// Said among the ordinary lines while the hands are swollen: steps 1 and 2 are only sore, 3 and 4 are puffed up.
+export const SWOLLEN_LINES = {
+  sore: [
+    ["손이 좀 뻐근해요.", "My hands feel a bit stiff."],
+    ["손끝이 얼얼해요~", "My fingertips are tingly~"],
+    ["손이 살짝 통통해졌어요.", "My hands got a little chubby."],
+    ["손가락이 욱신욱신해요.", "My fingers are a bit achy."],
+    ["손 좀 주물러 줄래요?", "Could you rub my hands?"],
+    ["내 손, 원래 이랬나?", "Were my hands always like this?"],
+    ["손이 말랑말랑 부었어요.", "Soft and puffy little hands."],
+    ["잠깐 손 좀 털게요. 탈탈!", "Let me shake them out. Flap flap!"],
+    ["손가락이 굼떠졌어요.", "My fingers got a bit slow."],
+    ["손이 찌릿, 얼얼~", "Tingle, tingle, my hands~"],
+    ["조금 쉬면 가라앉을 거예요.", "A little rest will calm them."],
+    ["손도 쉬는 시간이 필요해요.", "Hands need a break too."],
+  ],
+  puffy: [
+    ["손이 퉁퉁 부었어요!", "My hands are all puffed up!"],
+    ["얼음찜질 해 주세요~", "Ice pack, please~"],
+    ["손이 찐빵이 됐어요.", "My hands turned into buns."],
+    ["주먹이 안 쥐어져요!", "I can't make a fist!"],
+    ["장갑이 안 들어갈 것 같아요.", "No glove would fit these."],
+    ["손만 두 배가 됐어요!", "My hands doubled in size!"],
+    ["얼음물에 퐁당 하고 싶어요.", "I want to plop them in ice."],
+    ["빵빵한 내 손 좀 봐요.", "Look at my balloon hands."],
+    ["손가락이 소시지 같아요.", "My fingers look like sausages."],
+    ["얼음! 얼음이 필요해요!", "Ice! I need ice!"],
+    ["이 손으론 가위바위보도 못 해요.", "No rock-paper-scissors today."],
+    ["퉁퉁 손이라 좀 무거워요.", "These puffy hands are heavy."],
+  ],
+} satisfies Record<string, Line[]>;
+const SWOLLEN_SHARE = 0.4;
+/** Which swollen lines take this turn, if any: `roll` is a number in [0, 1). */
+export const swollen = (level: number, roll: number) =>
+  level && roll < SWOLLEN_SHARE ? (level < 3 ? "sore" : "puffy") : undefined;
+
 const partOfDay = (h: number): Say =>
   h < 5 || h >= 23 ? "night" : h < 11 ? "morning" : h < 14 ? "lunch" : h < 18 ? "afternoon" : "evening";
 const TOP: Record<string, Say> = { Backspace: "backspace", Space: "space", Enter: "enter" };

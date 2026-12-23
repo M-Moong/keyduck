@@ -8,6 +8,8 @@ import {
   occasions,
   RAGE_LINES,
   REST_LINES,
+  swollen,
+  SWOLLEN_LINES,
   VISIT_LINES,
 } from "../src/says.ts";
 
@@ -70,6 +72,7 @@ test("every rage, rest and visit line has both languages and fits the bubble", (
     ...Object.values(REST_LINES),
     ...Object.values(VISIT_LINES),
     ...Object.values(HEAL_LINES),
+    ...Object.values(SWOLLEN_LINES),
   ].flat();
   assert.ok(REST_LINES.keys.length >= 12);
   for (const [ko, en] of all) assert.ok(ko && en && ko.length <= 24 && en.length <= 34, `${ko} / ${en}`);
@@ -88,4 +91,15 @@ test("the photo keycap speaks without any animal's cry, and the animals keep the
   for (const k of Object.keys(RAGE_LINES.cat)) assert.ok(RAGE_LINES.own[k].length, k);
   assert.deepEqual(occasions({ ...DAY, character: "own" }), ["chat", "afternoon"]);
   assert.ok(HIT_LINES.cat.hit.some(([ko]) => cry.test(ko)));
+});
+
+test("swollen hands take about four in ten turns, by step, and none without a swelling", () => {
+  assert.deepEqual(
+    [0, 1, 2, 3, 4].map((level) => swollen(level, 0)),
+    [undefined, "sore", "sore", "puffy", "puffy"],
+  );
+  assert.equal(swollen(4, 0.39), "puffy");
+  assert.equal(swollen(4, 0.4), undefined);
+  const lines = Object.values(SWOLLEN_LINES).flat();
+  for (const i of [0, 1]) assert.equal(new Set(lines.map((l) => l[i])).size, lines.length);
 });
