@@ -17,16 +17,23 @@ test.beforeEach(async ({ page }) => {
   await emit(page, "holder", "overlay");
 });
 
-// Seconds of the scene, stepped at once.
+// What it gets up to by itself in this many seconds of the scene, stepped at once, from a freshly shuffled bag.
+// Sleep is put off: a whole round of the bag takes longer than it stays awake.
 const run = (page, seconds) =>
   page.evaluate((s) => {
     const { show } = window.__stage;
-    const seen = [];
+    show.sideBags = {};
+    show.sleepAfter = 1e9;
+    const done = [];
+    const seen = new Set();
+    let was = show.alone;
     for (let i = 0; i < s * 30; i++) {
       show.step(1 / 30);
-      if (seen.at(-1) !== show.id) seen.push(show.id);
+      seen.add(show.id);
+      if (show.alone && !was) done.push({ id: show.id, at: i / 30 });
+      was = show.alone;
     }
-    return seen;
+    return { done, seen: [...seen] };
   }, seconds);
 
 for (const [name, edges] of [
@@ -39,9 +46,12 @@ for (const [name, edges] of [
     await emit(page, "overlay-room", { ...far, ...edges });
     const base = edges.bottom ? "nook" : "wall";
     await expect.poll(() => motion(page)).toBe(base);
-    const seen = await run(page, 110);
-    const done = new Set(seen.filter((id) => ASIDE.includes(id)));
-    expect(done.size).toBeGreaterThanOrEqual(5);
+    const { done, seen } = await run(page, 270);
+    const early = new Set(done.filter((d) => d.at < 110).map((d) => d.id));
+    expect(early.size).toBeGreaterThanOrEqual(5);
+    // One round of the bag: at a side the games with the keyboard are in it too, in a corner they are not.
+    const round = done.slice(0, base === "wall" ? 15 : 11).map((d) => d.id);
+    expect(ASIDE.filter((id) => !round.includes(id))).toEqual([]);
     expect(seen).toContain(base); // and sits back down
   });
 }
