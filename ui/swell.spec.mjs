@@ -1,7 +1,8 @@
 // A keyboard down leaves no mark but swells the hands, four steps; a mouse down still marks. Slight swelling goes down
 // with rest, step 4 only with the ice treatment, and the settings can hide the treatment buttons.
 import { expect, test } from "@playwright/test";
-import { open, shots } from "./helpers.mjs";
+import { SWOLLEN_LINES } from "../src/says.ts";
+import { open, resize, shots } from "./helpers.mjs";
 
 const state = (page) =>
   page.evaluate(() => ({ marks: window.__stage.show.marked.length, swell: window.__stage.show.swell.level }));
@@ -290,4 +291,66 @@ test("the ice button shows from step 3 only, and steps 1 and 2 already show on t
   await seed(page, 3);
   await expect(page.locator("#ice")).toBeVisible();
   await expect(page.locator("#ice svg path.face")).toHaveCount(3); // a three-faced ice cube, not a bucket
+});
+
+// The clock is pushed past the bubble's gaps, so each key press gets a line.
+test("swollen hands mix their own lines into the ordinary ones, by step, and none once cured", async ({ page }) => {
+  await page.addInitScript(() => {
+    const now = Date.now;
+    window.__ahead = 0;
+    Date.now = () => now() + window.__ahead;
+    // The typing rate goes by this one: without it the presses count as one rush, with a single kind of line.
+    const tick = performance.now.bind(performance);
+    performance.now = () => tick() + window.__ahead;
+  });
+  await open(page);
+  const talk = async (level) => {
+    await seed(page, level);
+    await page.waitForTimeout(500);
+    return page.evaluate(() =>
+      Array.from({ length: 80 }, () => {
+        window.__ahead += 290_000; // past the gap, short of a "welcome back"
+        window.__mock.type(1);
+        return document.querySelector("#say").textContent;
+      }),
+    );
+  };
+  const kinds = (said) => {
+    const of = (kind) => said.filter((s) => SWOLLEN_LINES[kind].some(([ko]) => ko === s)).length;
+    return { sore: of("sore"), puffy: of("puffy"), plain: said.length - of("sore") - of("puffy") };
+  };
+  for (const [level, own, other] of [
+    [2, "sore", "puffy"],
+    [4, "puffy", "sore"],
+  ]) {
+    const said = await talk(level);
+    const n = kinds(said);
+    expect(n[own]).toBeGreaterThan(10);
+    expect(n.plain).toBeGreaterThan(20);
+    expect(n[other]).toBe(0);
+    expect(said.some((s, i) => s === said[i - 1] && SWOLLEN_LINES[own].some(([ko]) => ko === s))).toBe(false);
+  }
+  expect(kinds(await talk(0))).toEqual({ sore: 0, puffy: 0, plain: 80 });
+});
+
+test("the longest swollen line is not cut off in the bubble of the smallest window", async ({ page }) => {
+  await resize(page, 800, 600);
+  for (const [i, lang] of ["ko", "en"].entries()) {
+    await page.goto(`/?lang=${lang}`);
+    const longest = Object.values(SWOLLEN_LINES)
+      .flat()
+      .map((l) => l[i])
+      .reduce((a, b) => (b.length > a.length ? b : a));
+    const cut = await page.evaluate((text) => {
+      const el = document.querySelector("#say");
+      el.textContent = text;
+      const r = el.getBoundingClientRect();
+      // The words themselves: the bubble's tail counts into its scroll height.
+      const words = document.createRange();
+      words.selectNodeContents(el);
+      const w = words.getBoundingClientRect();
+      return w.top < r.top || w.bottom > r.bottom || w.left < r.left || w.right > r.right || r.right > innerWidth;
+    }, longest);
+    expect(cut).toBe(false);
+  }
 });

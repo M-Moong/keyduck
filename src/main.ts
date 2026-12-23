@@ -54,6 +54,8 @@ import {
   type Line,
   type RageSay,
   type Say,
+  SWOLLEN_LINES,
+  swollen,
 } from "./says";
 
 interface HourKeys {
@@ -256,7 +258,14 @@ function say(cats: Say | Say[], force = false, goal = (Math.floor(counts.keys / 
   const cat = ready[(Math.random() * ready.length) | 0];
   lastSay = now;
   saidAt[cat] = now;
-  bubble({ line: (bags[cat] ??= new Bag<Line>(LINES[cat])).next(), goal });
+  // Only the ambient lines give way to the swollen hands: a forced one tells of a change.
+  const sore = !force && !stage.treating && !stage.down ? swollen(swell, Math.random()) : undefined;
+  bubble({
+    line: sore
+      ? (hitBags[sore] ??= new Bag<Line>(SWOLLEN_LINES[sore])).next()
+      : (bags[cat] ??= new Bag<Line>(LINES[cat])).next(),
+    goal,
+  });
 }
 
 function bubble(said: { line: Line; goal: number }) {
