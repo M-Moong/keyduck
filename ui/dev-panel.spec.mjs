@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { open, rectOf, resize, settled } from "./helpers.mjs";
 
-const GROUPS = 18;
+const GROUPS = 19;
 const invoke = (page, cmd) => page.evaluate((c) => window.__TAURI_INTERNALS__.invoke(c), cmd);
 const click = (page, act) => page.evaluate((a) => document.querySelector(`#devpanel [data-act="${a}"]`).click(), act);
 const playing = (page) =>

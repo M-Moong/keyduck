@@ -17,6 +17,7 @@ import { CHARS, type CharId } from "./chars";
 import { Fx } from "./fx";
 import { Keyboard } from "./keyboard";
 import {
+  ASIDE,
   FAVOURITES,
   FIDGETS,
   MOTIONS,
@@ -53,6 +54,15 @@ const TWIRL = 0.5; // seconds for one turn when the face changes
 const PLASTER_AT = 0.9; // seconds into getting up
 const GETTING_UP = 1.6; // seconds in which keys do not cut it off
 const WORKING: Group[] = ["slow", "normal", "fast"];
+// At the bottom edge of the screen these stand on it. Not the held one, nor the rage rest (it has wider reach).
+const FLOORED: Group[] = ["idle", "paused", "slow", "normal", "fast", "pant", "party", "greet", "hurt"];
+// How far in front of its middle what touches the ground is drawn: standing on its feet, or sat with them out.
+const STAND_Z = 0.55;
+const SIT_Z = 1.25;
+const ELEVATION = 0.25; // of the camera
+// These turn their heads to the window in front.
+const TURNS: Group[] = ["idle", "paused", "slow", "normal", "fast", "pant"];
+const OWN_EYES: MotionId[] = ["lookAbout", "lookUp", "peer"]; // what these look at is the point of them
 // Without storage the marks last until the window closes.
 const memory = new Map<string, string>();
 const kept = {
@@ -108,6 +118,7 @@ export class Show {
   private alone = false; // doing something by itself at an edge (see wander)
   private aloneAt = 0;
   private sink = 0; // how far the ground is brought down to the bottom edge of the screen
+  private footUp = 0; // how high both feet were in the last frame
   /** Percent of the rage gauge. */
   heat = 0;
   private resting: Blown | null = null;
@@ -129,6 +140,7 @@ export class Show {
   private lastStir = 0;
   private dwell = 0;
   private bags: Partial<Record<Group, Bag<MotionId>>> = {};
+  private sideBags: Partial<Record<MotionId, Bag<MotionId>>> = {};
   private change = new Change<Character>();
   private cap: Mesh<BufferGeometry, MeshPhysicalMaterial>;
   // The head's word while the keycap stands in for the head; the same size as on the head.
@@ -149,6 +161,11 @@ export class Show {
   private playNext = 7;
   private lookTo = { x: 0, y: 0 };
   private lookNext = 1;
+  private front: { x: number; y: number } | null = null; // the look that is at the window in front
+  private watching = false; // at it now, not elsewhere
+  private watchNext = 0;
+  private turned = 0; // 0 to 1: how far the head has gone round to it
+  private head = { x: 0, y: 0 }; // follows the eyes, slower
   private quake = 0;
   private airborne = false; // particles, other than the sleeper's Zs
   private orbit = 0;
@@ -421,9 +438,10 @@ export class Show {
     );
   }
 
-  /** `lively`, or a play or a walk of its own: what the character over the desktop draws at 60 a second for. */
+  /** `lively`, or a play or a walk of its own: what the character over the desktop draws at 60 a second for. The
+   *  slow things it does sat against a side are smooth enough at the waiting rate. */
   get acting() {
-    return this.lively || !!MOTIONS[this.id].dur;
+    return this.lively || (!!MOTIONS[this.id].dur && !ASIDE.includes(this.id));
   }
 
   /** Nothing but slow breathing left to draw, and no input for a while. */
@@ -725,6 +743,58 @@ export class Show {
     this.play(this.calm ? "trophy" : this.pick("party"));
   }
 
+  /** Where the window in front is, in points from the middle of the character. True when it is somewhere new. */
+  lookToward(to: [number, number] | null) {
+    const was = this.front;
+    const clamp = (v: number) => Math.max(-1, Math.min(1, v));
+    this.front = to && { x: clamp(to[0] / 450), y: clamp(-to[1] / 350) };
+    if (!this.front) {
+      this.watching = false;
+      return !!was;
+    }
+    if (was && Math.hypot(was.x - this.front.x, was.y - this.front.y) < 0.15) return false;
+    // Another app, or the window was moved: it looks at once.
+    this.watching = true;
+    this.watchNext = this.now + 4 + Math.random() * 6;
+    this.lookNext = 0;
+    return true;
+  }
+
+  // Turns head and eyes to the window in front, on top of what it is doing.
+  private turnHead(p: Pose, group: Group, dt: number) {
+    const m = MOTIONS[this.id];
+    const to =
+      this.watching &&
+      !this.calm &&
+      !this.fid &&
+      !this.brawl.busy &&
+      !this.pet.shown &&
+      TURNS.includes(group) &&
+      !m.asleep &&
+      this.id !== "corner" &&
+      !OWN_EYES.includes(this.id) &&
+      // A game with the keyboard has its eyes on the keyboard.
+      (group !== "idle" || !m.dur || this.alone);
+    this.turned += ((to ? 1 : 0) - this.turned) * ease(dt, 4);
+    const { head } = this;
+    head.x += (this.c.look.x - head.x) * ease(dt, 4);
+    head.y += (this.c.look.y - head.y) * ease(dt, 4);
+    // Typing, it only half turns from its keys.
+    const k = this.turned * (WORKING.includes(group) ? 0.6 : 1);
+    if (k < 0.01) return;
+    const mix = (from: number, goal: number) => from + (Math.max(-1, Math.min(1, goal)) - from) * k;
+    // In the middle of something of its own it only glances; else the head goes round too.
+    if (!this.alone) {
+      // Sat side on, it first has to turn back from where the body faces. A moving body keeps its own turn.
+      if (group === "idle") p.tw = mix(p.tw, Math.max(-0.7, Math.min(0.7, head.x * 0.65 - p.yaw)));
+      else p.tw += head.x * 0.35 * k;
+      p.bz -= head.y * 0.14 * k;
+      p.bx += head.x * 0.07 * k;
+    }
+    p.lx = mix(p.lx, this.c.look.x - (group === "idle" ? (p.yaw + p.tw) * 0.5 : 0));
+    p.ly = mix(p.ly, this.c.look.y);
+  }
+
   /** Other input: keeps the character awake; `k` makes the belly wobble. */
   stir(k: number) {
     if (this.brawl.hits.down || this.id === "gone") return;
@@ -785,7 +855,14 @@ export class Show {
       this.lastStir = stirred;
       this.playNext = 5 + Math.random() * 6;
     }
-    if (this.now > this.lookNext) {
+    // With a window in front it looks there for a while, somewhere else for a moment, and back.
+    if (this.front && this.now > this.watchNext) {
+      this.watching = !this.watching;
+      this.watchNext = this.now + (this.watching ? 4 + Math.random() * 6 : 1.5 + Math.random() * 2.5);
+      this.lookNext = 0;
+    }
+    if (this.watching) this.lookTo = this.front!;
+    else if (this.now > this.lookNext) {
       this.lookTo =
         Math.random() < 0.4 ? { x: 0, y: 0 } : { x: (Math.random() - 0.5) * 2, y: (Math.random() - 0.4) * 1.1 };
       this.lookNext = this.now + 0.9 + Math.random() * 2.2;
@@ -818,10 +895,18 @@ export class Show {
       d * Math.min(d < 0 ? (this.walls.left ?? 9) - 1.1 : (this.walls.right ?? 9) - 1.1, half);
     const d = edge.side ? -edge.side : Math.abs(room(-1) - x0) > Math.abs(room(1) - x0) ? -1 : 1;
     const far = Math.min(Math.abs(room(d) - x0), 2.4);
-    const picks: MotionId[] = ["glance", "reach", "bounce"];
-    if (far > 0.8) picks.push("stroll", "stroll", "stroll");
-    if (edge.id === "wall") picks.push(...PLAYS);
-    const id = picks[(Math.random() * picks.length) | 0];
+    // Sat against a side it keeps changing what it does, getting up in between; on the ledge it mostly walks.
+    const side = edge.id === "wall" || edge.id === "nook";
+    let id: MotionId;
+    if (side) {
+      const all: MotionId[] = [...ASIDE, "stroll", "glance", "bounce", ...(edge.id === "wall" ? PLAYS : [])];
+      id = (this.sideBags[edge.id] ??= new Bag(all)).next();
+      if (id === "stroll" && far <= 0.8) id = "glance";
+    } else {
+      const picks: MotionId[] = ["glance", "reach", "bounce"];
+      if (far > 0.8) picks.push("stroll", "stroll", "stroll");
+      id = picks[(Math.random() * picks.length) | 0];
+    }
     // Not so late that it would put off falling asleep.
     if (this.now - this.lastStir + (MOTIONS[id].dur ?? 5) > this.sleepAfter) return;
     const stirred = this.lastStir;
@@ -829,7 +914,7 @@ export class Show {
     Object.assign(this.c.m, { a: x0, p: x0 + d * far });
     this.alone = true;
     this.lastStir = stirred;
-    this.aloneAt = this.now + (MOTIONS[id].dur ?? 5) + 4 + Math.random() * 9;
+    this.aloneAt = this.now + (MOTIONS[id].dur ?? 5) + (side ? 1 : 4) + Math.random() * 9;
   }
 
   // Nothing else is going on that a game with the keyboard would get in the way of.
@@ -880,6 +965,8 @@ export class Show {
     const group = MOTIONS[this.id].group;
     const wears = WORKING.includes(group) || group === "idle" || group === "pant";
     if (wears) wear(p, c, this.heat, this.mood.steam(this.now), this.brink.hush);
+    this.turnHead(p, group, dt);
+    // After the head's turn: where the eyes go at the brink is part of what is coming.
     if (this.resting) this.brink.reset();
     else {
       const said = this.brink.step(dt, this.heat, this.now - this.lastKey);
@@ -928,9 +1015,48 @@ export class Show {
     this.tall += (tall - this.tall) * ease(dt, 7);
     const { sunk } = MOTIONS[this.id];
     // 1.54 is where the edge is when the character is all the way down (overlay.rs REACH).
-    this.sink += ((sunk === undefined ? 0 : sunk + (this.walls.bottom ?? 1.54) - 1.54) - this.sink) * ease(dt, 7);
+    const ground = sunk !== undefined ? sunk + (this.walls.bottom ?? 1.54) - 1.54 : this.floored ? this.onFloor(p) : 0;
+    this.sink += (ground - this.sink) * ease(dt, 7);
+    // Coming down from a jump onto the edge of the screen, the jelly of it gives.
+    const up = Math.min(p.fLy, p.fRy);
+    if (this.floored && this.footUp > 0.12 && up <= 0.12) this.ch.kick("s", -2.5);
+    this.footUp = up;
     this.quake *= Math.exp(-dt * 9);
     this.orbit += (this.orbitTo - this.orbit) * ease(dt, 9);
+  }
+
+  private get floored() {
+    const { group, sunk } = MOTIONS[this.id];
+    // What sits on the edge says itself how far down (`sunk`).
+    return (this.walls.bottom ?? 9) < 1.7 && sunk === undefined && FLOORED.includes(group) && !this.resting;
+  }
+
+  // The `sink` that draws the ground (y = 0) under its feet, or the near edge of the keyboard, right on the bottom
+  // edge of the screen: the camera of `draw`, solved for the height it looks at.
+  private onFloor(p: Pose) {
+    const keys = this.kb.group.visible && p.ky < 0.3;
+    const z = keys ? p.kz + (KB.d * p.ks) / 2 : p.y < -0.15 ? SIT_Z : STAND_Z;
+    const a = 0.13 + this.orbit;
+    const q = (z - 0.3) * Math.cos(a) + p.x * Math.sin(a);
+    const { height, box } = this.frame;
+    // How far below the middle the edge is, at distance 1 from the camera.
+    const k = (((this.walls.bottom! * box.height) / 3.5) * this.lens) / height;
+    const C = Math.cos(ELEVATION);
+    const S = Math.sin(ELEVATION);
+    const v = (k * (this.distance - q * C) - q * S) / (C - k * S);
+    return v - 0.9 - this.tall * 0.36;
+  }
+
+  // Canvas height in world units at distance 1.
+  private get lens() {
+    return 2 * Math.tan((this.st.cam.fov * Math.PI) / 360);
+  }
+
+  private get distance() {
+    const { width, height, box } = this.frame;
+    const tallest = ((3.0 + this.tall * 0.95) * height) / box.height;
+    const widest = (3.5 * width) / box.width / this.st.cam.aspect;
+    return (Math.max(tallest, widest) / this.lens + 1) / this.zoom;
   }
 
   // Moves the change of character or of face on.
@@ -1101,20 +1227,17 @@ export class Show {
   }
 
   draw() {
-    const { width, height, box } = this.frame;
     const cam = this.st.cam;
-    const t = 2 * Math.tan((cam.fov * Math.PI) / 360); // canvas height in world units at distance 1
-    const tallest = ((3.0 + this.tall * 0.95) * height) / box.height;
-    const widest = (3.5 * width) / box.width / cam.aspect;
-    const d = (Math.max(tallest, widest) / t + 1) / this.zoom;
+    const d = this.distance;
     const a = 0.13 + this.orbit;
-    const e = 0.25;
+    const e = ELEVATION;
     const y = 0.9 + this.sink + this.tall * 0.36 + Math.sin(this.now * 90) * this.quake;
     // Coming closer, a screen edge the character is at stays where it is, so that nothing of it goes past.
     const { left = 9, right = 9, top = 9, bottom = 9 } = this.walls;
     const k = 1 - 1 / this.zoom;
     const x = k * (left < 1.9 ? -left : right < 1.9 ? right : 0);
-    const v = y + k * (bottom < 1.9 ? 0.9 - bottom - y : top < 1.9 ? 0.9 + top - y : 0);
+    // Standing on the bottom edge the ground is on it at any zoom already (onFloor).
+    const v = y + (this.floored ? 0 : k * (bottom < 1.9 ? 0.9 - bottom - y : top < 1.9 ? 0.9 + top - y : 0));
     this.st.look(
       [x + Math.sin(a) * Math.cos(e) * d, v + Math.sin(e) * d, Math.cos(a) * Math.cos(e) * d + 0.3],
       [x + Math.cos(this.now * 70) * this.quake * 0.4, v, 0.3],

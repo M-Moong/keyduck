@@ -117,6 +117,33 @@ const fierce = (p: Pose) => {
   p.browA = 1;
   p.mouth = 0.45;
 };
+// Sat with its back against the side `d`, facing the open screen with its legs out; `k` 0 is standing there.
+const lean = (p: Pose, c: Cue, d: number, k = 1) => {
+  sit(p, k);
+  p.x = d * (((d < 0 ? c.walls.left : c.walls.right) ?? 1.5) - 1.02); // as in `wall`
+  p.yaw = -d * 0.7 * k;
+  p.roll = d * 0.12 * k;
+  p.sq = sin(c.clock * 1.6) * 0.025 - 0.04 * k;
+  for (const s of ["L", "R"] as const) {
+    const m = s === "L" ? -1 : 1;
+    p[`f${s}x`] = p.x + lerp(m * 0.42, -d * 0.62 + m * 0.4, k);
+    p[`f${s}z`] = lerp(0.05, 0.75 + m * d * 0.25, k);
+    p[`f${s}y`] -= 0.08 * k;
+    p[`f${s}p`] += 0.35 * k;
+    p[`f${s}w`] -= d * 0.75 * k;
+    hand(p, s, m * lerp(0.95, 1.05, k), lerp(0.34, 0.45, k), lerp(0.16, 0.5, k), 1);
+  }
+};
+// One of the things it does by itself against a side or in a lower corner (`wander` in show.ts). `v` is the side.
+const aside = (dur: number, fn: (p: Pose, c: Cue, d: number, t: number) => void): Motion => ({
+  group: "idle",
+  bare: true,
+  alone: true,
+  dur,
+  fn: (p, c) => fn(p, c, c.m.v ?? 1, c.t),
+});
+// 0 to 1 over the first `in_` seconds of a motion that lasts `dur`, back to 0 over its last ones.
+const held = (t: number, dur: number, in_ = 0.8) => smooth(0, in_, t) * smooth(dur, dur - in_, t);
 // The keyboard lies on the head and follows it. Held any higher, the arms would stretch into tubes.
 const onHead = (p: Pose, c: Cue, lift = 0) => {
   const top = c.ch.headTop();
@@ -494,7 +521,7 @@ const defs = {
   nook: {
     group: "idle",
     bare: true,
-    sunk: 0.33,
+    sunk: 0.57,
     fn(p, c) {
       const d = c.m.v ?? 1;
       const wall = (d < 0 ? c.walls.left : c.walls.right) ?? 1.5;
@@ -573,6 +600,149 @@ const defs = {
       p.earL = p.earR = -0.3;
     },
   },
+  // Sat there, turns its head slowly one way and the other.
+  lookAbout: aside(8, (p, c, d, t) => {
+    lean(p, c, d);
+    const way = sin(t * 0.95) * held(t, 8, 1);
+    p.tw = way * 0.7;
+    p.yaw += way * 0.35;
+    p.lx = way;
+    p.ly = 0.15;
+    p.earL = p.earR = 0.25;
+    p.mouth = 0.14;
+    p.wag = sin(t * 2) * 0.3;
+  }),
+  // Leans its head back and looks up, propped on its hands.
+  lookUp: aside(6, (p, c, d, t) => {
+    lean(p, c, d);
+    const k = held(t, 6, 1.3);
+    p.bz = -0.3 * k;
+    p.pitch = -0.2 * k;
+    p.ly = 1.3 * k;
+    p.lx = sin(t * 1.1) * 0.45 * k;
+    p.open = 1 + 0.15 * k;
+    p.mouth = 0.12 + 0.3 * k;
+    for (const s of ["L", "R"] as const) {
+      const m = s === "L" ? -1 : 1;
+      hand(p, s, m * lerp(1.05, 1.18, k), lerp(0.45, 0.36, k), lerp(0.5, 0.1, k), 1);
+    }
+  }),
+  // The legs out in front go up and down, one and then the other.
+  kick: aside(6, (p, c, d, t) => {
+    lean(p, c, d);
+    const k = held(t, 6, 0.6);
+    for (const s of ["L", "R"] as const) {
+      const up = max(0, sin(t * 5 + (s === "L" ? 0 : PI))) * k;
+      p[`f${s}y`] += up * 0.42;
+      p[`f${s}p`] -= up * 0.5;
+    }
+    p.bx = sin(t * 2.5) * 0.08 * k;
+    p.bz = sin(t * 5) * 0.03 * k;
+    p.happy = sin(t * 1.7) > 0.2 ? 1 : 0;
+    p.mouth = 0.18 + abs(sin(t * 2.5)) * 0.14;
+    p.wag = sin(t * 5) * 0.6;
+  }),
+  // A long stretch with its back to the side, arms and legs all the way out, and a shiver after.
+  leanStretch: aside(5, (p, c, d, t) => {
+    lean(p, c, d);
+    const k = smooth(0.3, 1.3, t) * smooth(3.8, 3.1, t);
+    p.sq += 0.17 * k;
+    p.bz = -0.22 * k;
+    p.pitch = -0.1 * k;
+    for (const s of ["L", "R"] as const) {
+      const m = s === "L" ? -1 : 1;
+      hand(p, s, m * lerp(1.05, 1.2, k), lerp(0.45, 1.6, k), lerp(0.5, 0, k), 1);
+      p[`f${s}z`] += 0.18 * k;
+      p[`f${s}p`] += 0.3 * k;
+    }
+    p.squint = k > 0.7 ? 1 : 0;
+    p.mouth = 0.14 + 0.6 * k;
+    p.tw = sin(t * 40) * 0.25 * bump((t - 3.8) / 0.8);
+  }),
+  // Gets up, a hand on the side, and looks this way and that.
+  peer: aside(7, (p, c, d, t) => {
+    const k = held(t, 7);
+    lean(p, c, d, 1 - k);
+    p.roll += d * 0.09 * k;
+    hand(p, d < 0 ? "L" : "R", d * lerp(1.05, 1.22, k), lerp(0.45, 1, k), lerp(0.5, 0.25, k), 1);
+    const way = sin((t - 0.8) * 1.6) * k;
+    p.tw = way * 0.65;
+    p.yaw += way * 0.3;
+    p.lx = way;
+    p.ly = 0.7 * bump((t - 4.4) / 1.6);
+    p.bz = -0.18 * bump((t - 4.4) / 1.6);
+    p.earL = p.earR = 0.4 * k;
+    p.open = 1 + 0.12 * k;
+    p.mouth = 0.14;
+    p.wag = sin(t * 3) * 0.4;
+  }),
+  // Draws its knees up and holds them, chin down, rocking; once it looks up over them.
+  hug: aside(7.5, (p, c, d, t) => {
+    lean(p, c, d);
+    const k = held(t, 7.5);
+    const up = bump((t - 3.6) / 2);
+    p.yaw = -d * lerp(0.7, 0.35, k);
+    for (const s of ["L", "R"] as const) {
+      const m = s === "L" ? -1 : 1;
+      p[`f${s}x`] = lerp(p[`f${s}x`], p.x + m * 0.3, k);
+      p[`f${s}y`] = lerp(p[`f${s}y`], 0.24, k);
+      p[`f${s}z`] = lerp(p[`f${s}z`], 0.9, k);
+      p[`f${s}p`] = lerp(p[`f${s}p`], -0.25, k);
+      hand(p, s, m * lerp(1.05, 0.62, k), lerp(0.45, 0.48, k), lerp(0.5, 1.15, k), 1);
+    }
+    p.sq -= 0.07 * k;
+    p.bz = 0.2 * k - 0.34 * up;
+    p.bx = sin(t * 1.8) * 0.09 * k;
+    p.ly = -0.35 * k + 1.3 * up;
+    p.lid = 0.35 * k * (1 - up);
+    p.earL = p.earR = -0.3 * k * (1 - up);
+    p.mouth = 0.12 + 0.15 * up;
+  }),
+  // Turns to the side and taps on it, puts an ear to it, and taps again.
+  knock: aside(5.5, (p, c, d, t) => {
+    lean(p, c, d);
+    const k = held(t, 5.5, 0.6);
+    p.yaw = lerp(-d * 0.7, d * 0.5, k);
+    const AT = [0.9, 1.25, 1.6, 3.5, 3.85];
+    const tap = AT.reduce((sum, at) => sum + bump((t - at) / 0.24), 0);
+    hand(p, d < 0 ? "L" : "R", p.x + d * (0.82 + 0.3 * tap), 0.72, 0.62);
+    const listen = smooth(2, 2.4, t) * smooth(3.3, 2.9, t);
+    p.bx = d * (0.08 * k + 0.24 * listen);
+    p.lid = 0.3 * listen;
+    p.lx = d * 0.7 * k * (1 - listen);
+    p.earL = p.earR = 0.6 * listen;
+    p.mouth = 0.14 + 0.2 * min(1, tap);
+    p.sq -= min(1, tap) * 0.03;
+    if (AT.some((at) => c.pass(at + 0.12, t))) c.fx.hit(p.x + d * 1.15, 0.75, 0.62, 2);
+  }),
+  // Gets up, wriggles the stiffness out, and sits down again cross-legged, facing you.
+  reseat: aside(9, (p, c, d, t) => {
+    const up = smooth(0, 0.7, t) * smooth(3.3, 2.6, t);
+    const cross = smooth(2.6, 3.4, t) * smooth(8.7, 7.9, t);
+    lean(p, c, d, 1 - up);
+    const wriggle = smooth(0.8, 1.1, t) * smooth(2.4, 2.1, t);
+    p.tw = sin(t * 9) * 0.35 * wriggle;
+    p.bx = sin(t * 9 + 1) * 0.09 * wriggle;
+    p.happy = wriggle > 0.5 ? 1 : 0;
+    p.yaw *= 1 - cross;
+    p.roll = lerp(p.roll, sin(t * 1.5) * 0.05, cross);
+    for (const s of ["L", "R"] as const) {
+      const m = s === "L" ? -1 : 1;
+      p[`h${s}y`] += 0.9 * bump((t - 0.9) / 1.4);
+      p[`f${s}x`] = lerp(p[`f${s}x`], p.x - m * 0.24, cross);
+      p[`f${s}z`] = lerp(p[`f${s}z`], 0.8 + m * 0.08, cross);
+      p[`f${s}y`] = lerp(p[`f${s}y`], 0.1, cross);
+      p[`f${s}p`] = lerp(p[`f${s}p`], -0.3, cross);
+      p[`f${s}w`] = lerp(p[`f${s}w`], -m * 1.3, cross);
+      p[`h${s}x`] = lerp(p[`h${s}x`], m * 0.62, cross);
+      p[`h${s}y`] = lerp(p[`h${s}y`], 0.45, cross);
+      p[`h${s}z`] = lerp(p[`h${s}z`], 0.95, cross);
+    }
+    p.lx = c.look.x * cross;
+    p.ly = c.look.y * cross;
+    p.mouth = 0.16;
+    p.wag = sin(t * 4) * 0.4;
+  }),
   // Lost its grip: down it comes, lands on its seat, and picks itself up.
   drop: {
     group: "greet",
@@ -3178,7 +3348,22 @@ const fidgets = {
   hop: {
     d: 1.5,
     fn(p, u, c) {
+      // On the bottom edge of the screen it crouches, pushes off the ground and gives as it lands.
+      const floor = (c.walls.bottom ?? 9) < 1.7;
       for (const s of [0, 0.5]) {
+        if (floor) {
+          const t = u - s;
+          const j = clamp((t - 0.13) / 0.27),
+            up = 4 * j * (1 - j) * 0.45;
+          const give = bump(t / 0.14) + bump((t - 0.39) / 0.11);
+          stand(p, up);
+          p.sq += up * 0.25 - 0.17 * give;
+          p.fLp += 0.5 * bump((t - 0.17) / 0.2);
+          p.fRp += 0.5 * bump((t - 0.17) / 0.2);
+          p.hLy += up * 2 - 0.1 * give;
+          p.hRy += up * 2 - 0.1 * give;
+          continue;
+        }
         const j = clamp((u - s - 0.1) / 0.34),
           up = 4 * j * (1 - j) * 0.45;
         stand(p, up);
@@ -3483,3 +3668,5 @@ export const FAVOURITES: Record<CharId, FidgetId[]> = {
 /** What it gets up to with the keyboard while it waits, and the ways it goes to sleep. */
 export const PLAYS: MotionId[] = ["balance", "slot", "slide", "pluck"];
 export const SLEEPS: MotionId[] = ["sleep", "mask", "pillow"];
+/** Against a side or in a lower corner, seated and getting up. */
+export const ASIDE: MotionId[] = ["lookAbout", "lookUp", "kick", "leanStretch", "peer", "hug", "knock", "reseat"];

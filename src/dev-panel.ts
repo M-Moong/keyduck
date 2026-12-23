@@ -5,7 +5,7 @@ import "./dev-panel.css";
 import type { CharId } from "./character/chars";
 import { Hits, WEAPONS, type Outcome, type Weapon } from "./character/hit";
 import { Mood, type Tier } from "./character/mood";
-import { FIDGETS, MOTIONS, type MotionId } from "./character/motions";
+import { ASIDE, FIDGETS, MOTIONS, type MotionId } from "./character/motions";
 import type { Marks } from "./character/marks";
 import { COLLAPSES, type Blown } from "./character/rest";
 import type { Show } from "./character/show";
@@ -61,6 +61,14 @@ const NAMES: Record<MotionId, string> = {
   pluck: "키캡 만지작",
   mask: "키보드 안대 잠",
   pillow: "키보드 베개 잠",
+  lookAbout: "구석: 둘러보기",
+  lookUp: "구석: 올려다보기",
+  kick: "구석: 다리 까딱까딱",
+  leanStretch: "구석: 벽에 기대 기지개",
+  peer: "구석: 벽 짚고 두리번",
+  hug: "구석: 무릎 끌어안기",
+  knock: "구석: 벽 톡톡",
+  reseat: "구석: 일어나 고쳐 앉기",
   drop: "떨어지기",
   wallslam: "벽에 키보드 치기",
   idle: "대기",
@@ -483,7 +491,7 @@ export function mountDevPanel(h: DevHooks) {
 
   const motions = (...groups: string[]): Act[] =>
     (Object.keys(MOTIONS) as MotionId[])
-      .filter((id) => groups.includes(MOTIONS[id].group) && id !== "getup")
+      .filter((id) => groups.includes(MOTIONS[id].group) && id !== "getup" && !ASIDE.includes(id))
       .map((id) => [`motion:${id}`, NAMES[id], () => motion(id)]);
 
   const groups: [string, Act[]][] = [
@@ -516,6 +524,16 @@ export function mountDevPanel(h: DevHooks) {
         ]),
         ["stir", "클릭에 출렁", () => play(1500, () => stage.stir(2.4))],
       ],
+    ],
+    [
+      "구석 · 옆벽",
+      ([1, -1] as const).flatMap((v) =>
+        ASIDE.map((id): Act => [
+          v > 0 ? `motion:${id}` : `motion:${id}:left`,
+          `${NAMES[id].replace("구석: ", "")} (${v > 0 ? "오른쪽" : "왼쪽"})`,
+          () => motion(id, v),
+        ]),
+      ),
     ],
     [
       "타격",

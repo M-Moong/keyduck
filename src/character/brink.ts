@@ -35,7 +35,8 @@ export function brace(p: Pose, c: Cue, how: Ending, k: number) {
   if (how === "charred") {
     // Hops, and comes down less and less.
     const hop = abs(sin(w * 9));
-    stand(p, hop * 0.13 * k + 0.42 * k * k);
+    // Against the top of the screen there is less room to rise.
+    stand(p, min(hop * 0.13 * k + 0.42 * k * k, (c.walls.top ?? 9) - 1.2));
     p.sq += (0.5 - hop) * 0.09 * k;
   } else if (how === "balloon") {
     p.puff = max(p.puff, 1.45 * k);
@@ -54,7 +55,9 @@ export function brace(p: Pose, c: Cue, how: Ending, k: number) {
     p.lid = max(p.lid, 0.45 * k);
   } else if (how === "puddle") {
     p.melt = k;
-    p.sq -= 0.24 * k;
+    p.sq -= 0.16 * k;
+    p.bz = lerp(p.bz, -0.05, k); // bent forward too, the face would go under the keyboard
+    p.tongue *= max(0, 1 - 1.5 * k); // out, the puppy's mouth line would sink into the spread below it
     p.tw += sin(w * 3.2) * 0.16 * k;
     p.fLx -= 0.24 * k;
     p.fRx += 0.24 * k;

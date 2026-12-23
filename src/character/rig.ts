@@ -126,14 +126,15 @@ uniform vec4 uHit; uniform vec4 uPush; uniform vec4 uFar;
 // The swollen hand: uSw = (how far the skin swells out, how far along the arm, where the colour has faded out), uHCL/uHCR the hands' rest middles.
 uniform vec3 uSw; uniform vec3 uHCL; uniform vec3 uHCR;
 attribute vec3 aLimb;
-// Near a full gauge: bumps rise and sink (uBub: centre, height) and the bottom spreads (uBoil.y). Same as boiled().
+// Near a full gauge: bumps rise and sink (uBub: centre, height) and the bottom spreads (uBoil.y), mostly sideways so
+// that the face is not pushed down and out. Same as boiled().
 uniform vec2 uBoil; uniform vec4 uBub[${BUBBLES.length}];
 vec3 boil(vec3 p) {
   if (uBoil.x <= 0.0 && uBoil.y <= 0.0) return p;
   float h = 0.0;
   for (int i = 0; i < ${BUBBLES.length}; i++) { vec3 d = p - uBub[i].xyz; float a = max(0.0, 1.0 - dot(d, d) / ${BUBBLE_REACH.toFixed(3)}); h += uBub[i].w * a * a; }
   p += normalize(p - vec3(0.0, 0.7, 0.0)) * h;
-  p.xz *= 1.0 + uBoil.y * 0.5 * (1.0 - smoothstep(0.0, 1.1, p.y));
+  p.xz *= 1.0 + uBoil.y * vec2(0.5, 0.15) * (1.0 - smoothstep(0.0, 1.1, p.y));
   return p;
 }
 // A critical's press: hollow about the contact (uHit: point, reach), swelling on the far side. Same as Character.dent.
@@ -1025,8 +1026,8 @@ export class Character {
     x += x * k;
     y += (y - 0.7) * k;
     z += z * k;
-    const wide = 1 + melt * 0.5 * (1 - smooth(0, 1.1, y));
-    return [x * wide, y, z * wide];
+    const low = melt * (1 - smooth(0, 1.1, y));
+    return [x * (1 + 0.5 * low), y, z * (1 + 0.15 * low)];
   }
 
   // Each bump comes up and goes down, then another near the same place.
