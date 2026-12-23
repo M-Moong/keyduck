@@ -29,6 +29,13 @@ export const BOILING = 85;
 /** 0 to 3. */
 export const level = (heat: number) => [WARM, HOT, BOILING].filter((at) => heat >= at).length;
 
+/** Steam comes in bursts of `STEAM_ON` seconds every `STEAM_EVERY`, and thins out once the keys stop. */
+export const STEAM_EVERY = 4;
+export const STEAM_ON = 1.4;
+/** 0 to 1, from the seconds since the last key. Gone by 1.8: a puff lives a second at most, so none is left at 3. */
+export const steam = (quiet: number, now: number) =>
+  now % STEAM_EVERY < STEAM_ON ? Math.min(Math.max((1.8 - quiet) / 1.3, 0), 1) : 0;
+
 const BREAK = 1.5; // a shorter pause changes nothing
 const PANT_AFTER = 0.7;
 
@@ -42,6 +49,11 @@ export class Mood {
     const s = this.stamps;
     while (s.length && now - s[0] > 1.1) s.shift();
     return s.length < 2 ? 0 : (s.length - 1) / Math.max(s[s.length - 1] - s[0], 0.03);
+  }
+
+  /** How strongly the heat makes it steam now (`steam`). */
+  steam(now: number) {
+    return steam(now - this.lastKey, now);
   }
 
   press(now: number): Tier {

@@ -1194,6 +1194,21 @@ mod tests {
     }
 
     #[test]
+    fn the_bubble_and_the_treatment_buttons_are_on_until_turned_off_and_stay_so_after_a_restart() {
+        let path = std::env::temp_dir().join(format!("keyduck-settings-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let shown = |s: &Settings| (s.overlay_bubble, s.show_cure);
+        let mut settings = load_settings(&db::open(&path).unwrap()).unwrap();
+        assert_eq!(shown(&settings), (true, true), "nothing saved");
+        for on in [false, true] {
+            (settings.overlay_bubble, settings.show_cure) = (on, on);
+            save_overlay(&db::open(&path).unwrap(), &settings).unwrap();
+            assert_eq!(shown(&load_settings(&db::open(&path).unwrap()).unwrap()), (on, on));
+        }
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
     fn menu_labels_follow_the_language() {
         let total = Delta {
             keys: 12_345,

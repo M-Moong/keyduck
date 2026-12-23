@@ -164,6 +164,7 @@ export const LINES = {
   ],
   duck: [
     ["꽥! 오늘은 제가 셀게요.", "Quack! I'll do the counting."],
+    ["오리는 왜 날 수 없을까", "Why can't ducks fly"],
     ["꽥꽥! 키보드 위가 제일 좋아요.", "Quack! I love it on the keys."],
     ["물 대신 키보드에서 첨벙!", "Splashing in keys, not water!"],
     ["뒤뚱뒤뚱, 그래도 빨라요. 꽥!", "I waddle, but I'm fast. Quack!"],

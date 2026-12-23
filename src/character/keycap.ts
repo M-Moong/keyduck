@@ -252,7 +252,7 @@ export class Keycap {
         }
       }
     }
-    if (now > this.puffAt && (face === "ko" || heat >= BOILING)) {
+    if (now > this.puffAt && (face === "ko" || (heat >= BOILING && this.mood.steam(now) > 0))) {
       this.puffAt = now + between(0.16, 0.3);
       this.throw("steam", Math.random() < 0.5 ? -1 : 1);
     }

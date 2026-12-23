@@ -219,7 +219,7 @@ export const headPoint = (c: Cue, x = 0) => {
  * What the rage gauge (0 to 100) does on top of every working motion, each character in its own way. It never
  * moves a strike away from its key press.
  */
-export function wear(p: Pose, c: Cue, heat: number) {
+export function wear(p: Pose, c: Cue, heat: number, steaming: number) {
   const a = smooth(WARM - 6, WARM, heat); // sweating
   const b = smooth(HOT - 6, HOT, heat); // huffing
   const d = smooth(BOILING - 3, BOILING, heat); // about to burst
@@ -273,12 +273,12 @@ export function wear(p: Pose, c: Cue, heat: number) {
     if (b > 0.5) c.fx.hit(c.side * 0.5, T, 1.5, 2);
   }
   if (c.every(lerp(0.55, 0.2, b))) c.fx.sweat(c.ch.bodyPoint(0, 1.3, 0.2), 0.7 + 0.5 * b);
-  if (b > 0.5) {
+  if (b > 0.5 && steaming > 0) {
     // The duck whistles like a kettle, out of both sides.
     if (who === "duck") {
       if (c.every(lerp(0.2, 0.07, d)))
-        for (const s of [-1, 1]) c.fx.steam(c.ch.bodyPoint(s * 0.75, 1.2, 0), 0.7 + d * 0.4, s);
-    } else if (c.every(lerp(0.35, 0.12, d))) c.fx.steam(headPoint(c, rnd(0.4)), 0.8 + d * 0.4);
+        for (const s of [-1, 1]) c.fx.steam(c.ch.bodyPoint(s * 0.75, 1.2, 0), (0.7 + d * 0.4) * steaming, s);
+    } else if (c.every(lerp(0.35, 0.12, d))) c.fx.steam(headPoint(c, rnd(0.4)), (0.8 + d * 0.4) * steaming);
     if (c.every(0.9)) c.fx.breath(c.ch.bodyPoint(0, 0.6, 1.2));
   }
 }

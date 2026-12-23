@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "vitest";
 import { Change } from "../src/character/change.ts";
-import { Bag, level, Mood, PAUSE_ODDS, PAUSES, pickPause } from "../src/character/mood.ts";
+import { Bag, level, Mood, PAUSE_ODDS, PAUSES, pickPause, steam, STEAM_EVERY } from "../src/character/mood.ts";
 
 const DT = 1 / 60;
 
@@ -120,4 +120,19 @@ test("a pause is picked by the character's odds and never twice in a row", () =>
     pickPause("cat", "tan", () => 0.999999),
     "huff",
   );
+});
+
+test("heat steam comes in bursts and is gone within three seconds of the last key", () => {
+  // Typing without a break (quiet 0): a burst, then a rest, every time.
+  const typing = Array.from({ length: STEAM_EVERY * 10 }, (_, i) => steam(0, i / 10));
+  assert.ok(typing.includes(1) && typing.includes(0));
+  // Thinner and thinner, and no new puff late enough to be seen at three seconds (a puff lives a second at most).
+  assert.equal(steam(0.5, 0), 1);
+  assert.ok(steam(1.2, 0) > 0 && steam(1.2, 0) < 1);
+  assert.equal(steam(1.8, 0), 0);
+  const mood = new Mood();
+  assert.equal(mood.steam(0), 0); // hot since before the launch, nothing typed
+  mood.press(8);
+  assert.equal(mood.steam(8), 1);
+  assert.equal(mood.steam(12), 0);
 });
