@@ -2452,14 +2452,14 @@ number-flow {
   width: var(--kit);
   height: var(--kit);
   padding: calc(var(--kit) * 0.075);
-  left: calc(50% + var(--box, 190px) / 2 + 6px);
+  /* Into the empty rim of the box, close to the body, and a little above its feet. It lies over the character. */
+  left: calc(50% + var(--box, 190px) * 0.42);
   right: auto;
-  /* As low as the character reaches (overlay.rs), so that the bottom edge of the screen does not cut it. */
-  bottom: calc(50% - var(--box, 190px) * 0.44);
+  bottom: calc(50% - var(--box, 190px) * 0.34);
 }
 :root[data-overlay][data-kit-left] .kit {
   left: auto;
-  right: calc(50% + var(--box, 190px) / 2 + 6px);
+  right: calc(50% + var(--box, 190px) * 0.42);
 }
 
 /* The character's right click menu, drawn in the overlay window (overlay.ts). It is placed from the window's middle. */

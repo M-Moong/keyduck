@@ -208,7 +208,7 @@ test("over the desktop the buttons grow and shrink with the character, whole bes
       for (const r of [kit, ice]) {
         expect(r.width).toBeCloseTo(button, 0);
         expect(r.height).toBeCloseTo(button, 0);
-        expect(r.left).toBeGreaterThanOrEqual(stage.right);
+        expect(r.left).toBeGreaterThanOrEqual(stage.right - size * 0.1); // in the empty rim of the box
         expect(r.right).toBeLessThanOrEqual(width - 5); // room for the ring under the pointer
       }
       expect(kit.top - ice.bottom).toBeCloseTo(6, 0);

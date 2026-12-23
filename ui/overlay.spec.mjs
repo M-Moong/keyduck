@@ -67,9 +67,10 @@ test("the bubble and the button turn to the side with room, and the character st
   });
   await expect(page.locator("#kit")).toBeVisible();
 
+  const rim = stage.w * 0.1; // the box is wider than the body: the button may lie in that rim
   const usual = await layout({});
   expect(usual.say.b).toBeLessThanOrEqual(stage.t);
-  expect(usual.kit.l).toBeGreaterThanOrEqual(stage.r);
+  expect(usual.kit.l).toBeGreaterThanOrEqual(stage.r - rim);
 
   const top = await layout({ top: 95 });
   expect(top.say.t).toBeGreaterThanOrEqual(stage.b);
@@ -78,12 +79,12 @@ test("the bubble and the button turn to the side with room, and the character st
   // 95 pt from the right edge: the window's last 65 px are off the screen.
   const right = await layout({ right: 95 });
   expect(right.say.r).toBeLessThanOrEqual(SIZE.width - 65);
-  expect(right.kit.r).toBeLessThanOrEqual(stage.l);
+  expect(right.kit.r).toBeLessThanOrEqual(stage.l + rim);
   expect(right.stage).toEqual(stage);
 
   const left = await layout({ left: 95 });
   expect(left.say.l).toBeGreaterThanOrEqual(65);
-  expect(left.kit.l).toBeGreaterThanOrEqual(stage.r);
+  expect(left.kit.l).toBeGreaterThanOrEqual(stage.r - rim);
 });
 
 test("the three sizes frame the character in a smaller or larger box", async ({ page }) => {
