@@ -165,7 +165,7 @@ export function installMock(params: URLSearchParams) {
 
   const commands: Record<string, (args: any) => unknown> = {
     get_hits: () => structuredClone(hits),
-    get_rage: () => ({ heat: 0, rest: null, left: 0 }),
+    get_rage: () => ({ heat: 0, rest: null, left: 0, next: null }),
     hold_rage: note("hold_rage"),
     add_hit: ({ kinds, combo }: { kinds: string[]; combo: number }) => {
       for (const side of [hits.today, hits.total]) {
@@ -267,8 +267,13 @@ export function installMock(params: URLSearchParams) {
       settings,
       sent,
       emit,
-      rage(heat: number, rest: { boom: boolean; care: number } | null = null, left = 10_000) {
-        emit("rage", { heat, rest, left });
+      rage(
+        heat: number,
+        rest: { boom: boolean; care: number } | null = null,
+        left = 10_000,
+        next: { boom: boolean; care: number } | null = null,
+      ) {
+        emit("rage", { heat, rest, left, next });
       },
       key(code: string) {
         emit("last-key", code);

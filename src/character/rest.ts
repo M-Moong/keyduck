@@ -25,19 +25,8 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { CHARS, plainSdf } from "./chars";
 import type { Fx } from "./fx";
 import type { Keyboard } from "./keyboard";
-import {
-  crash,
-  flat,
-  hand,
-  headPoint,
-  MOTIONS,
-  sit,
-  stand,
-  throwCaps,
-  topple,
-  type Cue,
-  type MotionId,
-} from "./motions";
+import { brace, COLLAPSES, ending, type Ending } from "./brink";
+import { crash, flat, hand, headPoint, MOTIONS, sit, stand, throwCaps, topple, type Cue } from "./motions";
 import { purified, REVIVED_AT, Revive } from "./revive";
 import type { Character, Pose } from "./rig";
 import { clamp, grad, lerp, march, smooth } from "./sdf";
@@ -61,7 +50,8 @@ const long = (b: Pick<Blown, "cure" | "revive" | "hand">) =>
 const POP = 1; // the moment it bursts
 const BACK = 19; // gets up again from a treatment
 const careFrom = (b: Pick<Blown, "hospital">) => (b.hospital ? VISIT_FROM : CARE_FROM);
-export const COLLAPSES: MotionId[] = ["faceplant", "puddle", "timber", "soul", "crawl", "beetle"];
+const HOLD = 0.62; // the balloon holds its breath this long past the others' burst (motions.ts)
+export { COLLAPSES };
 const { sin, cos, abs, PI, max } = Math;
 const bump = (u: number) => sin(PI * clamp(u));
 
@@ -308,6 +298,8 @@ export class Rest {
   private kb: Keyboard | null = null;
   private last = -1;
   private tap = 9;
+  /** What the current collapse or blow-up plays. */
+  how: Ending = "charred";
   private dripTo = new Vector3(9, 9, 9);
 
   constructor(scene: Scene, fx: Fx) {
@@ -399,6 +391,7 @@ export class Rest {
     const pass = (at: number) => was < at && t >= at;
     this.kb = c.kb;
     this.tap += c.dt;
+    let burstAt = POP;
     if (b.revive) {
       c.kb.group.visible = c.kb.loose.visible = t < 0.9 || t > REVIVED_AT;
       this.reviving.pose(p, c, t);
@@ -417,25 +410,44 @@ export class Rest {
       }
     } else {
       c.kb.group.visible = c.kb.loose.visible = true;
+      const how = (this.how = ending(b));
+      if (how === "balloon") burstAt = POP + HOLD;
       if (t < POP) {
         this.swell(p, c, b.boom, t);
+        brace(p, c, how, 1);
+        if (how === "charred") this.crouch(p, c, t, pass);
         return false;
       }
-      if (pass(POP)) this.burst(c, b.boom);
-      if (b.boom) this.charred(p, c, t - POP, pass);
-      else
-        MOTIONS[COLLAPSES[b.care % COLLAPSES.length]].fn(p, {
+      if (pass(burstAt)) this.burst(c, how);
+      if (how === "charred") {
+        this.charred(p, c, t - POP, pass);
+        p.boil = c.calm ? 0 : smooth(POP + 0.25, POP, t);
+      } else {
+        MOTIONS[how].fn(p, {
           ...c,
           t: t - POP,
           pass: (at, u) => u >= at && u - c.dt < at,
           every: (s) => Math.floor((t - POP) / s) !== Math.floor((t - POP - c.dt) / s),
         });
+        // What it was about to do goes over into doing it.
+        brace(p, c, how, smooth(burstAt + 0.5, POP, t));
+      }
     }
     if (this.tap < 0.3) {
       p.hRy += bump(this.tap / 0.3) * 0.22;
       p.hRz += bump(this.tap / 0.3) * 0.12;
     }
-    return !b.cure && pass(POP);
+    return !b.cure && pass(burstAt);
+  }
+
+  // Squats right down, flashes and is off.
+  private crouch(p: Pose, c: Cue, t: number, pass: (at: number) => boolean) {
+    const k = smooth(0.5, 0.92, t);
+    p.y = lerp(p.y, -0.07, k);
+    p.fLy = lerp(p.fLy, 0, k);
+    p.fRy = lerp(p.fRy, 0, k);
+    p.sq = lerp(p.sq, -0.22, k);
+    if (!c.calm && pass(POP - 0.1)) c.ch.flash();
   }
 
   // Swells up on the last key.
@@ -472,15 +484,16 @@ export class Rest {
     }
   }
 
-  private burst(c: Cue, boom: boolean) {
-    crash(c, 0, 0.2, boom ? 1.6 : 1);
+  private burst(c: Cue, how: Ending) {
+    const boom = how === "charred";
+    if (how !== "balloon") crash(c, 0, 0.2, boom ? 1.6 : 1);
     c.shake(boom ? 0.22 : 0.1);
     c.ch.kick("s", -7);
     c.ch.kick("rip", 4);
     throwCaps(c, boom ? 11 : 6, boom ? 1.35 : 0.9);
     this.fx.hit(0.5, 1.3, 1, 12);
     this.fx.hit(-0.5, 1.3, 1, 12);
-    for (let i = 0; i < (boom ? 22 : 8); i++)
+    for (let i = 0; i < (boom ? 22 : how === "balloon" ? 0 : 8); i++)
       this.fx.steam(
         c.ch.bodyPoint((Math.random() - 0.5) * 1.8, 0.3 + Math.random() * 1.2, 0.6),
         boom ? 2.2 : 1.4,

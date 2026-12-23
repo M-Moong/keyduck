@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { open, rectOf, resize, settled } from "./helpers.mjs";
 
-const GROUPS = 16;
+const GROUPS = 18;
 const invoke = (page, cmd) => page.evaluate((c) => window.__TAURI_INTERNALS__.invoke(c), cmd);
 const click = (page, act) => page.evaluate((a) => document.querySelector(`#devpanel [data-act="${a}"]`).click(), act);
 const playing = (page) =>
@@ -69,6 +69,9 @@ const reached = ([act, before]) => {
       return b.hits.down && b.react?.outcome === "down";
     case "pet":
       return b.rub.on && (a === "long" || a === "makeup" || b.rub.area === a);
+    case "brink":
+    case "brinkstop":
+      return show.brink.how === a && show.brink.level > 0.5;
     case "fall":
       return !!previewing && !previewing.cure && previewing.boom === (a === "boom") && show.id === "blown";
     case "care":

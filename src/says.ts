@@ -606,6 +606,26 @@ const RAGE_ANIMALS = {
 export const RAGE_LINES = { ...RAGE_ANIMALS, own: neutral(RAGE_ANIMALS) as (typeof RAGE_ANIMALS)["cat"] };
 export type RageSay = keyof (typeof RAGE_ANIMALS)["cat"];
 
+// Nearly full and still typing; and stopped just short of it.
+export const BRINK_LINES: Record<"brink" | "phew", Line[]> = {
+  brink: [
+    ["어… 어어…?", "Uh… uh-oh…?"],
+    ["나 진짜 터진다?", "I'm really gonna blow!"],
+    ["잠깐, 잠깐만요!", "Wait, wait, wait!"],
+    ["뭔가… 올라와요…!", "Something's… coming up…!"],
+    ["지금 멈추면 살 수 있어요!", "Stop now and I might live!"],
+    ["한 타만 더 치면… 몰라요!", "One more key and… who knows!"],
+  ],
+  phew: [
+    ["휴… 살았다.", "Phew… that was close."],
+    ["방금 진짜 위험했어.", "That was really close."],
+    ["휴, 터질 뻔했네.", "Phew, I nearly popped."],
+    ["휴우… 숨 좀 돌릴게요.", "Whew… let me breathe."],
+    ["멈춰 줘서 고마워요. 휴.", "Thanks for stopping. Phew."],
+    ["휴… 아직 안 터졌다!", "Phew… still in one piece!"],
+  ],
+};
+
 // While resting: what a key or a blow gets.
 export const REST_LINES = {
   keys: [

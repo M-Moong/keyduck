@@ -2,6 +2,7 @@
 // Draws only while the window can be seen. Without WebGL, or after losing it, the still picture stays.
 import type { Walls } from "./motions";
 import type { Report } from "./brawl";
+import type { Fate } from "./brink";
 import { CARE_FROM, DOWN_S, HAND_CARE, HAND_S, REVIVE_S, VISIT_FROM } from "./wounds";
 
 const CARES = 10; // ways of looking after itself, as in rest.ts
@@ -39,6 +40,7 @@ export class Stage {
   private running = true;
   private heat = 0;
   private blown: Blown | null = null;
+  private fate: Fate | null = null;
   private doctor: Character | null = null;
   private worker: Worker | null = null;
   private shapes = new Map<string, Promise<Shapes>>();
@@ -117,6 +119,13 @@ export class Stage {
     this.running = on;
     this.host.classList.toggle("paused", !on);
     this.show?.setRunning(on);
+    this.wake();
+  }
+
+  /** From the backend: the ending it has settled on near a full gauge, or none. */
+  brink(next: Fate | null) {
+    this.fate = next;
+    if (this.show) this.show.brink.next = next;
     this.wake();
   }
 
@@ -361,6 +370,7 @@ export class Stage {
       show.brawl.onReport = (r) => this.report(r);
       show.setRunning(this.running);
       show.elsewhere = this.mirror;
+      show.brink.next = this.fate;
       if (this.dozeAfter) show.sleepAfter = this.dozeAfter;
       if (this.dozeAfter) show.closeUp = 1.1;
       await this.dress(show);

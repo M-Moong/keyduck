@@ -5,6 +5,7 @@ import {
   Matrix4,
   Matrix3,
   Vector3,
+  Vector2,
   Vector4,
   Quaternion,
   Euler,
@@ -83,6 +84,8 @@ export const REST = {
   hot: 0, // red with effort
   blush: 0, // redder cheeks
   puff: 0, // blown up like a balloon
+  boil: 0, // bumps rising and sinking all over, near a full gauge
+  melt: 0, // the bottom spreading out
   soot: 0, // charred
   swirl: 0, // spinning eyes
   lid: 0,
@@ -105,12 +108,34 @@ export const REST = {
 export const LEG = 0.36;
 
 const SWELL_REACH = 1.4; // squared
+const BUBBLE_REACH = 0.19; // squared
+// Where bumps rise (x, y, z as modelled) and how often each: round the outline, clear of the face.
+const BUBBLES = [
+  [-0.55, 1.45, 0.15, 1],
+  [0.6, 1.4, -0.15, 1.31],
+  [0, 1.5, -0.35, 0.83],
+  [-0.9, 0.85, 0.05, 1.17],
+  [0.92, 0.6, 0.1, 0.91],
+  [-0.88, 0.3, 0.25, 1.43],
+  [0.86, 1.12, 0.05, 1.07],
+  [0.45, 0.15, 0.6, 0.77],
+];
 const GLSL = /* glsl */ `
 uniform mat4 uB[17]; uniform vec4 uJ0; uniform vec4 uJ1;
 uniform vec4 uHit; uniform vec4 uPush; uniform vec4 uFar;
 // The swollen hand: uSw = (how far the skin swells out, how far along the arm, where the colour has faded out), uHCL/uHCR the hands' rest middles.
 uniform vec3 uSw; uniform vec3 uHCL; uniform vec3 uHCR;
 attribute vec3 aLimb;
+// Near a full gauge: bumps rise and sink (uBub: centre, height) and the bottom spreads (uBoil.y). Same as boiled().
+uniform vec2 uBoil; uniform vec4 uBub[${BUBBLES.length}];
+vec3 boil(vec3 p) {
+  if (uBoil.x <= 0.0 && uBoil.y <= 0.0) return p;
+  float h = 0.0;
+  for (int i = 0; i < ${BUBBLES.length}; i++) { vec3 d = p - uBub[i].xyz; float a = max(0.0, 1.0 - dot(d, d) / ${BUBBLE_REACH.toFixed(3)}); h += uBub[i].w * a * a; }
+  p += normalize(p - vec3(0.0, 0.7, 0.0)) * h;
+  p.xz *= 1.0 + uBoil.y * 0.5 * (1.0 - smoothstep(0.0, 1.1, p.y));
+  return p;
+}
 // A critical's press: hollow about the contact (uHit: point, reach), swelling on the far side. Same as Character.dent.
 vec3 dent(vec3 p) {
   vec3 h = p - uHit.xyz, r = p - uFar.xyz;
@@ -118,6 +143,7 @@ vec3 dent(vec3 p) {
   return p + uPush.xyz * (uPush.w * a * a) + (r - uPush.xyz * dot(r, uPush.xyz)) * (uFar.w * b * b);
 }
 vec3 jelly(vec3 p) {
+  p = boil(p);
   float t = clamp(p.y / ${H.toFixed(3)}, -0.1, 1.25), a = uJ0.w * smoothstep(0.0, 1.1, t), c = cos(a), s = sin(a);
   p.xz = mat2(c, -s, s, c) * p.xz;
   float k = 1.0 + (pow(uJ0.x, -0.62) - 1.0) * (0.45 + 0.75 * sin(3.14159 * clamp(t * 0.8 + 0.12, 0.0, 1.0)));
@@ -385,6 +411,8 @@ export class Character {
     uHCL: { value: new Vector3() },
     uHCR: { value: new Vector3() },
     uSwC: { value: new Vector4() },
+    uBoil: { value: new Vector2() },
+    uBub: { value: BUBBLES.map(() => new Vector4()) },
     uAP: { value: Array.from({ length: 6 }, () => new Vector3()) },
     uAK: { value: new Vector3() },
   };
@@ -402,6 +430,7 @@ export class Character {
     vw: number;
   } | null = null;
   private time = 0;
+  private bubbling = 0;
   private blinkT = 9;
   readonly faceGroup = new Group();
   private eyes: Eye[] = [];
@@ -980,7 +1009,42 @@ export class Character {
 
   // A point of the body (as modelled) where the soft body has it now, on the stage.
   private skin(x: number, y: number, z: number, out: Vector3) {
-    return this.dent(jellyCPU(this.j, x, y, z, out).applyMatrix4(this.body));
+    return this.dent(jellyCPU(this.j, ...this.boiled(x, y, z), out).applyMatrix4(this.body));
+  }
+
+  // The shader's boil().
+  private boiled(x: number, y: number, z: number): [number, number, number] {
+    const { x: on, y: melt } = this.u.uBoil.value;
+    if (on <= 0 && melt <= 0) return [x, y, z];
+    let h = 0;
+    for (const b of this.u.uBub.value) {
+      const a = Math.max(0, 1 - ((x - b.x) ** 2 + (y - b.y) ** 2 + (z - b.z) ** 2) / BUBBLE_REACH);
+      h += b.w * a * a;
+    }
+    const k = h / (Math.hypot(x, y - 0.7, z) || 1);
+    x += x * k;
+    y += (y - 0.7) * k;
+    z += z * k;
+    const wide = 1 + melt * 0.5 * (1 - smooth(0, 1.1, y));
+    return [x * wide, y, z * wide];
+  }
+
+  // Each bump comes up and goes down, then another near the same place.
+  private bubble(boil: number, melt: number, dt: number) {
+    const on = boil > 0.005 ? Math.min(boil, 1) : 0;
+    this.u.uBoil.value.set(on, melt > 0.005 ? Math.min(melt, 1) : 0);
+    this.bubbling += dt * (1.3 + 2.2 * on);
+    this.u.uBub.value.forEach((b, i) => {
+      const [x, y, z, often] = BUBBLES[i];
+      const at = this.bubbling * often + i * 0.37,
+        n = Math.floor(at);
+      b.set(
+        x + 0.14 * Math.sin(n * 2.4 + i),
+        y + 0.14 * Math.sin(n * 1.7 + i * 2),
+        z + 0.1 * Math.sin(n * 3.1 + i),
+        0.24 * on * Math.sin(Math.PI * (at - n)),
+      );
+    });
   }
 
   // The shader's dent(), for what is pinned to the skin.
@@ -1061,7 +1125,7 @@ export class Character {
       up = new Vector3(0, 1, 0).transformDirection(B),
       low = H / 2 + LEG,
       reach = Math.abs(dir.x) * 0.95 + Math.abs(dir.y) * low + Math.abs(dir.z) * 0.85;
-    const contact = jellyCPU(this.j, at.x, at.y, at.z, new Vector3()).applyMatrix4(B),
+    const contact = jellyCPU(this.j, ...this.boiled(at.x, at.y, at.z), new Vector3()).applyMatrix4(B),
       was = contact.clone();
     const far = this.bodyPoint(0, H / 2, 0).addScaledVector(d, reach);
     const pivot = up.clone().multiplyScalar(-1).addScaledVector(d, up.dot(d)).multiplyScalar(low).add(far);
@@ -1363,6 +1427,7 @@ export class Character {
     j.rip = clamp(S.rip.x, -0.1, 0.1);
     this.u.uJ0.value.set(j.s, j.bx, j.bz, j.tw);
     this.u.uJ1.value.set(j.mx, j.mz, j.belly, j.rip);
+    this.bubble(p.boil, p.melt, dt);
     this.u.uHot.value = clamp(p.hot);
     this.u.uFlash.value *= Math.exp(-dt * 25);
     this.u.uBlush.value = clamp(p.blush);

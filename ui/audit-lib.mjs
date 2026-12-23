@@ -275,7 +275,7 @@ export function judge(row) {
       row.inside > 0.35 &&
       !row.press &&
       !wrung &&
-      !/^(motion:balloon|fall:boom|revive|kick|ko|typinghit)$/.test(row.a)
+      !/^(motion:balloon|brink:(balloon|charred)|fall:boom|revive|kick|ko|typinghit)$/.test(row.a)
     )
       add("inside", row.inside);
     if (p === "arm" && row.bend > 140) add("bend", row.bend);

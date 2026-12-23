@@ -88,6 +88,8 @@ for (const swell of [false, true])
           const m = a.startsWith("motion:") && MOTIONS[a.slice(7)];
           if (m) return m.dur ?? { nook: 26, ceil: 13, mask: 10, pillow: 8 }[a.slice(7)] ?? 5;
           if (a.startsWith("fall:")) return 13;
+          if (a.startsWith("brinkstop:")) return 5;
+          if (a.startsWith("brink:")) return 8;
           if (/^(care:|heal|ambulance|revive)/.test(a)) return 18;
           if (/^(ko|kick|pet:makeup)$/.test(a)) return 8;
           if (a === "pet:long") return 11;

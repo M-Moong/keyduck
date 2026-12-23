@@ -505,7 +505,7 @@ fn spawn_tray(app: AppHandle) {
     std::thread::spawn(move || {
         let state = app.state::<AppState>();
         let start = state.launched;
-        let mut told: Option<(u8, Option<rage::Rest>)> = None;
+        let mut told: Option<(u8, Option<rage::Rest>, Option<rage::Fate>)> = None;
         let mut keyboard = tray_pose::Keyboard::default();
         let mut shown: Option<(Pose, u8)> = None;
         let mut reduce_motion = tray_pose::reduce_motion();
@@ -519,8 +519,8 @@ fn spawn_tray(app: AppHandle) {
             let typed = state.pending.typed();
             // The gauge moves here, so that it also does while every window is hidden.
             let view = rage_step(&state, typed, running);
-            if told != Some((view.heat, view.rest)) {
-                told = Some((view.heat, view.rest));
+            if told != Some((view.heat, view.rest, view.next)) {
+                told = Some((view.heat, view.rest, view.next));
                 let _ = app.emit("rage", view);
             }
             let (pose, wait) = keyboard.step(start.elapsed(), typed, running, reduce_motion, &view);

@@ -20,6 +20,8 @@ export type Report =
   | { type: "sulk" }
   | { type: "patient" } // a blow at someone who is resting: nothing happens
   | { type: "pop"; boom: boolean }
+  | { type: "brink" } // the gauge is nearly full and the ending shows
+  | { type: "phew" } // the keys stopped short of it
   | { type: "healed"; hand?: boolean } // looked after itself, and all marks came off
   | { type: "visited" }; // the doctor took them all off
 

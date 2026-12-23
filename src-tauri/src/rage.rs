@@ -7,6 +7,8 @@ use std::time::Duration;
 use serde::Serialize;
 
 pub const FULL: f64 = 500.0;
+/// From here the ending is settled, and the character shows it coming.
+const BRINK: f64 = FULL * 0.95;
 const DRAIN: f64 = 1.0; // a second
 pub const REST: Duration = Duration::from_secs(10);
 /// Filled at this many keys a second or more over the last `WINDOW`: a blow-up. Slower: worn out.
@@ -23,6 +25,13 @@ pub struct Rest {
     start: Duration,
 }
 
+/// How it will go down. A blow-up: `care` 0 charred, 1 a balloon, by turns. Else the way of the collapse.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct Fate {
+    pub boom: bool,
+    pub care: u8,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct View {
     /// Percent of full.
@@ -30,6 +39,8 @@ pub struct View {
     pub rest: Option<Rest>,
     /// Milliseconds of rest left.
     pub left: u64,
+    /// Settled once the gauge is past `BRINK`, gone when it cools below it again.
+    pub next: Option<Fate>,
 }
 
 /// All times are measured from one fixed start.
@@ -40,7 +51,11 @@ pub struct Rage {
     seen: Option<u64>,
     recent: VecDeque<(Duration, u64)>,
     rest: Option<Rest>,
+    next: Option<Fate>,
+    /// The last collapse.
     care: Option<u8>,
+    /// The next blow-up is the balloon.
+    balloon: bool,
 }
 
 impl Rage {
@@ -56,6 +71,10 @@ impl Rage {
             return false;
         }
         self.gauge = (self.gauge - dt * DRAIN).max(0.0);
+        // A second of cooling below it, so that a key at the very edge does not pick anew each time.
+        if self.gauge < BRINK - DRAIN {
+            self.next = None;
+        }
         if !running || new == 0 {
             return false;
         }
@@ -64,24 +83,42 @@ impl Rage {
         while self.recent.front().is_some_and(|(t, _)| now - *t > WINDOW) {
             self.recent.pop_front();
         }
+        if self.gauge < BRINK {
+            return false;
+        }
+        let fate = match self.next {
+            Some(fate) => fate,
+            None => *self.next.insert(self.pick(typed)),
+        };
         if self.gauge < FULL {
             return false;
         }
-        let rate = self.recent.iter().map(|(_, n)| n).sum::<u64>() as f64 / WINDOW.as_secs_f64();
-        // Any way but the last one.
-        let care = match self.care {
-            Some(last) => (last + 1 + (typed % u64::from(WAYS - 1)) as u8) % WAYS,
-            None => (typed % u64::from(WAYS)) as u8,
-        };
-        self.care = Some(care);
+        if fate.boom {
+            self.balloon = !self.balloon;
+        } else {
+            self.care = Some(fate.care);
+        }
         self.rest = Some(Rest {
-            boom: rate >= BURST,
-            care,
+            boom: fate.boom,
+            care: fate.care,
             start: now,
         });
+        self.next = None;
         self.gauge = 0.0;
         self.recent.clear();
         true
+    }
+
+    fn pick(&self, typed: u64) -> Fate {
+        let rate = self.recent.iter().map(|(_, n)| n).sum::<u64>() as f64 / WINDOW.as_secs_f64();
+        let boom = rate >= BURST;
+        let care = match self.care {
+            _ if boom => u8::from(self.balloon),
+            // Any way but the last one.
+            Some(last) => (last + 1 + (typed % u64::from(WAYS - 1)) as u8) % WAYS,
+            None => (typed % u64::from(WAYS)) as u8,
+        };
+        Fate { boom, care }
     }
 
     pub fn resting(&self) -> bool {
@@ -96,6 +133,7 @@ impl Rage {
             heat: (self.gauge / FULL * 100.0) as u8,
             rest: self.rest,
             left: left.as_millis() as u64,
+            next: self.next,
         }
     }
 }
@@ -175,18 +213,69 @@ mod tests {
     #[test]
     fn the_same_care_never_comes_twice_in_a_row() {
         let mut r = Rage::default();
-        r.step(ms(0), 0, true);
-        let (mut typed, mut last, mut seen) = (0, None, [false; WAYS as usize]);
+        let (mut t, mut typed, mut last, mut seen) = (0, 0, None, [false; WAYS as usize]);
         for i in 0..200u64 {
-            let t = i * 30_000;
             r.step(ms(t), typed, true);
-            typed += 500 + i % 13;
-            assert!(r.step(ms(t + 1), typed, true));
-            let care = r.rest.unwrap().care;
-            assert_ne!(Some(care), last);
-            seen[care as usize] = true;
-            last = Some(care);
+            // Slowly from nothing: no rush.
+            typed += i % 13;
+            t = type_at(&mut r, &mut typed, t + 100, 600_000, 3).unwrap();
+            let rest = r.rest.unwrap();
+            assert!(!rest.boom);
+            assert_ne!(Some(rest.care), last);
+            seen[rest.care as usize] = true;
+            last = Some(rest.care);
+            t += 10_000;
         }
         assert_eq!(seen, [true; WAYS as usize]);
+    }
+
+    #[test]
+    fn the_ending_is_settled_at_95_percent_and_is_the_one_that_comes() {
+        for rate in [3, 10] {
+            let mut r = Rage::default();
+            r.step(ms(0), 0, true);
+            r.step(ms(0), 474, true);
+            assert_eq!(r.view(ms(0)).next, None);
+            // The pace up to here decides, not what comes after.
+            let slow = rate < 6;
+            r.recent.clear();
+            r.recent.push_back((ms(0), if slow { 20 } else { 200 }));
+            r.step(ms(0), 475, true);
+            let next = r.view(ms(0)).next.unwrap();
+            assert_eq!((r.view(ms(0)).heat, next.boom), (95, !slow));
+            assert!(r.step(ms(0), 500, true));
+            let rest = r.rest.unwrap();
+            assert_eq!((rest.boom, rest.care, r.view(ms(0)).next), (next.boom, next.care, None));
+        }
+    }
+
+    #[test]
+    fn cooling_below_95_percent_drops_the_ending_and_the_next_crossing_picks_anew() {
+        let mut r = Rage::default();
+        r.step(ms(0), 0, true);
+        r.step(ms(0), 480, true);
+        let first = r.view(ms(0)).next.unwrap();
+        r.step(ms(5_000), 480, true);
+        assert_eq!(r.view(ms(5_000)).next, Some(first));
+        r.step(ms(7_000), 480, true);
+        assert_eq!(r.view(ms(7_000)).next, None);
+        // 450 + 25, and slowly by now: the pace is read again.
+        r.step(ms(30_000), 480, true);
+        r.step(ms(30_000), 505, true);
+        assert!(!r.resting() && r.view(ms(30_000)).next.is_some_and(|f| !f.boom));
+        assert!(first.boom);
+    }
+
+    #[test]
+    fn blow_ups_take_turns_between_charred_and_the_balloon() {
+        let mut r = Rage::default();
+        r.step(ms(0), 0, true);
+        for i in 0..6u64 {
+            let t = i * 30_000;
+            r.step(ms(t), i * 500, true);
+            assert!(r.step(ms(t), (i + 1) * 500, true));
+            let rest = r.rest.unwrap();
+            assert_eq!((rest.boom, rest.care), (true, (i % 2) as u8));
+        }
     }
 }

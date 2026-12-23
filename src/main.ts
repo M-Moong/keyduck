@@ -32,6 +32,7 @@ import type { CharId } from "./character/chars";
 import { WEAPONS } from "./character/hit";
 import { lookOf, type Own } from "./character/look";
 import { Bag, level } from "./character/mood";
+import type { Fate } from "./character/brink";
 import type { Blown } from "./character/rest";
 import * as wounds from "./character/wounds";
 import { AMBULANCE_AT, DOWN_S, KIT_AT, SPOTS, VISIT_FROM } from "./character/wounds";
@@ -42,6 +43,7 @@ import { bindOverlay, holding, OVERLAY, shareStage } from "./overlay";
 import { TOOL_ICON } from "./tool-icons";
 import {
   greetings,
+  BRINK_LINES,
   FALLEN_LINES,
   HEAL_LINES,
   HIT_LINES,
@@ -104,6 +106,7 @@ interface Counts {
 
 interface Rage {
   heat: number;
+  next: Fate | null; // the ending settled on, near a full gauge
   rest: { boom: boolean; care: number } | null;
   left: number; // milliseconds of rest
 }
@@ -293,6 +296,7 @@ function bubble(said: { line: Line; goal: number }) {
 // Being hit or petted is answered in the character's own way. Quick blows leave the line up long enough to read;
 // the big moments speak at once.
 const HIT_SAY_GAP = 2500;
+const BRINK_GAP = 20_000;
 const AT_ONCE: HitSay[] = [
   "crit",
   "ko",
@@ -371,6 +375,14 @@ function sayResting(cat: "keys" | "patient") {
   rageLine(`rest${cat}`, REST_LINES[cat]);
 }
 
+// Once as it starts and once as the keys stop short, and not again for a while however often that goes on.
+const brinkSaid = { brink: 0, phew: 0 };
+function sayBrink(at: keyof typeof brinkSaid) {
+  if (Date.now() - brinkSaid[at] < BRINK_GAP) return;
+  brinkSaid[at] = Date.now();
+  rageLine(at, BRINK_LINES[at]);
+}
+
 // The doctor's visit is a short talk, timed as from the start of a rest.
 function startVisit(since: number) {
   const who = voice();
@@ -389,6 +401,7 @@ function startVisit(since: number) {
 
 function onRage(r: Rage) {
   const next = level(r.heat);
+  stage.brink(r.next);
   if (r.rest) {
     const since = DOWN_S - r.left / 1000;
     const fresh = !blown;
@@ -468,6 +481,7 @@ function playFall(care: number, boom: boolean) {
 
 function onReport(r: Report) {
   if (r.type === "pop") return;
+  if (r.type === "brink" || r.type === "phew") return sayBrink(r.type);
   updateKit(); // down, up again, or cured: the button goes by it
   if (r.type === "stroked") return void record(["pet"], 0); // one petting: from the hand coming down to its lifting
   if (r.type === "healed" || r.type === "visited") {

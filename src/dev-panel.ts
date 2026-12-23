@@ -188,6 +188,8 @@ export function mountDevPanel(h: DevHooks) {
   const rage = stage.rage.bind(stage);
   stage.keys = (n) => void (playing || keys(n));
   stage.rage = (heat, blown) => void ((playing && !blown && !inside.show?.blown) || rage(heat, blown));
+  const brink = stage.brink.bind(stage);
+  stage.brink = (next) => void (playing || brink(next));
 
   const later = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
   const every = (ms: number, fn: () => void) => {
@@ -284,6 +286,7 @@ export function mountDevPanel(h: DevHooks) {
     }
     if (previewing) previewing.until = 0;
     endAid();
+    brink(null);
     stage.rage(0, null);
     show.brawl.reset();
     delete (show.brawl.hits as Partial<Hits>).hit;
@@ -315,6 +318,25 @@ export function mountDevPanel(h: DevHooks) {
     const id = every(ms, () => keys(1));
     later(until, () => clearInterval(id)); // this one only: clearInterval would stop the way back as well
   };
+
+  // The last keys before the burst: the gauge goes 95 to 99 with the ending settled, then it bursts, or (`stop`) the
+  // keys stop just short of it.
+  const nearly = (boom: boolean, care: number, stop: boolean) =>
+    play(stop ? 7000 : 16_000, () => {
+      brink({ boom, care });
+      [95, 96, 97, 98, 99].forEach((heat, i) => later(i * 700, () => rage(heat, null)));
+      typing(150, stop ? 2500 : 3800);
+      if (!stop)
+        later(3800, () => {
+          h.fall(care, boom);
+          brink(null);
+        });
+    });
+  const BRINKS: [string, string, boolean, number][] = [
+    ["charred", "펑", true, 0],
+    ["balloon", "풍선", true, 1],
+    ...COLLAPSES.map((id, i): [string, string, boolean, number] => [id, NAMES[id], false, i]),
+  ];
 
   function motion(id: MotionId, variant?: number) {
     const m = MOTIONS[id];
@@ -556,6 +578,14 @@ export function mountDevPanel(h: DevHooks) {
         ["pet:long", "오래 (녹아내림)", () => play(11_000, () => stroke(0, 0.7, 10_000))],
         ["pet:makeup", "맞은 뒤 화해", () => knockOut(() => later(1500, () => stroke(0, 0.7)), 6000)],
       ],
+    ],
+    [
+      "터지기 직전 (95% → 터짐)",
+      BRINKS.map(([key, name, boom, care]): Act => [`brink:${key}`, name, () => nearly(boom, care, false)]),
+    ],
+    [
+      "직전에 멈춤",
+      BRINKS.map(([key, name, boom, care]): Act => [`brinkstop:${key}`, name, () => nearly(boom, care, true)]),
     ],
     [
       "키보드 다운 (10초 눕기)",

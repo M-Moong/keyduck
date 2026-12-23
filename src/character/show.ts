@@ -11,6 +11,7 @@ import {
 } from "three";
 import { PetHand } from "./pethand";
 import { Brawl } from "./brawl";
+import { Brink, ending } from "./brink";
 import { Change } from "./change";
 import { CHARS, type CharId } from "./chars";
 import { Fx } from "./fx";
@@ -86,6 +87,7 @@ export class Show {
   private fx: Fx;
   readonly brawl: Brawl;
   readonly rest: Rest;
+  readonly brink = new Brink();
   private marks: Marks;
   /** The petting hand in the scene; `tool` says whether the petting hand is the chosen tool. */
   readonly pet: PetHand;
@@ -692,10 +694,12 @@ export class Show {
       !this.away &&
       group !== "party" &&
       group !== "held" &&
-      (!WORKING.includes(group) || tier !== group || this.dwell > 7)
+      (this.brink.next ? this.id !== "drum" : !WORKING.includes(group) || tier !== group || this.dwell > 7)
     ) {
       const slam = tier === "fast" && this.side && Math.random() < 0.35;
-      if (this.calm) this.play(tier === "slow" ? "hold" : "drum");
+      // At the brink no tricks: they would hide what is coming.
+      if (this.brink.next) this.play("drum");
+      else if (this.calm) this.play(tier === "slow" ? "hold" : "drum");
       else if (slam) this.play("wallslam", this.side);
       else this.play(this.pick(tier));
     }
@@ -874,8 +878,14 @@ export class Show {
       }
     }
     const group = MOTIONS[this.id].group;
-    if (WORKING.includes(group) || group === "idle" || group === "pant")
-      wear(p, c, this.heat, this.mood.steam(this.now));
+    const wears = WORKING.includes(group) || group === "idle" || group === "pant";
+    if (wears) wear(p, c, this.heat, this.mood.steam(this.now), this.brink.hush);
+    if (this.resting) this.brink.reset();
+    else {
+      const said = this.brink.step(dt, this.heat, this.now - this.lastKey);
+      if (wears) this.brink.pose(p, c);
+      if (said) this.brawl.onReport?.({ type: said });
+    }
     if (this.id === "blown" && this.resting && this.rest.pose(p, c, this.resting))
       this.brawl.onReport?.({ type: "pop", boom: this.resting.boom });
     this.brawl.pose(p, c);
@@ -913,7 +923,9 @@ export class Show {
     this.airborne = this.fx.step(dt);
     this.shadows(p);
     // A revival lifts it high: more room above.
-    this.tall += ((this.resting?.revive ? 1.2 : (MOTIONS[this.id].tall ?? 0)) - this.tall) * ease(dt, 7);
+    const flies = this.id === "blown" && !!this.resting && !this.resting.cure && ending(this.resting) === "balloon";
+    const tall = this.resting?.revive ? 1.2 : flies ? 1 : (MOTIONS[this.id].tall ?? 0);
+    this.tall += (tall - this.tall) * ease(dt, 7);
     const { sunk } = MOTIONS[this.id];
     // 1.54 is where the edge is when the character is all the way down (overlay.rs REACH).
     this.sink += ((sunk === undefined ? 0 : sunk + (this.walls.bottom ?? 1.54) - 1.54) - this.sink) * ease(dt, 7);

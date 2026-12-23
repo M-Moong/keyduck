@@ -246,6 +246,7 @@ mod tests {
         heat: 0,
         rest: None,
         left: 0,
+        next: None,
     };
 
     /// Runs a keyboard from `from` to `to` ms, as the app does, with `typed(ms)` keys so far. Returns (ms, pose).

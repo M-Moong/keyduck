@@ -192,10 +192,10 @@ export const headPoint = (c: Cue, x = 0) => {
  * What the rage gauge (0 to 100) does on top of every working motion, each character in its own way. It never
  * moves a strike away from its key press.
  */
-export function wear(p: Pose, c: Cue, heat: number, steaming: number) {
+export function wear(p: Pose, c: Cue, heat: number, steaming: number, hush = 0) {
   const a = smooth(WARM - 6, WARM, heat); // sweating
   const b = smooth(HOT - 6, HOT, heat); // huffing
-  const d = smooth(BOILING - 3, BOILING, heat); // about to burst
+  const d = smooth(BOILING - 3, BOILING, heat) * (1 - hush); // about to burst, unless the keys have stopped short
   p.hot = max(p.hot, a * 0.3 + b * 0.3 + d * 0.4);
   if (!a) return;
   const who = c.ch.id as CharId;
@@ -2622,42 +2622,43 @@ const defs = {
     dur: 10,
     tall: 1,
     fn(p, c) {
-      // Holds its breath, lets go, whizzes about like a balloon and flutters down as an empty skin. Pumps itself up again.
+      // Holds its breath, lets go, whizzes about like a balloon and flutters down as an empty skin. Fills up again lying there.
       const t = c.t;
       const puff = smooth(0, 0.5, t) * (t < 0.62 ? 1 : 0);
+      p.puff = 1.45 * smooth(0.9, 0.62, t); // full from the first moment: it has been swelling up to here
       const u = clamp((t - 0.62) / 2.1);
       const fly = t > 0.62 && u < 1 ? 1 : 0;
       const empty = smooth(0.2, 1, u);
       const pumps = [7.4, 8.1, 8.8].reduce((s, at) => s + smooth(at, at + 0.14, t) / 3, 0);
-      const flat = empty * (1 - pumps);
+      const limp = empty * (1 - pumps);
       const w = u * PI * 2;
       const h = smooth(0, 0.14, u) * smooth(1, 0.8, u);
-      p.sq = 0.1 * puff - 0.47 * flat + (t < 7 ? sin(t * 3) * 0.02 * empty : 0);
+      p.sq = 0.1 * puff - 0.47 * limp + (t < 7 ? sin(t * 3) * 0.02 * empty : 0);
       if (puff) c.ch.kick("belly", 0.9 * puff);
       p.x = sin(w * 2) * 0.5 * h;
-      p.y = h * (0.75 + sin(w * 3) * 0.3) - 0.33 * flat * (1 - h);
+      p.y = h * (0.75 + sin(w * 3) * 0.3) - 0.33 * limp * (1 - h);
       p.z = sin(w) * 0.2 * h;
-      p.fz = -w * 2 * smooth(0, 0.1, u);
+      p.fz = u < 1 ? -w * 2 * smooth(0, 0.1, u) : 0; // two full turns: the same as none
       p.yaw = sin(w * 2) * 0.5 * h;
-      p.tw = 0.5 * sin(t * 24) * h + 0.55 * flat * (1 - h);
-      p.bx = -0.3 * flat * (1 - h) + sin(t * 31) * 0.25 * h;
-      p.bz = -0.16 * flat * (1 - h);
+      p.tw = 0.5 * sin(t * 24) * h + 0.55 * limp * (1 - h);
+      p.bx = -0.3 * limp * (1 - h) + sin(t * 31) * 0.25 * h;
+      p.bz = -0.16 * limp * (1 - h);
       p.fb = h;
       p.kz = 1.95;
       for (const s of ["L", "R"] as const) {
         const m = s === "L" ? -1 : 1;
-        p[`f${s}x`] = m * lerp(0.42, 1.0, flat);
-        p[`f${s}z`] = 0.05 + 0.75 * flat * (1 - h) + sin(t * 30 + m) * 0.3 * h;
-        p[`f${s}w`] = m * lerp(0.22, 0.9, flat);
-        hand(p, s, m * 1.3, lerp(0.6 + sin(t * 33 + m) * 0.5 * h, 0.3, flat), 0.3 * flat, 1);
+        p[`f${s}x`] = m * lerp(0.42, 1.0, limp);
+        p[`f${s}z`] = 0.05 + 0.75 * limp * (1 - h) + sin(t * 30 + m) * 0.3 * h;
+        p[`f${s}w`] = m * lerp(0.22, 0.9, limp);
+        hand(p, s, m * 1.3, lerp(0.6 + sin(t * 33 + m) * 0.5 * h, 0.3, limp), 0.3 * limp, 1);
       }
       p.hot = puff * 0.9 + (t > 0.62 ? 0.8 * smooth(3, 0.7, t) : 0);
       p.squint = puff || (fly && u < 0.5) ? 1 : 0;
-      p.ko = flat > 0.5 ? 1 : 0;
+      p.ko = limp > 0.5 ? 1 : 0;
       p.mouth = puff ? 0 : fly ? 0.9 : 0.25;
       p.open = 1.2;
-      p.earL = p.earR = -0.7 * flat;
-      p.tailUp = -flat;
+      p.earL = p.earR = -0.7 * limp;
+      p.tailUp = -limp;
       if (fly && c.every(0.035)) {
         const b = c.ch.bodyPoint(0, 0.55, 1.1);
         c.fx.steam(b, 0.8 * (1 - u * 0.5));
@@ -2669,6 +2670,8 @@ const defs = {
           c.ch.kick("belly", 3);
           c.fx.dust(0, 0, 0.5, 6, 0.8);
         }
+      // Like the others it ends lying down, to get up from there.
+      flat(p, c, smooth(7.4, 8.4, t));
     },
   },
 
