@@ -2001,7 +2001,7 @@ number-flow {
   color: var(--ink);
 }
 .hats {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
   gap: 6px;
 }
 .hats .tile {
@@ -2018,26 +2018,39 @@ number-flow {
 .hats svg {
   padding: 8px;
 }
-.hats small {
+/* How the hat is got, in a colour of its own: green once it is, warm while it is not. */
+.side .hats .tile small {
   font-size: 11px;
   font-weight: 600;
   line-height: 1.3;
+  color: color-mix(in srgb, var(--c-dist) 75%, var(--ink));
 }
 #hat-progress {
   display: block;
 }
-/* Locked: a shadow of the hat under a padlock, with the count that opens it written below. */
+/* Locked: an empty dashed tile with a faded, colourless hat under a padlock. It does not answer a press. */
 .hats .lock {
   display: none;
 }
 .hats [aria-disabled="true"] {
+  border: 2px dashed var(--track);
+  background: transparent;
   cursor: default;
+}
+.hats [aria-disabled="true"]:active,
+.hats [aria-disabled="true"]:active img {
+  transform: none;
 }
 .hats [aria-disabled="true"] img {
   grid-area: 1 / 1;
-  filter: brightness(0);
-  opacity: 0.22;
-  transform: none;
+  filter: grayscale(1);
+  opacity: 0.28;
+}
+.hats [aria-disabled="true"] span {
+  opacity: 0.6;
+}
+.side .hats [aria-disabled="true"] small {
+  color: color-mix(in srgb, var(--c-keys) 55%, var(--ink));
 }
 .hats [aria-disabled="true"] .lock {
   display: block;

@@ -81,6 +81,9 @@ const topFace = (p: P3, o: Cap) =>
 // A soft shadow in the bowl, so that the dish reads from the front too.
 const bowl = ([x, y, z]: P3) => (Math.abs(dished([x, y, z])) < 0.03 ? 0.32 * clamp(-(y - H + z * TILT) / TN / DD) : 0);
 
+// The pointed ears stand this much further to their sides, as upright as before: it leaves room between them for a hat.
+const EAR_OUT = 0.11;
+
 const mirror = (p: P3, s: number) => (s < 0 ? [-p[0], p[1], p[2]] : p);
 const pair = (name: string, l: Limb) =>
   [-1, 1].map((s) => ({
@@ -305,13 +308,14 @@ export const CHARS: Record<BodyId, CharSpec> = {
         },
       },
       ...pair("ear", {
-        root: [0.46, 1.36, -0.24],
-        mid: [0.54, 1.6, -0.26],
-        tip: [0.66, 1.94, -0.26],
+        root: [0.46 + EAR_OUT, 1.36, -0.24],
+        mid: [0.54 + EAR_OUT, 1.6, -0.26],
+        tip: [0.66 + EAR_OUT, 1.94, -0.26],
         k: 0.14,
-        sdf: (p) => {
+        sdf: ([x, y, z]) => {
+          const p: P3 = [x - EAR_OUT, y, z];
           const t = clamp((p[1] - 1.36) / 0.5),
-            d = cone(p, [0.46, 1.34, -0.26], [0.63, 1.86, -0.26], 0.36, 0.085);
+            d = cone(p, [0.46, 1.34, -0.26], [0.63, 1.86, -0.26], 0.33, 0.085);
           const thin = smax(d, Math.abs(p[2] + 0.26) - lerp(0.2, 0.1, t), 0.1);
           return smax(thin, -ellip(p, [0.53, 1.54, -0.03], [0.17, 0.22, 0.13]), 0.06);
         },
@@ -401,7 +405,7 @@ function buildBody(c: CharSpec, h: number) {
         bl = p[2] > 0 ? Math.exp(-((Math.hypot(Math.abs(p[0]) - k.x, (p[1] - k.y) * 1.25) / k.r) ** 2)) : 0;
       const inner =
         c.inner && on?.startsWith("ear")
-          ? smooth(0.0, 0.07, 0.2 - Math.hypot((Math.abs(p[0]) - 0.55) * 1.25, (p[1] - 1.57) * 0.8)) *
+          ? smooth(0.0, 0.07, 0.2 - Math.hypot((Math.abs(p[0]) - EAR_OUT - 0.55) * 1.25, (p[1] - 1.57) * 0.8)) *
             smooth(0.1, 0.5, n[2])
           : 0;
       return {

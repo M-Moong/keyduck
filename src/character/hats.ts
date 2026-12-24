@@ -11,6 +11,7 @@ import {
   LatheGeometry,
   Mesh,
   MeshPhysicalMaterial,
+  Quaternion,
   RepeatWrapping,
   SphereGeometry,
   SRGBColorSpace,
@@ -30,6 +31,9 @@ export const ORIGIN = new Vector3(0, H + 0.032, -0.09); // the middle of the rim
 const BOW_AT = [0.6, 2.4, 0.42] as P3;
 export const BOW_N = new Vector3(0, 0.45, 0.89);
 const TAU = Math.PI * 2;
+const X = new Vector3(1, 0, 0),
+  Y = new Vector3(0, 1, 0),
+  Z = new Vector3(0, 0, 1);
 
 /** Height of the keycap's surface under (x, z), in the hat's frame: about -0.3 in the middle of the dish. */
 function surface(id: BodyId) {
@@ -128,13 +132,15 @@ function sprout(g: Group, at: Surface) {
   add(g, leaf(0.38, 0.145, 0.032), mat("#79cf55"), [0.01, y + 0.42, 0], [1, 1, 1], [0.5, Math.PI, 0.42]);
 }
 
-function egg(g: Group, at: Surface) {
-  const Z = 0.07; // a little forward, clear of the cat's ears
+function egg(g: Group, at: Surface, pointed: boolean) {
+  // Between pointed ears: further forward, narrow behind where their roots are, and plumper, to be seen over the rim.
+  const Z = pointed ? 0.27 : 0.07;
   const edge = (a: number) => 0.49 * (1 + 0.1 * Math.sin(3 * a + 1) + 0.07 * Math.sin(5 * a));
+  const plump = pointed ? 0.15 : 0.095;
   const white = (a: number, v: number): P3 => {
-    const x = Math.sin(a) * v * edge(a),
-      z = Z + Math.cos(a) * v * edge(a);
-    return [x, at(x, z) + 0.012 + 0.095 * Math.sqrt(1 - v ** 4), z];
+    const x = Math.sin(a) * v * edge(a) * (pointed ? 0.62 + 0.22 * Math.cos(a) : 1),
+      z = Z + Math.cos(a) * v * edge(a) * (pointed ? 0.74 : 1);
+    return [x, at(x, z) + 0.012 + plump * Math.sqrt(1 - v ** 4), z];
   };
   add(
     g,
@@ -144,7 +150,8 @@ function egg(g: Group, at: Surface) {
   // The crisp golden edge sets the white apart from a pale top.
   const rim = Array.from({ length: 64 }, (_, i) => new Vector3().fromArray(white((i / 64) * TAU, 1)));
   add(g, new TubeGeometry(new CatmullRomCurve3(rim, true), 128, 0.019, 8, true), mat("#e59a3c"));
-  add(g, ball, glossy("#ffab0f"), [0.03, at(0.03, Z) + 0.11, Z], [0.23, 0.17, 0.23]);
+  const yolk: P3 = pointed ? [0.2, 0.2, 0.2] : [0.23, 0.17, 0.23];
+  add(g, ball, glossy("#ffab0f"), [0.03, at(0.03, Z) + plump + 0.02, Z], yolk);
 }
 
 function tangerine(g: Group, at: Surface) {
@@ -402,7 +409,7 @@ function bow(g: Group) {
   add(g, ball, knot, [0, 0, 0.09], [0.09, 0.095, 0.11]);
 }
 
-const BUILD: Record<HatId, (g: Group, at: Surface) => void> = {
+const BUILD: Record<HatId, (g: Group, at: Surface, pointed: boolean) => void> = {
   sprout,
   egg,
   tangerine,
@@ -428,14 +435,112 @@ function merged(parts: Group) {
 
 const made = new Map<string, ReturnType<typeof merged>>();
 
-/** A hat alone, shaped to that body's top. */
-export function hatModel(body: BodyId, hat: HatId) {
-  const key = `${body} ${hat}`;
+// Between pointed ears: how wide, high and deep a hat is made there, and how far forward it sits.
+const BETWEEN: Partial<Record<HatId, [number, number, number, number]>> = {
+  tangerine: [0.8, 0.85, 0.8, 0.26],
+  beanie: [0.86, 0.8, 0.86, 0.08],
+  hardhat: [0.82, 0.82, 0.82, 0.08],
+  straw: [0.86, 0.86, 0.86, 0.06],
+  rubberduck: [0.75, 0.85, 0.75, 0.28],
+  crown: [0.66, 0.85, 0.66, 0.28],
+};
+/** The hats that cover the ears' places: they have a hole for each, edged in this colour. */
+const HOLES: Partial<Record<HatId, string>> = { beanie: "#3fb8a6", hardhat: "#e0700c", straw: "#c98f35" };
+
+/** How far a point of the body is from the cat's right ear, standing, lying down or tipped as any motion has it. */
+function earGap(p: Vector3) {
+  const ear = CHARS.cat.limbs.find((l) => l.name === "earR")!;
+  const root = new Vector3().fromArray(ear.root);
+  const q = new Vector3();
+  let d = 9;
+  for (const down of [-0.15, 0, 0.35, 0.7, 1])
+    for (const tip of [-0.6, 0, 0.6]) {
+      q.copy(p).sub(root).applyAxisAngle(X, -tip).applyAxisAngle(Z, down).add(root);
+      d = Math.min(d, ear.sdf([q.x, q.y, q.z]));
+    }
+  return d;
+}
+
+/** Cuts a hole for each ear out of the hat's parts, and returns the trim round the edges of the holes. */
+function earHoles(parts: ReturnType<typeof merged>) {
+  const trim: BufferGeometry[] = [];
+  const lean = new Vector3();
+  const inside = (v: number[]) => {
+    lean.fromArray(v).applyAxisAngle(X, TILT).add(ORIGIN);
+    lean.x = Math.abs(lean.x);
+    return earGap(lean) - 0.045;
+  };
+  for (const { geometry } of parts) {
+    const names = Object.keys(geometry.attributes);
+    const sizes = names.map((n) => geometry.getAttribute(n).itemSize);
+    // Each vertex as one row of numbers, the position first.
+    const order = ["position", ...names.filter((n) => n !== "position")];
+    const rows: number[][] = [];
+    const count = geometry.getAttribute("position").count;
+    for (let i = 0; i < count; i++)
+      rows.push(
+        order.flatMap((n) =>
+          Array.from({ length: sizes[names.indexOf(n)] }, (_, k) => geometry.getAttribute(n).getComponent(i, k)),
+        ),
+      );
+    const gap = rows.map((r) => inside(r.slice(0, 3)));
+    const index: number[] = [];
+    const from = geometry.index!;
+    for (let t = 0; t < from.count; t += 3) {
+      const corners = [0, 1, 2].map((k) => from.getX(t + k));
+      const kept: number[] = [];
+      const cut: number[] = [];
+      for (let k = 0; k < 3; k++) {
+        const a = corners[k],
+          b = corners[(k + 1) % 3];
+        if (gap[a] >= 0) kept.push(a);
+        if (gap[a] >= 0 !== gap[b] >= 0) {
+          const u = gap[a] / (gap[a] - gap[b]);
+          cut.push(rows.length);
+          kept.push(rows.length);
+          rows.push(rows[a].map((x, i) => x + (rows[b][i] - x) * u));
+        }
+      }
+      for (let k = 2; k < kept.length; k++) index.push(kept[0], kept[k - 1], kept[k]);
+      if (cut.length === 2) {
+        const [a, b] = cut.map((i) => new Vector3().fromArray(rows[i]));
+        const along = b.clone().sub(a),
+          length = along.length();
+        if (length < 1e-4) continue;
+        const piece = new CylinderGeometry(0.022, 0.022, length + 0.022, 6);
+        piece.applyQuaternion(new Quaternion().setFromUnitVectors(Y, along.divideScalar(length)));
+        piece.translate(...a.lerp(b, 0.5).toArray());
+        trim.push(piece);
+      }
+    }
+    let at = 0;
+    for (const n of order) {
+      const size = sizes[names.indexOf(n)];
+      const data = new Float32Array(rows.flatMap((r) => r.slice(at, at + size)));
+      geometry.setAttribute(n, new BufferAttribute(data, size));
+      at += size;
+    }
+    geometry.setIndex(index);
+  }
+  return mergeGeometries(trim)!;
+}
+
+/** A hat alone, shaped to that body's top, or made to sit between its pointed ears. */
+export function hatModel(body: BodyId, hat: HatId, pointed = false) {
+  const key = `${body} ${hat} ${pointed}`;
   let parts = made.get(key);
   if (!parts) {
     const g = new Group();
-    BUILD[hat](g, surface(body));
-    made.set(key, (parts = merged(g)));
+    // Made smaller and set forward, it still rests on the top.
+    const [sx, sy, sz, dz] = (pointed && BETWEEN[hat]) || [1, 1, 1, 0];
+    const at = surface(body);
+    BUILD[hat](g, (x, z) => at(x * sx, z * sz + dz) / sy, pointed);
+    g.scale.set(sx, sy, sz);
+    g.position.z = dz;
+    parts = merged(g);
+    const edge = pointed && HOLES[hat];
+    if (edge) parts.push({ geometry: earHoles(parts), material: mat(edge, { side: DoubleSide }) });
+    made.set(key, parts);
   }
   const g = new Group();
   for (const { geometry, material } of parts) {

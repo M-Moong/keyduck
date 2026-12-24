@@ -13,7 +13,7 @@ const settings = (page) => page.evaluate(() => window.__TAURI_INTERNALS__.invoke
 const hatOn = (page) => page.evaluate(() => window.__stage.show.ch.hat?.id ?? "");
 const tileSources = (page) => page.$$eval("[data-char] img", (all) => all.map((i) => i.src));
 
-test("choosing a hat: saved, worn at once, kept across characters, shown on the tiles", async ({ page }) => {
+test("choosing a hat: saved, worn at once, kept across characters, not on the character tiles", async ({ page }) => {
   await open(page);
   await panel(page);
   await expect(page.locator("[data-hat]")).toHaveCount(HATS.length + 1);
@@ -25,7 +25,8 @@ test("choosing a hat: saved, worn at once, kept across characters, shown on the 
   await expect.poll(() => hatOn(page)).toBe("crown");
   expect((await settings(page)).hat).toBe("crown");
   await expect(page.locator('[data-hat="crown"]')).toHaveAttribute("aria-checked", "true");
-  await expect.poll(async () => (await tileSources(page)).every((src) => src.startsWith("data:"))).toBe(true);
+  await page.waitForTimeout(800); // long enough for a picture with the hat to have been taken
+  expect(await tileSources(page)).toEqual(plain);
 
   await page.click('.tile[data-char="cat"]');
   await expect.poll(() => page.evaluate(() => window.__stage.show.ch.id)).toBe("cat");
@@ -37,7 +38,6 @@ test("choosing a hat: saved, worn at once, kept across characters, shown on the 
 
   await page.click('[data-hat=""]');
   await expect.poll(() => hatOn(page)).toBe("");
-  await expect.poll(() => tileSources(page)).toEqual(plain);
   expect(await page.evaluate(() => window.__stage.show.ch.legend.material.visible)).toBe(true);
 });
 
@@ -331,6 +331,101 @@ for (const hat of BIGGEST.concat("crown"))
     }
   });
 
+// Runs in the page. Poses the character, then counts the edges of the ears' skin that go through the hat, and (for the
+// hats that sit between the ears) the places of the hat that lie under an ear.
+async function earsAgainstHat([hats, poses]) {
+  const { REST } = await import("/src/character/rig.ts");
+  const THREE = await import("/node_modules/.vite/deps/three.js");
+  const ch = window.__stage.show.ch;
+  const { position, aLimb } = ch.shapes.body.attrs;
+  const ears = new Set(["earL", "earR"].map((n) => ch.limbs[n].i));
+  const index = ch.shapes.body.index;
+  const ofEar = (i) => ears.has(aLimb.data[i * 3]) && aLimb.data[i * 3 + 1] > 0.6;
+  const edges = new Map();
+  const tris = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const v = [index[t], index[t + 1], index[t + 2]];
+    if (!v.every(ofEar)) continue;
+    tris.push(v);
+    for (let k = 0; k < 3; k++) {
+      const [a, b] = [v[k], v[(k + 1) % 3]];
+      edges.set(a < b ? `${a} ${b}` : `${b} ${a}`, [a, b]);
+    }
+  }
+  const out = {};
+  const ray = new THREE.Raycaster();
+  for (const hat of hats) {
+    ch.setHat(hat);
+    for (const [name, pose] of Object.entries(poses)) {
+      for (let i = 0; i < 300; i++) ch.apply({ ...REST, ...pose }, 1 / 60);
+      ch.root.updateMatrixWorld(true);
+      // The shader's skinning, as rig.ts outline() does it.
+      const at = new Map();
+      const skinned = (i) => {
+        if (!at.has(i)) {
+          const [x, y, z] = position.data.slice(i * 3, i * 3 + 3);
+          const [bone, w, w2] = aLimb.data.slice(i * 3, i * 3 + 3);
+          const p = ch.skin(x, y, z, new THREE.Vector3());
+          const outer = new THREE.Vector3(x, y, z).applyMatrix4(ch.bones[bone + 1]);
+          const inner = new THREE.Vector3(x, y, z).applyMatrix4(ch.bones[bone]);
+          at.set(i, p.lerp(inner.lerp(outer, w2), w).applyMatrix4(ch.root.matrixWorld));
+        }
+        return at.get(i);
+      };
+      const meshes = ch.hat.g.children;
+      for (const m of meshes) m.material.side = THREE.DoubleSide;
+      let through = 0;
+      for (const [a, b] of edges.values()) {
+        const from = skinned(a),
+          to = skinned(b);
+        const length = from.distanceTo(to);
+        ray.set(from, to.clone().sub(from).normalize());
+        ray.far = length;
+        if (ray.intersectObjects(meshes, false).length) through++;
+      }
+      let under = 0;
+      if (!["beanie", "hardhat", "straw", "bow"].includes(hat)) {
+        const skin = new THREE.BufferGeometry().setFromPoints(tris.flat().map(skinned));
+        const ear = new THREE.Mesh(skin, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+        const up = new THREE.Vector3(0, 1, 0).transformDirection(
+          ch.hat.g.matrix.clone().premultiply(ch.root.matrixWorld),
+        );
+        ray.far = 2;
+        for (const m of meshes) {
+          const hp = m.geometry.attributes.position,
+            corners = m.geometry.index;
+          for (let i = 0; i < corners.count; i += 7) {
+            const p = new THREE.Vector3().fromBufferAttribute(hp, corners.getX(i)).applyMatrix4(ch.hat.g.matrix);
+            ray.set(p.applyMatrix4(ch.root.matrixWorld), up);
+            if (ray.intersectObject(ear).length) under++;
+          }
+        }
+      }
+      if (through || under) out[`${hat} ${name}`] = { through, under };
+    }
+  }
+  return { edges: edges.size, out };
+}
+
+const EAR_POSES = {
+  rest: {},
+  down: { earL: -0.9, earR: -0.9 },
+  forward: { earF: 1 },
+  back: { earF: -1 },
+  up: { earL: 1, earR: 1 },
+};
+
+for (const [who, query] of [
+  ["cat", "&char=cat"],
+  ["the user's own keycap with pointed ears", "&pic&char=cat"],
+])
+  test(`no hat goes through the ears or lies under them: ${who}`, async ({ page }) => {
+    await open(page, query);
+    const { edges, out } = await page.evaluate(earsAgainstHat, [HATS, EAR_POSES]);
+    expect(edges, "no ears were looked at").toBeGreaterThan(500);
+    expect(out).toEqual({});
+  });
+
 test("a hat goes on the user's own keycap too, and the word on top gives way", async ({ page }) => {
   await open(page, "&pic&hat=bow");
   const worn = () =>
@@ -349,7 +444,7 @@ test("a hat opens at its count and not one key before, also while the settings a
   await panel(page);
   await expect(tile(page, "sprout")).toHaveAttribute("aria-disabled", "true");
   await expect(tile(page, "sprout")).toHaveAccessibleName("새싹, 잠김. 누적 10,000타에 열려요.");
-  await expect(tile(page, "sprout").locator("small")).toHaveText("1만 타");
+  await expect(tile(page, "sprout").locator("small")).toHaveText("1만 타 필요");
   await expect(tile(page, "sprout").locator(".lock")).toBeVisible();
   await expect(tile(page, "bow")).toHaveAttribute("aria-disabled", "false");
   await expect(page.locator("#hat-progress")).toHaveText("지금까지 9,999타 · 새싹까지 1타");
@@ -359,7 +454,7 @@ test("a hat opens at its count and not one key before, also while the settings a
 
   await page.evaluate(() => window.__mock.type(1));
   await expect(tile(page, "sprout")).toHaveAttribute("aria-disabled", "false");
-  await expect(tile(page, "sprout").locator("small")).toHaveText("새싹 타자");
+  await expect(tile(page, "sprout").locator("small")).toHaveText("1만 타 달성");
   await expect(tile(page, "sprout").locator(".lock")).toBeHidden();
   await expect(page.locator("#hat-progress")).toHaveText("지금까지 10,000타 · 달걀 프라이까지 40,000타");
   await expect(titles(page)).toHaveText(["없음", "새싹 타자"]);
@@ -370,6 +465,41 @@ test("a hat opens at its count and not one key before, also while the settings a
   await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("clear_records", { all: true }));
   await page.evaluate(() => window.__mock.type(1));
   await expect(tile(page, "sprout")).toHaveAttribute("aria-disabled", "false");
+});
+
+test("a hat tile is two lines at most, and a locked one does not answer a press", async ({ page }) => {
+  await open(page, "&total=10000");
+  await panel(page);
+  await expect(tile(page, "")).toHaveText("없음");
+  await expect(tile(page, "bow").locator("small")).toHaveText("기본 모자");
+  for (const [scheme, lang] of [
+    ["light", "ko"],
+    ["dark", "en"],
+  ]) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.click("#stab-general");
+    await page.click(`[data-lang="${lang}"]`);
+    await page.click("#stab-look");
+    const tiles = await page.$$eval("[data-hat]", (all) =>
+      all.map((b) => ({
+        height: Math.round(b.getBoundingClientRect().height),
+        // A text wider than its tile, or over more than one line.
+        spills: [...b.querySelectorAll("span, small")].some(
+          (e) => e.getClientRects().length > 0 && (e.scrollWidth > b.clientWidth || e.offsetHeight > 20),
+        ),
+      })),
+    );
+    expect(new Set(tiles.map((x) => x.height)).size, `${scheme} ${lang}`).toBe(1);
+    expect(tiles.filter((x) => x.spills).length, `${scheme} ${lang}`).toBe(0);
+  }
+  const locked = tile(page, "egg");
+  await expect(locked).toHaveCSS("cursor", "default");
+  await expect(locked).toHaveAttribute("aria-disabled", "true");
+  await locked.hover({ force: true });
+  await page.mouse.down();
+  await expect(locked).toHaveCSS("transform", "none");
+  await page.mouse.up();
+  expect((await settings(page)).hat).toBe("");
 });
 
 test("the keyboard reaches a locked hat without putting it on", async ({ page }) => {
@@ -421,7 +551,8 @@ test("the title is chosen apart from the hat and shows on the name tag, in eithe
   await expect(tag).toHaveText("CatZesty Fingers");
   await page.click("#stab-look");
   await expect(page.locator("#hat-progress")).toHaveText("250,000 keys so far · 50,000 to Hard hat");
-  await expect(tile(page, "crown").locator("small")).toHaveText("1M keys");
+  await expect(tile(page, "crown").locator("small")).toHaveText("Need 1M");
+  await expect(tile(page, "egg").locator("small")).toHaveText("50K reached");
   await page.click('[data-title=""]');
   await expect(tag.locator("span")).toBeHidden();
   await expect(tag).toHaveText("Cat");

@@ -943,7 +943,7 @@ export class Character {
   setHat(id: HatId | "") {
     if (id === (this.hat?.id ?? "")) return;
     if (this.hat) this.root.remove(this.hat.g);
-    this.hat = id ? new Hat(id, this.id) : undefined;
+    this.hat = id ? new Hat(id, this.id, this.id === "cat" && !!this.limbs.earL) : undefined;
     if (this.hat) this.root.add(this.hat.g);
     this.legend.material.visible = !this.own && !this.hat;
   }
@@ -1541,9 +1541,7 @@ export class Character {
         }
       if (this.id === "cat")
         for (const s of [-1, 1]) {
-          let e = s < 0 ? p.earL : p.earR;
-          // Under a hat the ears lie out to its sides, but never so flat that they sink into the head.
-          if (this.hat?.ears) e = Math.max(e + this.hat.ears, Math.min(e, -1));
+          const e = s < 0 ? p.earL : p.earR;
           const q = Q(p.earF * 0.6, 0, s * (Math.min(e, 0) * 1.0 + Math.max(e, 0) * 0.15));
           this.floppy(s < 0 ? "earL" : "earR", q, Q(0, 0, 0), 9, 0.3, d, 0.95, 0.6);
         }

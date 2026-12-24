@@ -260,7 +260,6 @@ async function setSide(open: boolean, tab?: SideTab) {
   else {
     void readAutostart(true);
     renderHats();
-    void dressTiles();
   }
   const call = ++sideCall;
   if (open && !root.style.getPropertyValue("--base-w")) setBase(innerWidth);
@@ -834,7 +833,6 @@ function renderSettings() {
   showSize($("overlay-size") as HTMLInputElement);
   renderHats();
   renderNameTag();
-  void dressTiles();
   document.querySelectorAll<HTMLButtonElement>("[data-char]").forEach((b) => {
     const on = b.dataset.char === settings.character;
     b.setAttribute("aria-checked", String(on && !settings.picture?.on));
@@ -862,8 +860,11 @@ function renderHats() {
     b.setAttribute("aria-disabled", String(shut));
     b.tabIndex = on ? 0 : -1;
     b.querySelector("span")!.textContent = name;
-    const title = needOf(id) && titleOpen(id as TitleId) ? t(`title_${id as TitleId}`) : "";
-    b.querySelector("small")!.textContent = shut ? t("hatNeed", { n: shortCount(needOf(id)) }) : title;
+    // How it is got. A sprout kept from before has neither been reached nor is it in need.
+    const need = needOf(id),
+      n = { n: shortCount(need) };
+    const how = !id ? "" : !need ? "hatBasic" : shut ? "hatNeed" : totalKeys >= need ? "hatGot" : "";
+    b.querySelector("small")!.textContent = how && t(how, n);
     if (shut) b.setAttribute("aria-label", t("hatLocked", { hat: name, n: fmt(needOf(id)) }));
     else b.removeAttribute("aria-label");
   });
@@ -1013,24 +1014,6 @@ function buildHats() {
     radioArrows(b, (next) => choose(next.dataset.title as TitleId | ""));
     $("titles").append(b);
   }
-}
-
-// The character tiles show the chosen hat. Drawn only while the settings are open: it takes a 3D scene of its own.
-let tilesHat: HatId | "" = "";
-async function dressTiles() {
-  const hat = settings.hat;
-  if (!sideOpen || hat === tilesHat) return;
-  tilesHat = hat;
-  const ids = Object.keys(STILLS) as CharId[];
-  let pictures: string[] = ids.map((id) => STILLS[id]);
-  if (hat)
-    try {
-      pictures = await (await import("./character/topcap")).hatStills(ids, hat);
-    } catch (e) {
-      console.warn("tiles without the hat", e); // no WebGL: the plain pictures stay
-    }
-  if (hat !== tilesHat) return;
-  ids.forEach((id, i) => (document.querySelector<HTMLImageElement>(`[data-char="${id}"] img`)!.src = pictures[i]));
 }
 
 function renderAll() {

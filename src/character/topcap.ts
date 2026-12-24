@@ -1,6 +1,6 @@
 // Pictures of a character taken on the spot. From high up in front, the way the menu bar panel shows it (tools/render.ts
 // takes the animals' pictures with this view too): the user's own one, in its colour and with its ears, and whoever
-// wears a hat. And from the front, for the settings' tiles under a hat.
+// wears a hat. And from the front, for the toast.
 import { Mesh, type MeshStandardMaterial } from "three";
 import type { CharId, MeshId } from "./chars";
 import { meshOf, type Look } from "./look";
@@ -96,6 +96,3 @@ export async function frontStills(looks: Look[]) {
   };
   return (await pictures(looks, aim, [pose], 192)).map(([c]) => c.toDataURL());
 }
-
-export const hatStills = (characters: CharId[], hat: Look["hat"]) =>
-  frontStills(characters.map((character) => ({ character, own: null, hat })));

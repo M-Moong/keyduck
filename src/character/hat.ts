@@ -9,19 +9,6 @@ import { clamp, smooth } from "./sdf";
 const TOSS_S = 1.8;
 const HOLD_S = 0.35; // off at least this long, so that it does not flicker on and off
 const DOFF_S = 0.2;
-/** How far the cat's ears lie out to the sides to make room. */
-const EARS: Record<HatId, number> = {
-  sprout: 0,
-  egg: -0.8,
-  tangerine: -0.3,
-  beanie: -0.75,
-  hardhat: -0.75,
-  straw: -0.75,
-  rubberduck: -0.3,
-  crown: -0.55,
-  bow: 0,
-};
-
 const P = new Vector3(),
   S = new Vector3(),
   Q = new Quaternion(),
@@ -62,8 +49,9 @@ export class Hat {
   constructor(
     readonly id: HatId,
     body: BodyId,
+    pointed = false,
   ) {
-    this.g = hatModel(body, id);
+    this.g = hatModel(body, id, pointed);
     this.g.matrixAutoUpdate = false;
     this.anchor = id === "bow" ? bowPoint(body) : ORIGIN;
     if (id === "bow") this.normal = BOW_N;
@@ -83,10 +71,6 @@ export class Hat {
       });
     this.points = [...ring(1, low), ...ring(0.6, (low + box.max.y) / 2), new Vector3(c.x, box.max.y, c.z)];
     this.tall = id === "bow" ? 0 : Math.max(0, box.max.y);
-  }
-
-  get ears() {
-    return EARS[this.id] * this.worn;
   }
 
   get height() {
