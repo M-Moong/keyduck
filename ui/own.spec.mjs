@@ -379,3 +379,57 @@ test("the ears only change the shape: no animal's word, and the chosen animal st
   expect((await saved(page)).character).toBe("cat");
   expect(await word()).toBe(true);
 });
+
+test("the menu bar panel shows the chosen character, the own one in its colour and with its ears", async ({ page }) => {
+  await page.setViewportSize({ width: 340, height: 96 });
+  await page.goto("/panel.html?lang=ko&pic=1&char=cat");
+  // How many pixels of the cap are green, are purple, and its mean colour; the sticker is neither green nor purple.
+  const cap = () =>
+    page.evaluate(() => {
+      const c = document.querySelector("#stage canvas");
+      const { data } = c.getContext("2d").getImageData(0, 0, c.width, c.height);
+      let green = 0,
+        purple = 0,
+        n = 0;
+      const mean = [0, 0, 0];
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 250) continue;
+        const [r, g, b] = data.subarray(i, i + 3);
+        green += g > r + 15 && g > b + 15;
+        purple += r > g + 40 && b > g + 40;
+        [r, g, b].forEach((v, j) => (mean[j] += v));
+        n++;
+      }
+      return { green, purple, r: mean[0] / n, b: mean[2] / n, all: c.toDataURL() };
+    });
+  const chosen = (picture) =>
+    page.evaluate((picture) => {
+      const { settings, emit } = window.__mock;
+      settings.picture = { ...settings.picture, ...picture };
+      emit("settings-changed", { ...settings });
+    }, picture);
+
+  await expect(page.locator("#stage canvas")).toBeVisible();
+  await chosen({ color: "#3b6623", ears: "floppy" });
+  await expect(async () => expect((await cap()).green).toBeGreaterThan(2000)).toPass();
+  await chosen({ color: "#aa22aa" });
+  await expect(async () => {
+    const { green, purple } = await cap();
+    expect(purple).toBeGreaterThan(2000);
+    expect(green).toBeLessThan(200);
+  }).toPass();
+  await page.waitForTimeout(600); // the fade to it is over
+  const floppy = (await cap()).all;
+  await chosen({ ears: "pointy" });
+  await expect(async () => expect((await cap()).all).not.toBe(floppy)).toPass();
+
+  await page.evaluate(() => {
+    const { settings, emit } = window.__mock;
+    emit("settings-changed", { ...settings, character: "dog", picture: { ...settings.picture, on: false } });
+  });
+  await expect(async () => {
+    const { purple, r, b } = await cap();
+    expect(purple).toBeLessThan(200);
+    expect(r).toBeGreaterThan(b + 20); // the dog's cream
+  }).toPass();
+});
