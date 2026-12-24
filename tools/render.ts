@@ -14,6 +14,7 @@ import type { BufferGeometry, Material } from "three";
 import { BILL_BOUNDS, billLow, billUp, charShapes, CHARS, type CharId } from "../src/character/chars";
 import { Character, REST } from "../src/character/rig";
 import { geometry, makeStage } from "../src/character/scene";
+import { topPose, topView } from "../src/character/topcap";
 import { mesh, rbox2, smax, type P3 } from "../src/character/sdf";
 
 const pictures: Record<string, string> = {};
@@ -67,9 +68,7 @@ function stills() {
 
 // The keycap of the menu bar panel: seen from high up in front, without the word, which the panel draws itself.
 function keycaps() {
-  st.cam.fov = 16.8;
-  st.cam.updateProjectionMatrix();
-  st.look([0, 8.9, 5.82], [0, 0.94, -0.12]);
+  topView(st);
   const faces = {
     "": {},
     "-tired": { mouth: 0.9, tongue: 1, lid: 0.4, brow: 1, browA: -1 },
@@ -88,13 +87,8 @@ function keycaps() {
     const ch = new Character(id, charShapes(id));
     ch.nextBlink = 1e9;
     st.scene.add(ch.root);
-    ch.root.traverse((o) => {
-      if (o instanceof Mesh && (o.material as MeshStandardMaterial).alphaMap) o.visible = false;
-    });
-    // The face looks up to the viewer and the paws lie beside it.
-    const pose = { ...REST, ly: 0.75, hLx: -1.12, hRx: 1.12, hLy: 0.5, hRy: 0.5, hLz: 0.5, hRz: 0.5 };
     const take = (name: string, face: object) => {
-      for (let i = 0; i < 300; i++) ch.apply({ ...pose, ...face }, 1 / 60);
+      topPose(ch, face);
       pictures[`top-${id}${name}.png`] = shrink(snap(), 208).toDataURL();
     };
     for (const [name, face] of Object.entries(faces)) take(name, face);

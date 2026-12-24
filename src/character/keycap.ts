@@ -1,5 +1,5 @@
 // The character in the menu bar panel: a soft keycap seen from above, with its word on top. Drawn from
-// pre-rendered pictures on a 2D canvas, so the panel never starts a 3D scene.
+// pictures on a 2D canvas; only the user's own character takes a 3D scene, once, to make its picture (topcap.ts).
 import type { CharId } from "./chars";
 import type { Look } from "./look";
 import { BOILING, HOT, Mood, WARM } from "./mood";
@@ -33,7 +33,7 @@ const TOP = 14;
 const WORD = 0.355;
 const EDGE = 0.55;
 const FOOT = 0.9;
-// Where the own character's sticker sits on the front of the cap, as shares of the picture.
+// Where the own character's sticker sits when there is no 3D: on the front of the cap, as shares of the picture.
 const STICKER = { top: 0.5, width: 0.56, height: 0.44 };
 const TRAVEL = 0.14 * SIZE;
 const HOLD = 0.045; // how long a pressed key stays down
@@ -75,7 +75,7 @@ export class Keycap {
   private scale = 0;
   private look: Look | null = null; // the last one asked for
   private painted: Look | null = null;
-  private pictures: HTMLImageElement[] = [];
+  private pictures: CanvasImageSource[] = [];
   private skins: HTMLCanvasElement[] = [];
   private hot: HTMLCanvasElement[] = []; // the same with a red face
   private old: HTMLCanvasElement | null = null;
@@ -109,10 +109,20 @@ export class Keycap {
 
   async set(look: Look) {
     const was = this.look;
-    if (was?.character === look.character && was.own?.image === look.own?.image) return;
+    const same = (k: "image" | "color" | "ears" | "deco") => was?.own?.[k] === look.own?.[k];
+    if (was?.character === look.character && same("image") && same("color") && same("ears") && same("deco")) return;
     this.look = look;
     const c = CAPS[look.character];
-    const pictures = await Promise.all((look.own ? [c.plain] : FACES.map((f) => c[f])).map(load));
+    let pictures: CanvasImageSource[];
+    if (look.own) {
+      try {
+        pictures = [await (await import("./topcap")).ownTop(look.own)];
+      } catch (e) {
+        // Without WebGL the dashboard shows the sticker on a plain keycap, and so does this.
+        console.warn("own keycap unavailable", e);
+        pictures = [await load(c.plain)];
+      }
+    } else pictures = await Promise.all(FACES.map((f) => load(c[f])));
     if (this.look !== look) return;
     this.advance(clock()); // or the time since the last frame would use up the fade
     this.old = this.skins.length ? this.skin() : null;
@@ -292,7 +302,7 @@ export class Keycap {
   }
 
   // The character at the size of the screen, with the user's picture and the word on it.
-  private paint(picture: HTMLImageElement, { character, own }: Look, hot: boolean) {
+  private paint(picture: CanvasImageSource, { character, own }: Look, hot: boolean) {
     const s = SIZE * this.scale;
     const c = canvas(Math.round(s), Math.round(s));
     const g = c.getContext("2d")!;
@@ -309,7 +319,8 @@ export class Keycap {
       g.drawImage(picture, 0, 0, c.width, c.height);
       g.globalCompositeOperation = "source-over";
     }
-    if (own) {
+    // The one drawn in 3D has its sticker on already.
+    if (own && picture instanceof HTMLImageElement) {
       // Seen from above, so it is foreshortened.
       const { top, width, height } = STICKER;
       g.imageSmoothingQuality = "high";
