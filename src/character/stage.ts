@@ -36,7 +36,7 @@ const DRAG_PX = 5;
 
 export class Stage {
   private still: Still;
-  private look: Look = { character: "duck", own: null };
+  private look: Look = { character: "duck", own: null, hat: "" };
   private running = true;
   private heat = 0;
   private blown: Blown | null = null;
@@ -402,6 +402,7 @@ export class Stage {
 
   private wearFace(ch: Character) {
     ch.wear(this.look.own);
+    ch.setHat(this.look.hat);
   }
 
   // Puts the wanted look on the stage. Of several choices in a row only the last one gets there.

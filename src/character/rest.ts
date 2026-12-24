@@ -282,6 +282,8 @@ function makeProps() {
 }
 
 export class Rest {
+  /** The ice pack or the towel is on its head: a hat comes off for it. */
+  onHead = false;
   private fx: Fx;
   private root = new Group(); // carries the props along with the character
   private props = makeProps();
@@ -666,6 +668,7 @@ export class Rest {
 
     const id = caring && !b!.hospital ? b!.care : -1;
     props.all.forEach((set, i) => set.forEach((o) => (o.visible = i === id)));
+    this.onHead = id === 1 || id === 7;
     if (id < 0) return;
     const u = t - from;
     const top = ch.headTop();
@@ -753,7 +756,8 @@ export class Rest {
       props.bucket.position.set(0, 0, 1.5);
       pop(props.bucket, 0.1);
     } else {
-      props.halo.position.set(top.x, top.y + 0.42 + sin(now * 1.5) * 0.05, top.z);
+      const above = 0.42 + (ch.hat?.height ?? 0); // clear of a hat
+      props.halo.position.set(top.x, top.y + above + sin(now * 1.5) * 0.05, top.z);
       pop(props.halo, 0.6);
       if (Math.floor(now / 0.9) !== Math.floor((now - dt) / 0.9)) this.fx.love(top);
     }

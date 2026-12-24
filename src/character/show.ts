@@ -39,6 +39,7 @@ import { KB } from "./props";
 import type { BufferAttribute, BufferGeometry } from "three";
 import { LEG, REST, word, type Character, type Pose } from "./rig";
 import { geometry, makeStage } from "./scene";
+import type { Hat } from "./hat";
 import type { Shape } from "./sdf";
 
 type PoseKey = keyof Pose;
@@ -77,6 +78,8 @@ const storage = (): Pick<Storage, "getItem" | "setItem"> => {
   }
 };
 const TOUCH_M = new Matrix4();
+const HAT_M = new Matrix4();
+const KB_M = new Matrix4();
 const V = new Vector3();
 const D = new Vector3();
 const ease = (dt: number, speed: number) => 1 - Math.exp(-dt * speed);
@@ -116,7 +119,7 @@ export class Show {
   /** Who is being treated and still has the marks on. */
   patient: string | null = null;
   private mended = 0; // marks the running treatment has taken off the picture
-  private walls: Walls = {};
+  readonly walls: Walls = {};
   private wasHanging = false;
   private perched: MotionId | null = null;
   private alone = false; // doing something by itself at an edge (see wander)
@@ -641,7 +644,8 @@ export class Show {
     const [cx, cy] = at(0, 0);
     const x = (px - cx) / (at(1, 0)[0] - cx);
     const y = (cy - py) / (cy - at(0, 0.75)[1]);
-    return Math.abs(x) <= 1.35 && y <= 1.7 && y >= -1.5 ? { x, y } : null;
+    // A click on a tall hat is a click on the character.
+    return Math.abs(x) <= 1.35 && y <= 1.7 + (this.ch.hat?.height ?? 0) / 0.75 && y >= -1.5 ? { x, y } : null;
   }
 
   // The petting hand: where it is, whether it floats or lies on the character, and what the character feels.
@@ -1015,6 +1019,10 @@ export class Show {
     this.blend(p, dt);
     this.pose = p;
     this.swapStep(dt);
+    if (this.ch.hat) {
+      this.ch.hat.calm = this.calm;
+      this.ch.hat.rattle = this.calm ? 0 : this.brink.level;
+    }
     this.ch.apply(p, dt);
     this.place(p);
     this.kb.apply(p, dt);
@@ -1036,10 +1044,13 @@ export class Show {
       if (this.rest.cured(this.resting)) this.cure();
     }
     this.airborne = this.fx.step(dt);
+    if (this.ch.hat) this.clearHat(this.ch.hat);
     this.shadows(p);
     // A revival lifts it high: more room above.
     const flies = this.id === "blown" && !!this.resting && !this.resting.cure && ending(this.resting) === "balloon";
-    const tall = this.resting?.revive ? 1.2 : flies ? 1 : (MOTIONS[this.id].tall ?? 0);
+    let tall = this.resting?.revive ? 1.2 : flies ? 1 : (MOTIONS[this.id].tall ?? 0);
+    // Where it goes high, a hat needs the room above it too.
+    if (tall) tall += (this.ch.hat?.height ?? 0) * 0.2;
     this.tall += (tall - this.tall) * ease(dt, 7);
     const { sunk } = MOTIONS[this.id];
     // 1.54 is where the edge is when the character is all the way down (overlay.rs REACH).
@@ -1051,6 +1062,36 @@ export class Show {
     this.footUp = up;
     this.quake *= Math.exp(-dt * 9);
     this.orbit += (this.orbitTo - this.orbit) * ease(dt, 9);
+  }
+
+  // Takes the hat off while something else is where it sits, and rests it on the floor rather than in it. Looked at
+  // where it would sit, so that taking it off does not change the answer.
+  private clearHat(hat: Hat) {
+    const { root } = this.ch;
+    root.updateMatrix();
+    HAT_M.multiplyMatrices(root.matrix, hat.seat);
+    const { top = 9 } = this.walls;
+    // The screen's top edge, from the height the camera looks at (see draw).
+    const edge = 0.9 + this.sink + this.tall * 0.36 + top;
+    const keys = this.kb.group.visible;
+    if (keys) KB_M.copy(this.kb.group.matrix).invert();
+    let low = 9;
+    let blocked = this.rest.onHead || V.set(0, 1, 0).transformDirection(HAT_M).y < -0.15;
+    for (const point of hat.points) {
+      V.copy(point).applyMatrix4(HAT_M);
+      low = Math.min(low, V.y);
+      if (V.y > edge) blocked = true;
+      if (!keys) continue;
+      // Well before they meet, as taking it off takes a moment.
+      V.applyMatrix4(KB_M);
+      blocked ||=
+        Math.abs(V.x) < KB.w / 2 + 0.12 && Math.abs(V.z) < KB.d / 2 + 0.12 && V.y > -0.3 && V.y < KB.top + 0.3;
+    }
+    const floor = this.st.floor.visible;
+    hat.ground = floor ? Math.max(0, -0.02 - low) : 0;
+    // Too far under to rest on it.
+    if (hat.ground > 0.4) blocked = true;
+    if (blocked) hat.block();
   }
 
   private get floored() {
@@ -1083,7 +1124,9 @@ export class Show {
   private get distance() {
     const { width, height, box } = this.frame;
     const tallest = ((3.0 + this.tall * 0.95) * height) / box.height;
-    const widest = (3.5 * width) / box.width / this.st.cam.aspect;
+    // The dashboard's stage is narrow: lying down, a tall hat reaches past its side. (With walls, it is the overlay.)
+    const hat = this.walls.left === undefined ? this.tall * (this.ch.hat?.height ?? 0) * 0.4 : 0;
+    const widest = ((3.5 + hat) * width) / box.width / this.st.cam.aspect;
     return (Math.max(tallest, widest) / this.lens + 1) / this.zoom;
   }
 

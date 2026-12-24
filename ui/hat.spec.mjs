@@ -1,0 +1,337 @@
+// The hats: choosing one, what follows it, and every motion under the biggest two. A hat that is on must not be under
+// the floor, in the keyboard or upside down, nor away from its head, nor cut off by the window; while something is
+// where it goes it is taken off. LOG=1 prints for each act the share of its frames the hat was off.
+import { expect, test } from "@playwright/test";
+import { open } from "./helpers.mjs";
+
+const HATS = ["sprout", "egg", "tangerine", "beanie", "hardhat", "straw", "rubberduck", "crown", "bow"];
+const panel = async (page) => {
+  await page.evaluate(() => document.querySelector("#devpanel")?.remove());
+  await page.click("#open-settings");
+};
+const settings = (page) => page.evaluate(() => window.__TAURI_INTERNALS__.invoke("get_settings"));
+const hatOn = (page) => page.evaluate(() => window.__stage.show.ch.hat?.id ?? "");
+const tileSources = (page) => page.$$eval("[data-char] img", (all) => all.map((i) => i.src));
+
+test("choosing a hat: saved, worn at once, kept across characters, shown on the tiles", async ({ page }) => {
+  await open(page);
+  await panel(page);
+  await expect(page.locator("[data-hat]")).toHaveCount(HATS.length + 1);
+  await expect(page.locator('[data-hat=""]')).toHaveAttribute("aria-checked", "true");
+  await expect(page.locator('[data-hat="beanie"]')).toHaveText("비니");
+  const plain = await tileSources(page);
+
+  await page.click('[data-hat="crown"]');
+  await expect.poll(() => hatOn(page)).toBe("crown");
+  expect((await settings(page)).hat).toBe("crown");
+  await expect(page.locator('[data-hat="crown"]')).toHaveAttribute("aria-checked", "true");
+  await expect.poll(async () => (await tileSources(page)).every((src) => src.startsWith("data:"))).toBe(true);
+
+  await page.click('.tile[data-char="cat"]');
+  await expect.poll(() => page.evaluate(() => window.__stage.show.ch.id)).toBe("cat");
+  expect(await hatOn(page)).toBe("crown");
+  expect((await settings(page)).hat).toBe("crown");
+
+  await page.locator('[data-hat="crown"]').press("ArrowRight");
+  await expect.poll(() => hatOn(page)).toBe("bow");
+
+  await page.click('[data-hat=""]');
+  await expect.poll(() => hatOn(page)).toBe("");
+  await expect.poll(() => tileSources(page)).toEqual(plain);
+  expect(await page.evaluate(() => window.__stage.show.ch.legend.material.visible)).toBe(true);
+});
+
+test("a hat chosen in another window shows here: the character, its window over the desktop and the panel", async ({
+  page,
+}) => {
+  const change = (hat) =>
+    page.evaluate(async (hat) => {
+      const s = await window.__TAURI_INTERNALS__.invoke("get_settings");
+      window.__mock.emit("settings-changed", { ...s, hat });
+    }, hat);
+  await open(page);
+  await change("egg");
+  await expect.poll(() => hatOn(page)).toBe("egg");
+  await open(page, "&window=overlay&hat=straw");
+  expect(await hatOn(page)).toBe("straw");
+  await change("sprout");
+  await expect.poll(() => hatOn(page)).toBe("sprout");
+
+  await page.goto("/panel.html?lang=ko");
+  const picture = () => page.evaluate(() => document.querySelector("#stage canvas").toDataURL());
+  await page.waitForTimeout(800);
+  const bare = await picture();
+  await change("beanie");
+  await expect.poll(picture, { timeout: 20_000 }).not.toBe(bare);
+  await page.waitForTimeout(500);
+  const hatted = await picture();
+  await change("");
+  await expect.poll(picture).not.toBe(hatted);
+});
+
+test("reduced motion: the hat only rides, and is taken off at once", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "&hat=crown");
+  const seen = await page.evaluate(() => {
+    const { hat } = window.__stage.show.ch;
+    hat.knock(1);
+    hat.step(-100, 1 / 60);
+    const riding = [hat.worn, hat.lift, hat.tossed >= 1.8];
+    hat.block();
+    hat.step(0, 1 / 60);
+    return [...riding, hat.worn];
+  });
+  expect(seen).toEqual([1, 0, true, 0]);
+});
+
+// Called for every frame drawn. A thing is wrong only when it stays so: taking a hat off takes a few frames.
+function watch() {
+  const { show } = window.__stage;
+  // The real drawing first: it is what aims the camera.
+  Object.getPrototypeOf(show).draw.call(show);
+  const ch = show.ch,
+    hat = ch.hat,
+    seen = window.__seen;
+  seen.frames++;
+  if (!ch.root.visible || !hat.g.visible || hat.worn < 0.9) {
+    seen.off++;
+    seen.run = {};
+    return;
+  }
+  ch.root.updateMatrixWorld();
+  const V3 = ch.headTop().constructor;
+  const world = hat.g.matrix.clone().premultiply(ch.root.matrixWorld);
+  const points = hat.points.map((p) => p.clone().applyMatrix4(world));
+  const tossed = hat.tossed < 1.8;
+  const wrong = {};
+  if (!tossed) {
+    if (new V3(0, 1, 0).transformDirection(world).y < -0.2) wrong.upsideDown = true;
+    if (show.st.floor.visible && Math.min(...points.map((p) => p.y)) < -0.12) wrong.underFloor = true;
+    if (show.kb.group.visible) {
+      const inverse = show.kb.group.matrix.clone().invert();
+      // The keyboard's own box (props.ts): 3.0 by 1.88, 0.31 high.
+      const inside = points.some((p) => {
+        const q = p.clone().applyMatrix4(inverse);
+        return Math.abs(q.x) < 1.45 && Math.abs(q.z) < 0.9 && q.y > 0.02 && q.y < 0.29;
+      });
+      if (inside) wrong.inKeyboard = true;
+    }
+    const head = ch.skin(hat.anchor.x, hat.anchor.y, hat.anchor.z, new V3());
+    if (new V3().setFromMatrixPosition(hat.g.matrix).distanceTo(head) > 0.6) wrong.floating = true;
+  }
+  const on = (p) => {
+    const v = p.clone().project(show.st.cam);
+    // A pixel or two at the very edge is let be.
+    return Math.abs(v.x) <= 1.02 && Math.abs(v.y) <= 1.02;
+  };
+  // Where the body itself reaches out of the window, the hat (narrower than it) goes with it.
+  const body = [-1, 1].map((s) => ch.bodyPoint(s, 0.75, 0).applyMatrix4(ch.root.matrixWorld));
+  if ([...body, ch.headTop().applyMatrix4(ch.root.matrixWorld)].every(on) && !points.every(on)) wrong.cutOff = true;
+  for (const k of Object.keys(wrong)) {
+    seen.run[k] = (seen.run[k] ?? 0) + 1;
+    if (seen.run[k] === 5) seen.wrong.push(`${k} at frame ${seen.frames}`);
+  }
+  for (const k of Object.keys(seen.run)) if (!wrong[k]) delete seen.run[k];
+}
+
+async function prepare(page, who, hat) {
+  page.on("pageerror", (e) => {
+    throw e;
+  });
+  await page.evaluate(
+    async ([who, hat, src]) => {
+      const stage = window.__stage;
+      stage.chars.delete(who);
+      const ch = await stage.built(stage.show, who);
+      ch.setHat(hat);
+      stage.show.character(ch);
+      // Only where things are is looked at: the camera is aimed as ever, nothing is drawn.
+      stage.show.st.r.render = () => {};
+      window.__watch = new Function("return " + src)();
+      let n = 1;
+      Math.random = () => (n = (n * 48271) % 2147483647) / 2147483647;
+    },
+    [who, hat, watch.toString()],
+  );
+  await page.clock.install();
+  await page.waitForTimeout(300);
+}
+
+// Plays each act through, watching every frame. `start` runs in the page and begins one.
+async function playAll(page, acts, start) {
+  const found = [];
+  let frames = 0;
+  for (const [act, seconds, group] of acts) {
+    await page.evaluate(
+      ([src, act, group]) => {
+        const { show } = window.__stage;
+        window.__seen = { frames: 0, off: 0, run: {}, wrong: [] };
+        clearInterval(window.__typing);
+        new Function("return " + src)()(show, act, group);
+        show.draw = window.__watch;
+      },
+      [start.toString(), act, group],
+    );
+    await page.clock.runFor(seconds * 1000);
+    const seen = await page.evaluate(() => window.__seen);
+    frames += seen.frames;
+    if (process.env.LOG && seen.off) console.log(act, `${Math.round((100 * seen.off) / seen.frames)}% off`);
+    found.push(...seen.wrong.map((w) => `${act}: ${w}`));
+  }
+  expect(frames, "hardly anything was looked at").toBeGreaterThan(2000);
+  return found;
+}
+
+const BIGGEST = ["straw", "beanie"]; // the widest and the tallest
+const CHARS = ["duck", "dog", "cat"];
+
+for (const hat of BIGGEST)
+  for (const who of CHARS) {
+    test(`every act on the dashboard under the ${hat}, ${who}`, async ({ page }) => {
+      test.setTimeout(600_000);
+      await open(page);
+      await prepare(page, who, hat);
+      const acts = await page.evaluate(async () => {
+        const { MOTIONS, FIDGETS } = await import("/src/character/motions.ts");
+        return [...document.querySelectorAll("#devpanel section button")]
+          .map((b) => b.dataset.act)
+          .filter((a) => !/^(marks:|char:|reset)/.test(a))
+          .map((a) => {
+            const m = a.startsWith("motion:") && MOTIONS[a.slice(7)];
+            const D = m
+              ? (m.dur ?? { nook: 26, ceil: 13, mask: 10, pillow: 8 }[a.slice(7)] ?? 5)
+              : a.startsWith("fall:")
+                ? 13
+                : a.startsWith("brink")
+                  ? 8
+                  : /^(care:|heal|ambulance|revive)/.test(a)
+                    ? 18
+                    : a.startsWith("fidget:")
+                      ? FIDGETS[a.slice(7)].d + 0.3
+                      : a === "pet:long"
+                        ? 11
+                        : 8;
+            return [a, D];
+          });
+      });
+      const found = await playAll(page, acts, (show, act) => {
+        document.querySelector('#devpanel [data-act="reset"]').click();
+        document.querySelector(`#devpanel [data-act="${act}"]`).click();
+      });
+      expect(found).toEqual([]);
+    });
+
+    // Over the desktop: with room all round, and standing on the bottom edge of the screen in a corner.
+    test(`every motion over the desktop under the ${hat}, ${who}`, async ({ page }) => {
+      test.setTimeout(600_000);
+      await page.setViewportSize({ width: 320, height: 370 });
+      await open(page, "&window=overlay");
+      const rooms = [
+        { size: 190, left: 700, right: 700, top: 500, bottom: 500 },
+        { size: 190, left: 95, right: 700, top: 500, bottom: 83 },
+      ];
+      const room = async (box) => {
+        await expect(async () => {
+          await page.evaluate((b) => window.__mock.emit("overlay-room", b), box);
+          expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--box"))).toBe("190px");
+        }).toPass();
+      };
+      await room(rooms[0]);
+      await page.evaluate(() => window.__mock.emit("holder", "overlay"));
+      await prepare(page, who, hat);
+      const acts = await page.evaluate(async () => {
+        const { MOTIONS } = await import("/src/character/motions.ts");
+        return Object.entries(MOTIONS)
+          .filter(([id]) => id !== "blown")
+          .map(([id, m]) => [id, m.dur ?? 5, m.group]);
+      });
+      const found = [];
+      for (const box of rooms) {
+        await page.evaluate((b) => window.__mock.emit("overlay-room", { ...b, walls: [true, true, true, true] }), box);
+        found.push(
+          ...(await playAll(page, acts, (show, id, group) => {
+            show.setRunning(true);
+            show.play(id);
+            // Typing motions only go on while keys come in.
+            const pace = { slow: 500, normal: 200, fast: 100 }[group];
+            if (pace) window.__typing = setInterval(() => show.keys(1, 0.1), pace);
+          })),
+        );
+      }
+      expect(found).toEqual([]);
+    });
+  }
+
+// Where on the page the hat's points are.
+const onPage = (page) =>
+  page.evaluate(() => {
+    const { show } = window.__stage;
+    const ch = show.ch;
+    ch.root.updateMatrixWorld();
+    const world = ch.hat.g.matrix.clone().premultiply(ch.root.matrixWorld);
+    const r = document.querySelector("#stage canvas:not(.still canvas)").getBoundingClientRect();
+    return ch.hat.points.map((p) => {
+      const v = p.clone().applyMatrix4(world).project(show.st.cam);
+      return [r.x + ((v.x + 1) / 2) * r.width, r.y + ((1 - v.y) / 2) * r.height];
+    });
+  });
+const top = (points) => points.reduce((a, b) => (b[1] < a[1] ? b : a));
+
+for (const hat of ["beanie", "crown"])
+  test(`a click on the ${hat} is a click on the character`, async ({ page }) => {
+    await open(page, `&hat=${hat}`);
+    await page.waitForTimeout(800);
+    const [x, y] = top(await onPage(page));
+    // A little under its very top, on the hat itself.
+    const at = [x, y + 6];
+    expect(await page.evaluate(([x, y]) => window.__stage.solid(x, y), at)).toBe(true);
+    await page.evaluate(() => {
+      const { show } = window.__stage;
+      window.__struck = 0;
+      const strike = show.brawl.strike.bind(show.brawl);
+      show.brawl.strike = (...a) => (window.__struck++, strike(...a));
+    });
+    await page.mouse.click(...at);
+    expect(await page.evaluate(() => window.__struck)).toBe(1);
+  });
+
+for (const hat of BIGGEST.concat("crown"))
+  test(`over the desktop neither the bubble nor the buttons lie on the ${hat}, and it is inside the window`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 370 });
+    await open(page, `&window=overlay&hat=${hat}`);
+    const box = { size: 190, left: 700, right: 700, top: 500, bottom: 500 };
+    await expect(async () => {
+      await page.evaluate((b) => window.__mock.emit("overlay-room", b), box);
+      expect(await page.evaluate(() => document.documentElement.style.getPropertyValue("--box"))).toBe("190px");
+    }).toPass();
+    await page.evaluate(() => {
+      window.__mock.emit("holder", "overlay");
+      document.getElementById("say").textContent = "오늘도 열심히 두드려 볼까?";
+    });
+    await page.waitForTimeout(800);
+    const points = await onPage(page);
+    // Shown only now: the app puts them away again while there is nothing to treat.
+    await page.evaluate(() => {
+      for (const id of ["kit", "ice"]) document.getElementById(id).hidden = false;
+    });
+    const rects = await page.$$eval(".say span, .kit:not([hidden])", (all) =>
+      all.map((e) => e.getBoundingClientRect().toJSON()),
+    );
+    expect(rects.length).toBeGreaterThan(1);
+    for (const [x, y] of points) {
+      expect(x > 0 && x < 320 && y > 0 && y < 370, `hat at ${x} ${y}`).toBe(true);
+      for (const r of rects) expect(x > r.left && x < r.right && y > r.top && y < r.bottom).toBe(false);
+    }
+  });
+
+test("a hat goes on the user's own keycap too, and the word on top gives way", async ({ page }) => {
+  await open(page, "&pic&hat=bow");
+  const worn = () =>
+    page.evaluate(() => {
+      const ch = window.__stage.show.ch;
+      return [!!ch.own, ch.hat?.id, ch.legend.material.visible];
+    });
+  await expect.poll(worn).toEqual([true, "bow", false]);
+});

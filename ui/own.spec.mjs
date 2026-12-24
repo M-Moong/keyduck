@@ -55,7 +55,7 @@ const systemCuts = (page) =>
     };
   });
 
-test("from a photo to the character: circle, colour, ears and extra, done", async ({ page }) => {
+test("from a photo to the character: circle, colour, ears, done", async ({ page }) => {
   await open(page);
   await panel(page);
   await expect(page.locator("#own-start")).toContainText("사진은 이 컴퓨터 밖으로 안 나가요");
@@ -82,7 +82,7 @@ test("from a photo to the character: circle, colour, ears and extra, done", asyn
 
   await page.click("#own-next");
   await step(page, 3);
-  await expect.poll(() => worn(page)).toMatchObject({ ears: "none", deco: "", face: false, body: "cat" });
+  await expect.poll(() => worn(page)).toMatchObject({ ears: "none", face: false, body: "cat" });
   await expect(page.locator(".own-swatch")).toHaveCount(6);
   await page.click('.own-swatch[aria-label="색 4"]');
   await expect.poll(() => worn(page)).toMatchObject({ color: "#8f86c9" });
@@ -91,8 +91,7 @@ test("from a photo to the character: circle, colour, ears and extra, done", asyn
   await page.click("#own-next");
   await step(page, 4);
   await page.click('[data-own-ears="floppy"]');
-  await page.click('[data-own-deco="bow"]');
-  await expect.poll(() => worn(page)).toMatchObject({ ears: "floppy", deco: "bow", body: "dog" });
+  await expect.poll(() => worn(page)).toMatchObject({ ears: "floppy", body: "dog" });
   await page.click("#own-next");
   await step(page, 5);
   await expect(page.locator("#own-art")).toHaveAttribute("src", /^data:image\/png/);
@@ -102,7 +101,7 @@ test("from a photo to the character: circle, colour, ears and extra, done", asyn
   await expect(page.locator("#own-state")).toHaveText("지금 쓰는 캐릭터예요.");
   const s = await saved(page);
   expect(s.character).toBe("duck");
-  expect(s.picture).toMatchObject({ on: true, color: "#8f86c9", ears: "floppy", deco: "bow" });
+  expect(s.picture).toMatchObject({ on: true, color: "#8f86c9", ears: "floppy" });
   const [cx, cy, rx, ry] = s.picture.region;
   expect(cx).toBeCloseTo(0.55, 1);
   expect(cy).toBeCloseTo(0.52, 1);
@@ -186,7 +185,7 @@ test("giving up, or shutting the panel, brings the old character back", async ({
 
 test("a picture saved by 1.4 comes on as a sticker, can be edited, left, taken again and deleted", async ({ page }) => {
   await open(page, "&pic&char=cat");
-  await expect.poll(() => worn(page)).toMatchObject({ ears: "pointy", deco: "", face: false, body: "cat" });
+  await expect.poll(() => worn(page)).toMatchObject({ ears: "pointy", face: false, body: "cat" });
   await panel(page);
   await expect(page.locator("#own-state")).toHaveText("지금 쓰는 캐릭터예요.");
   await expect(page.locator("#own-thumb")).toHaveAttribute("src", /^data:image\/png/);
@@ -196,18 +195,18 @@ test("a picture saved by 1.4 comes on as a sticker, can be edited, left, taken a
   await step(page, 2);
   await page.click("#own-next");
   await page.click("#own-next");
-  await page.click('[data-own-deco="sprout"]');
+  await page.click('[data-own-ears="none"]');
   await page.click("#own-next");
   await page.click("#own-next");
   await expect(page.locator("#own-saved")).toBeVisible();
-  expect((await saved(page)).picture).toMatchObject({ id: 1, on: true, deco: "sprout", ears: "pointy" });
+  expect((await saved(page)).picture).toMatchObject({ id: 1, on: true, ears: "none" });
 
   // An animal takes its place, and it stays saved.
   await page.click('[data-char="duck"]');
   await expect.poll(() => worn(page)).toBeNull();
   await expect(page.locator("#own-state")).toHaveText("저장해 둔 캐릭터예요.");
   await page.click("#own-use");
-  await expect.poll(() => worn(page)).toMatchObject({ deco: "sprout" });
+  await expect.poll(() => worn(page)).toMatchObject({ ears: "none" });
 
   await page.click("#own-delete");
   await expect(page.locator("#own-delete")).toHaveText("한 번 더 누르면 지워요");
@@ -217,7 +216,7 @@ test("a picture saved by 1.4 comes on as a sticker, can be edited, left, taken a
   await expect.poll(() => worn(page)).toBeNull();
 });
 
-test("a saved character's colour, ears and extra change at once, without making it again", async ({ page }) => {
+test("a saved character's colour and ears change at once, without making it again", async ({ page }) => {
   await open(page, "&pic&char=cat");
   await panel(page);
   await expect(page.locator(".own-swatch")).toHaveCount(6);
@@ -229,10 +228,9 @@ test("a saved character's colour, ears and extra change at once, without making 
   });
   await page.click('.own-swatch[aria-label="색 4"]');
   await page.click('[data-own-ears="floppy"]');
-  await page.click('[data-own-deco="bow"]');
-  await expect.poll(() => worn(page)).toMatchObject({ ears: "floppy", deco: "bow" });
+  await expect.poll(() => worn(page)).toMatchObject({ ears: "floppy" });
   const now = (await saved(page)).picture;
-  expect(now).toMatchObject({ id: 1, ears: "floppy", deco: "bow", on: true });
+  expect(now).toMatchObject({ id: 1, ears: "floppy", on: true });
   expect(now.color).toBe("#8f86c9");
   expect((await saved(page)).character).toBe("cat");
   expect(await page.evaluate(() => window.__left)).toBe(0); // no keycap turning for the ears

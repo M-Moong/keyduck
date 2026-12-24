@@ -1,8 +1,9 @@
-// A character as a keycap seen from high up in front, the way the menu bar panel shows it. tools/render.ts takes the
-// animals' pictures with this; the panel draws the user's own one itself, in its colour and with its ears and extra.
+// Pictures of a character taken on the spot. From high up in front, the way the menu bar panel shows it (tools/render.ts
+// takes the animals' pictures with this view too): the user's own one, in its colour and with its ears, and whoever
+// wears a hat. And from the front, for the settings' tiles under a hat.
 import { Mesh, type MeshStandardMaterial } from "three";
-import type { MeshId } from "./chars";
-import type { Own } from "./look";
+import type { CharId, MeshId } from "./chars";
+import { meshOf, type Look } from "./look";
 import { Character, REST } from "./rig";
 import { makeStage, type Stage } from "./scene";
 import type { Shape } from "./sdf";
@@ -33,30 +34,66 @@ function meshes(id: MeshId) {
   }).finally(() => worker.terminate());
 }
 
-const SIZE = 208; // as the animals' pictures
+/** The panel's faces, in its order (keycap.ts): fresh, tired, knocked out. */
+export const TOP_FACES = [
+  {},
+  { mouth: 0.9, tongue: 1, lid: 0.4, brow: 1, browA: -1 },
+  { mouth: 0.8, tongue: 1, ko: 1 },
+];
 
-export async function ownTop(own: Own): Promise<HTMLCanvasElement> {
-  const id = `own-${own.ears}` as const;
-  const shapes = await meshes(id);
-  const st = makeStage(document.createElement("canvas"));
-  try {
-    st.r.setPixelRatio(1);
-    st.r.setSize(SIZE * 2, SIZE * 2, false);
-    topView(st);
-    // It moves as the animal whose ears it has, as on the stage (stage.ts).
-    const ch = new Character(own.ears === "floppy" ? "dog" : "cat", shapes, id === "own-none");
+// One 3D scene for all the pictures a window takes: a new one each time would in the end push out the oldest, which
+// is the character's own stage.
+let studio: Stage | null = null;
+
+// Each look, posed each way, as a square picture.
+async function pictures(looks: Look[], aim: (st: Stage) => void, poses: ((ch: Character) => void)[], size: number) {
+  const shapes = await Promise.all(looks.map((look) => meshes(meshOf(look))));
+  if (!studio || studio.r.getContext().isContextLost()) studio = makeStage(document.createElement("canvas"));
+  const st = studio;
+  st.r.setPixelRatio(1);
+  st.r.setSize(size * 2, size * 2, false);
+  aim(st);
+  return looks.map((look, i) => {
+    const id = meshOf(look);
+    // An own character moves as the animal whose ears it has, as on the stage (stage.ts).
+    const body = id === "own-floppy" ? "dog" : id.startsWith("own-") ? "cat" : (id as CharId);
+    const ch = new Character(body, shapes[i], id === "own-none");
     ch.nextBlink = 1e9;
-    ch.wear(own);
-    topPose(ch);
+    ch.wear(look.own);
+    ch.setHat(look.hat);
     st.scene.add(ch.root);
-    st.r.render(st.scene, st.cam);
-    const out = Object.assign(document.createElement("canvas"), { width: SIZE, height: SIZE });
-    const g = out.getContext("2d")!;
-    g.imageSmoothingQuality = "high";
-    g.drawImage(st.r.domElement, 0, 0, SIZE, SIZE);
+    const out = poses.map((pose) => {
+      pose(ch);
+      st.r.render(st.scene, st.cam);
+      const c = Object.assign(document.createElement("canvas"), { width: size, height: size });
+      const g = c.getContext("2d")!;
+      g.imageSmoothingQuality = "high";
+      g.drawImage(st.r.domElement, 0, 0, size, size);
+      return c;
+    });
+    st.scene.remove(ch.root);
     return out;
-  } finally {
-    st.r.dispose();
-    st.r.forceContextLoss();
-  }
+  });
+}
+
+/** The panel's pictures of the user's own character (one) or of an animal under a hat (one for each face). */
+export async function capViews(look: Look): Promise<HTMLCanvasElement[]> {
+  const faces = look.own ? TOP_FACES.slice(0, 1) : TOP_FACES;
+  const poses = faces.map((face) => (ch: Character) => topPose(ch, face));
+  return (await pictures([look], topView, poses, 208))[0]; // as the animals' pictures
+}
+
+/** The camera and the pose of the animals' stills (tools/render.ts), for those that wear a hat. */
+export async function hatStills(characters: CharId[], hat: Look["hat"]) {
+  const aim = (st: Stage) => {
+    st.floor.visible = st.contact.visible = false;
+    st.cam.fov = 20;
+    st.cam.updateProjectionMatrix();
+    st.look([0, 3.1, 8.6], [0, 1.08, 0]);
+  };
+  const pose = (ch: Character) => {
+    for (let i = 0; i < 300; i++) ch.apply({ ...REST, mouth: ch.id === "duck" ? 0.25 : 0 }, 1 / 60);
+  };
+  const looks = characters.map((character) => ({ character, own: null, hat }));
+  return (await pictures(looks, aim, [pose], 192)).map(([c]) => c.toDataURL());
 }

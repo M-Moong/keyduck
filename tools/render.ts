@@ -2,6 +2,7 @@
 // Run `pnpm dev`, open http://localhost:1480/tools/render.html and save what changed:
 //   src/assets/*.png, src-tauri/icons/source/*.png (then src-tauri/scripts/pack-icons.sh), src-tauri/icons/tray/*/*.png
 import {
+  Box3,
   Group,
   Mesh,
   MeshBasicMaterial,
@@ -9,12 +10,15 @@ import {
   MeshStandardMaterial,
   PlaneGeometry,
   SphereGeometry,
+  Vector3,
 } from "three";
 import type { BufferGeometry, Material } from "three";
 import { BILL_BOUNDS, billLow, billUp, charShapes, CHARS, type CharId } from "../src/character/chars";
 import { Character, REST } from "../src/character/rig";
 import { geometry, makeStage } from "../src/character/scene";
-import { topPose, topView } from "../src/character/topcap";
+import { TOP_FACES, topPose, topView } from "../src/character/topcap";
+import { hatModel } from "../src/character/hats";
+import { HATS } from "../src/character/look";
 import { mesh, rbox2, smax, type P3 } from "../src/character/sdf";
 
 const pictures: Record<string, string> = {};
@@ -69,11 +73,7 @@ function stills() {
 // The keycap of the menu bar panel: seen from high up in front, without the word, which the panel draws itself.
 function keycaps() {
   topView(st);
-  const faces = {
-    "": {},
-    "-tired": { mouth: 0.9, tongue: 1, lid: 0.4, brow: 1, browA: -1 },
-    "-ko": { mouth: 0.8, tongue: 1, ko: 1 },
-  };
+  const faces = { "": TOP_FACES[0], "-tired": TOP_FACES[1], "-ko": TOP_FACES[2] };
   for (const id of ["duck", "dog", "cat"] as CharId[]) {
     // Tuft and ears sit at the back edge here, so that the whole top is free for the word.
     for (const l of CHARS[id].limbs) {
@@ -99,6 +99,24 @@ function keycaps() {
 }
 
 // One duck key among the other keys, seen from above. Up to 32 px only the duck key is shown, with a larger face.
+// Each hat alone, filling the picture, for the list in the settings.
+function hats() {
+  st.floor.visible = st.contact.visible = false;
+  st.cam.fov = 20;
+  st.cam.updateProjectionMatrix();
+  for (const id of HATS) {
+    const g = hatModel("duck", id);
+    st.scene.add(g);
+    const box = new Box3().setFromObject(g),
+      mid = box.getCenter(new Vector3()),
+      r = box.getSize(new Vector3()).length() / 2;
+    const d = (r * 0.93) / Math.tan((st.cam.fov * Math.PI) / 360);
+    st.look([mid.x, mid.y + d * 0.5, mid.z + d * 0.866], mid.toArray());
+    pictures[`hat-${id}.png`] = shrink(snap(), 128).toDataURL();
+    st.scene.remove(g);
+  }
+}
+
 function appIcon() {
   const g = new Group();
   const big = geometry(
@@ -386,6 +404,7 @@ function tray() {
 
 stills();
 keycaps();
+hats();
 appIcon();
 tray();
 for (const [name, url] of Object.entries(pictures)) {

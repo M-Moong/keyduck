@@ -3,7 +3,7 @@
 // Query params: mock=active|zero|stopped|denied, lang=ko|en,
 // grant (permission granted after 1.5s),
 // milestone (fire a milestone), typing (simulate fast typing), page=settings,
-// char=duck|dog|cat, pic (an own picture is set),
+// char=duck|dog|cat, hat=<id> (look.ts HATS), pic (an own picture is set),
 // update=latest|available (otherwise the check fails, as with no readable release),
 // demo (a plausible working day for the README pictures; window.__mock.type(n) then presses n keys),
 // window=overlay (the page of the character over the desktop; window.__mock.holder, room and cursor drive it),
@@ -92,9 +92,8 @@ export function installMock(params: URLSearchParams) {
     character: params.get("char") ?? "duck",
     layout: params.get("layout") === "hud" ? "hud" : "default",
     // As a picture saved by 1.4 comes: no oval, no colour, no ears.
-    picture: params.has("pic")
-      ? { id: 1, on: true, region: null, color: "", ears: "", deco: "", zoom: 1, x: 0, y: 0 }
-      : null,
+    picture: params.has("pic") ? { id: 1, on: true, region: null, color: "", ears: "", zoom: 1, x: 0, y: 0 } : null,
+    hat: params.get("hat") ?? "",
     overlay: true,
     overlay_size: 50,
     overlay_bubble: !params.has("quiet"),
@@ -183,7 +182,7 @@ export function installMock(params: URLSearchParams) {
       picture = png;
       return {
         ...settings,
-        picture: { id: Date.now(), on: true, region: null, color: "", ears: "", deco: "", zoom: 1, x: 0, y: 0 },
+        picture: { id: Date.now(), on: true, region: null, color: "", ears: "", zoom: 1, x: 0, y: 0 },
       };
     },
     // Set by a test to what the system would answer; without it nothing is found, as on Windows.

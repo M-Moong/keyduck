@@ -11,7 +11,7 @@ const SHOW_MS = 4000; // exit starts here; the backend hides the window at 5 s
 const EXIT_MS = 260; // matches the exit animation in toast.css
 let timer = 0;
 let still: Still;
-let look: Look = { character: "duck", own: null };
+let look: Look = { character: "duck", own: null, hat: "" };
 const popup = new Bag<Line>(LINES.popup);
 let offering = false; // the card offers an update: it stays, and a click does not open the dashboard
 

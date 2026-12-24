@@ -10,10 +10,10 @@ const kept = () =>
   browser.executeAsync((done) => {
     const { invoke } = window.__TAURI__.core;
     Promise.all([invoke("get_settings"), invoke("get_picture").catch(() => null)]).then(([s, photo]) =>
-      done(s.picture && photo ? `${s.picture.on} ${s.picture.color} ${s.picture.ears} ${s.picture.deco}` : ""),
+      done(s.picture && photo ? `${s.picture.on} ${s.picture.color} ${s.picture.ears}` : ""),
     );
   });
-const WANT = "true #8f86c9 floppy sprout";
+const WANT = "true #8f86c9 floppy";
 
 describe("Own character", () => {
   before(async () => {
@@ -42,7 +42,6 @@ describe("Own character", () => {
     await click(".own-swatch:nth-child(4)");
     await click("#own-next");
     await click('[data-own-ears="floppy"]');
-    await click('[data-own-deco="sprout"]');
     await click("#own-next");
     await click("#own-art");
     await click("#own-next");

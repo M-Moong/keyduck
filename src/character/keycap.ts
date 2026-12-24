@@ -109,18 +109,19 @@ export class Keycap {
 
   async set(look: Look) {
     const was = this.look;
-    const same = (k: "image" | "color" | "ears" | "deco") => was?.own?.[k] === look.own?.[k];
-    if (was?.character === look.character && same("image") && same("color") && same("ears") && same("deco")) return;
+    const same = (k: "image" | "color" | "ears") => was?.own?.[k] === look.own?.[k];
+    if (was?.character === look.character && was.hat === look.hat && same("image") && same("color") && same("ears"))
+      return;
     this.look = look;
     const c = CAPS[look.character];
     let pictures: CanvasImageSource[];
-    if (look.own) {
+    if (look.own || look.hat) {
       try {
-        pictures = [await (await import("./topcap")).ownTop(look.own)];
+        pictures = await (await import("./topcap")).capViews(look);
       } catch (e) {
-        // Without WebGL the dashboard shows the sticker on a plain keycap, and so does this.
-        console.warn("own keycap unavailable", e);
-        pictures = [await load(c.plain)];
+        // Without WebGL the dashboard shows the sticker on a plain keycap, and so does this; a hat is left off.
+        console.warn("3D keycap unavailable", e);
+        pictures = look.own ? [await load(c.plain)] : await Promise.all(FACES.map((f) => load(c[f])));
       }
     } else pictures = await Promise.all(FACES.map((f) => load(c[f])));
     if (this.look !== look) return;
@@ -302,7 +303,7 @@ export class Keycap {
   }
 
   // The character at the size of the screen, with the user's picture and the word on it.
-  private paint(picture: CanvasImageSource, { character, own }: Look, hot: boolean) {
+  private paint(picture: CanvasImageSource, { character, own, hat }: Look, hot: boolean) {
     const s = SIZE * this.scale;
     const c = canvas(Math.round(s), Math.round(s));
     const g = c.getContext("2d")!;
@@ -326,7 +327,8 @@ export class Keycap {
       g.imageSmoothingQuality = "high";
       g.drawImage(own.image, ((1 - width) / 2) * s, top * s, width * s, height * s);
     }
-    if (own) return c;
+    // Under a hat (the one in 3D has it on) the word is not seen.
+    if (own || (hat && picture instanceof HTMLCanvasElement)) return c;
     g.fillStyle = CAPS[character].ink;
     g.font = `900 ${0.375 * s}px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
     g.textAlign = "center";

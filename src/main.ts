@@ -30,7 +30,7 @@ import {
 import type { Report } from "./character/brawl";
 import type { CharId } from "./character/chars";
 import { WEAPONS } from "./character/hit";
-import { lookOf, type Own } from "./character/look";
+import { HATS, lookOf, type HatId, type Own } from "./character/look";
 import { Bag, level } from "./character/mood";
 import type { Fate } from "./character/brink";
 import type { Blown } from "./character/rest";
@@ -253,7 +253,10 @@ async function setSide(open: boolean, tab?: SideTab) {
   if (open === sideOpen) return;
   sideOpen = open;
   if (!open) maker.cancel();
-  else void readAutostart(true);
+  else {
+    void readAutostart(true);
+    void dressTiles();
+  }
   const call = ++sideCall;
   if (open && !root.style.getPropertyValue("--base-w")) setBase(innerWidth);
   $("open-settings").setAttribute("aria-expanded", String(open));
@@ -824,7 +827,14 @@ function renderSettings() {
   });
   ($("overlay-size") as HTMLInputElement).value = String(settings.overlay_size);
   showSize($("overlay-size") as HTMLInputElement);
-  document.querySelectorAll<HTMLButtonElement>(".tile").forEach((b) => {
+  document.querySelectorAll<HTMLButtonElement>("[data-hat]").forEach((b) => {
+    const on = b.dataset.hat === settings.hat;
+    b.setAttribute("aria-checked", String(on));
+    b.tabIndex = on ? 0 : -1;
+    b.querySelector("span")!.textContent = t((b.dataset.hat as HatId) || "hatNone");
+  });
+  void dressTiles();
+  document.querySelectorAll<HTMLButtonElement>("[data-char]").forEach((b) => {
     const on = b.dataset.char === settings.character;
     b.setAttribute("aria-checked", String(on && !settings.picture?.on));
     b.tabIndex = on ? 0 : -1;
@@ -906,6 +916,53 @@ function buildTiles() {
     });
     $("tiles").append(b);
   });
+}
+
+const HAT_ICONS = import.meta.glob<string>("./assets/hat-*.png", { eager: true, query: "?url", import: "default" });
+const NO_HAT = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/></svg>`;
+
+function buildHats() {
+  const ids = ["", ...HATS] as const;
+  const choose = (hat: HatId | "") => {
+    if (hat !== settings.hat) void saveSettings({ ...settings, hat });
+  };
+  ids.forEach((id, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "tile";
+    b.dataset.hat = id;
+    b.setAttribute("role", "radio");
+    const picture = id ? `<img src="${HAT_ICONS[`./assets/hat-${id}.png`]}" alt="" draggable="false">` : NO_HAT;
+    b.innerHTML = `${picture}<span></span>`;
+    b.addEventListener("click", () => choose(id));
+    b.addEventListener("keydown", (e) => {
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const next = ids[(i + step + ids.length) % ids.length];
+      choose(next);
+      document.querySelector<HTMLElement>(`[data-hat="${next}"]`)!.focus();
+    });
+    $("hats").append(b);
+  });
+}
+
+// The character tiles show the chosen hat. Drawn only while the settings are open: it takes a 3D scene of its own.
+let tilesHat: HatId | "" = "";
+async function dressTiles() {
+  const hat = settings.hat;
+  if (!sideOpen || hat === tilesHat) return;
+  tilesHat = hat;
+  const ids = Object.keys(STILLS) as CharId[];
+  let pictures: string[] = ids.map((id) => STILLS[id]);
+  if (hat)
+    try {
+      pictures = await (await import("./character/topcap")).hatStills(ids, hat);
+    } catch (e) {
+      console.warn("tiles without the hat", e); // no WebGL: the plain pictures stay
+    }
+  if (hat !== tilesHat) return;
+  ids.forEach((id, i) => (document.querySelector<HTMLImageElement>(`[data-char="${id}"] img`)!.src = pictures[i]));
 }
 
 function renderAll() {
@@ -1292,6 +1349,7 @@ async function init() {
   $("kit").addEventListener("click", treat);
   $("ice").addEventListener("click", iceHands);
   buildTiles();
+  buildHats();
   maker = new Maker({
     t,
     settings: () => settings,

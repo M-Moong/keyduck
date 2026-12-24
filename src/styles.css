@@ -1955,6 +1955,24 @@ number-flow {
   background: var(--pressed);
   color: var(--ink);
 }
+.hats {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.hats .tile {
+  align-content: start;
+  padding-inline: 2px;
+  font-size: 12px;
+  text-align: center;
+  word-break: keep-all;
+}
+.hats :is(img, svg) {
+  width: 48px;
+  height: 48px;
+}
+.hats svg {
+  padding: 8px;
+}
 .tile img {
   transition: transform 0.12s ease-out;
 }

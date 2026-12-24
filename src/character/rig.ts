@@ -27,7 +27,8 @@ import {
   type Material,
   type Object3D,
 } from "three";
-import type { Own } from "./look";
+import { Hat } from "./hat";
+import type { HatId, Own } from "./look";
 import { stickerShape } from "./sticker";
 import { BRUISE, lay } from "./bruise";
 import { bodySdf, CHARS, H, plainSdf, type BodyId, type CharSpec } from "./chars";
@@ -287,7 +288,8 @@ const A = v(),
   q1 = new Quaternion(),
   e1 = new Euler(0, 0, 0, "YXZ"),
   M = m4(),
-  N = m4();
+  N = m4(),
+  HEAD = m4();
 const stretch = (a: Vector3, k: number, o: Matrix4, l = Math.min(1.35, 1 / Math.sqrt(k))) => {
   const d = k - l;
   return o.set(
@@ -450,7 +452,8 @@ export class Character {
     mesh: Mesh<BufferGeometry, MeshPhysicalMaterial>;
     on: ReturnType<typeof stickerShape>;
   };
-  private deco?: { kind: Own["deco"]; g: Group; at: Vector3; n: Vector3 };
+  /** The hat on its head, if any. */
+  hat?: Hat;
 
   constructor(
     readonly id: BodyId,
@@ -936,7 +939,16 @@ export class Character {
   /** What the character wears of the user's own, or null. */
   own: Own | null = null;
 
-  /** Puts the sticker on the front of the keycap instead of the face, in its body colour and with its extra. */
+  /** Puts on the hat `id`, or takes it off with "". */
+  setHat(id: HatId | "") {
+    if (id === (this.hat?.id ?? "")) return;
+    if (this.hat) this.root.remove(this.hat.g);
+    this.hat = id ? new Hat(id, this.id) : undefined;
+    if (this.hat) this.root.add(this.hat.g);
+    this.legend.material.visible = !this.own && !this.hat;
+  }
+
+  /** Puts the sticker on the front of the keycap instead of the face, in its body colour. */
   wear(own: Own | null) {
     if (own?.image !== this.own?.image) {
       if (this.sticker) {
@@ -968,41 +980,10 @@ export class Character {
     (this.stem.children[0] as Mesh<BufferGeometry, MeshStandardMaterial>).material.color
       .copy(this.colors.base)
       .multiplyScalar(0.75);
-    if ((own?.deco || "") !== (this.deco?.kind ?? "")) {
-      if (this.deco) this.root.remove(this.deco.g);
-      this.deco = own?.deco ? this.makeDeco(own.deco) : undefined;
-    }
     this.faceGroup.visible = !own;
     this.u.uFlat.value = own ? 1 : 0;
     // The photo keycap has no animal's word, whatever its ears.
-    this.legend.material.visible = !own;
-  }
-
-  private makeDeco(kind: "bow" | "sprout") {
-    const g = this.part(this.root);
-    const ball = new SphereGeometry(1, 32, 24);
-    const blob = (color: string, p: P3, s: P3, rz = 0) => {
-      const o = new Mesh(ball, new MeshPhysicalMaterial({ color, roughness: 0.4, clearcoat: 0.6 }));
-      o.position.fromArray(p);
-      o.scale.fromArray(s);
-      o.rotation.z = rz;
-      o.castShadow = true;
-      g.add(o);
-    };
-    if (kind === "bow") {
-      blob("#ff5a6e", [-0.19, 0, 0.07], [0.2, 0.135, 0.09], -0.35);
-      blob("#ff5a6e", [0.19, 0, 0.07], [0.2, 0.135, 0.09], 0.35);
-      blob("#e83d55", [0, 0, 0.09], [0.09, 0.095, 0.11]);
-      // On the rim of the top, clear of the marks on the front.
-      const p = march(this.plain, [0.6, 2.4, 0.42], [0, -1, 0]);
-      return { kind, g, at: new Vector3(p[0], p[1], p[2]), n: new Vector3(0, 0.45, 0.89) };
-    }
-    blob("#4c9a3f", [0, 0.13, 0], [0.04, 0.17, 0.04]);
-    blob("#6fc25b", [-0.17, 0.33, 0], [0.21, 0.1, 0.07], -0.5);
-    blob("#85d36d", [0.17, 0.36, 0], [0.21, 0.1, 0.07], 0.5);
-    // Standing in the dish on the top.
-    const p = march(this.plain, [0, 2.4, -0.25], [0, -1, 0]);
-    return { kind, g, at: new Vector3(p[0], p[1], p[2]), n: new Vector3(0, 0, 1) };
+    this.legend.material.visible = !own && !this.hat;
   }
 
   /** Whether a sticker is over this point of the body's front. */
@@ -1492,8 +1473,10 @@ export class Character {
         }
       if (this.id === "cat")
         for (const s of [-1, 1]) {
-          const e = s < 0 ? p.earL : p.earR,
-            q = Q(p.earF * 0.6, 0, s * (Math.min(e, 0) * 1.0 + Math.max(e, 0) * 0.15));
+          let e = s < 0 ? p.earL : p.earR;
+          // Under a hat the ears lie out to its sides, but never so flat that they sink into the head.
+          if (this.hat?.ears) e = Math.max(e + this.hat.ears, Math.min(e, -1));
+          const q = Q(p.earF * 0.6, 0, s * (Math.min(e, 0) * 1.0 + Math.max(e, 0) * 0.15));
           this.floppy(s < 0 ? "earL" : "earR", q, Q(0, 0, 0), 9, 0.3, d, 0.95, 0.6);
         }
       // The tuft lies down when both ears would, for example under a keyboard carried on the head.
@@ -1524,11 +1507,24 @@ export class Character {
     if (this.id === "goat")
       for (const s of [-1, 1])
         this.floppy(s < 0 ? "earL" : "earR", new Quaternion(), new Quaternion(), 4, 0.25, Math.min(dt, 1 / 60));
-    if (this.deco) {
-      this.frame(this.deco.at, this.deco.g.matrix, this.deco.kind === "bow" ? this.deco.n : undefined);
-      this.deco.g.matrixWorldNeedsUpdate = true;
-    }
+    if (this.hat) this.wearHat(this.hat, local.y, dt);
     this.stem.matrix.copy(this.frame(A.set(0, 0.12, 0).clone(), m4()));
+  }
+
+  private wearHat(hat: Hat, ay: number, dt: number) {
+    hat.step(ay, dt);
+    hat.place(this.frame(hat.anchor, HEAD, hat.normal));
+    // Under a hat the word on top and the duck's tuft are not seen.
+    this.legend.material.visible = !this.own && hat.worn < 0.5;
+    const tuft = this.limbs.tuft;
+    if (!tuft) return;
+    const k = 1 - 0.95 * hat.worn,
+      r = tuft.r;
+    N.makeTranslation(r.x, r.y - 0.3 * hat.worn, r.z)
+      .multiply(M.makeScale(k, k, k))
+      .multiply(M.makeTranslation(-r.x, -r.y, -r.z));
+    this.bones[tuft.i].multiply(N);
+    this.bones[tuft.i + 1].multiply(N);
   }
 
   private face(p: Pose, dt: number) {

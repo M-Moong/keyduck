@@ -1,19 +1,24 @@
 // What the character looks like: one of the animals, or the user's own sticker character.
 import type { CharId, MeshId } from "./chars";
 import type { Settings } from "../shared";
-import { loadPicture, oldRegion, photoColor, stickerArt, type Deco, type Ears, type Picture } from "../picture";
+import { loadPicture, oldRegion, photoColor, stickerArt, type Ears, type Picture } from "../picture";
 
 /** The user's own character: the sticker on its front, and the body around it. */
 export interface Own {
   image: HTMLCanvasElement;
   color: string;
   ears: Ears;
-  deco: Deco;
 }
+
+/** The hats, in the order they are listed. */
+export const HATS = ["sprout", "egg", "tangerine", "beanie", "hardhat", "straw", "rubberduck", "crown", "bow"] as const;
+export type HatId = (typeof HATS)[number];
 
 export interface Look {
   character: CharId;
   own: Own | null;
+  /** The one hat every character wears, or "" for none. */
+  hat: HatId | "";
 }
 
 export const earsFor = (character: CharId): Ears =>
@@ -33,11 +38,9 @@ async function ownOf(p: Picture, character: CharId): Promise<Own | null> {
   const key = `${p.id} ${region.join()}`;
   // The same canvas for the same sticker: the stage turns the character round only for another one.
   if (art.key !== key) art = { key, image: stickerArt(image, region), color: photoColor(image, region) };
-  return (
-    art.image && { image: art.image, color: p.color || art.color, ears: p.ears || earsFor(character), deco: p.deco }
-  );
+  return art.image && { image: art.image, color: p.color || art.color, ears: p.ears || earsFor(character) };
 }
 
 export async function lookOf(s: Settings): Promise<Look> {
-  return { character: s.character, own: s.picture?.on ? await ownOf(s.picture, s.character) : null };
+  return { character: s.character, own: s.picture?.on ? await ownOf(s.picture, s.character) : null, hat: s.hat };
 }

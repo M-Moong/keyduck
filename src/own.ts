@@ -13,7 +13,6 @@ import {
   savePicture,
   startRegion,
   stickerArt,
-  type Deco,
   type Ears,
   type Region,
 } from "./picture";
@@ -41,7 +40,6 @@ interface Draft {
   color: string;
   swatches: string[];
   ears: Ears;
-  deco: Deco;
 }
 
 type Step = 2 | 3 | 4 | 5;
@@ -111,8 +109,6 @@ export class Maker {
       });
     for (const b of document.querySelectorAll<HTMLButtonElement>("[data-own-ears]"))
       b.addEventListener("click", () => this.change({ ears: b.dataset.ownEars as Ears }));
-    for (const b of document.querySelectorAll<HTMLButtonElement>("[data-own-deco]"))
-      b.addEventListener("click", () => this.change({ deco: b.dataset.ownDeco as Deco }));
     this.bindOval();
     this.render();
   }
@@ -174,7 +170,6 @@ export class Maker {
       color: "",
       swatches: [],
       ears: p?.ears || earsFor(s.character),
-      deco: p?.deco ?? "",
     };
   }
 
@@ -190,12 +185,12 @@ export class Maker {
 
   private show() {
     const d = this.draft!;
-    this.page.preview(this.step > 2 && d.art ? { image: d.art, color: d.color, ears: d.ears, deco: d.deco } : null);
+    this.page.preview(this.step > 2 && d.art ? { image: d.art, color: d.color, ears: d.ears } : null);
     this.render();
   }
 
-  /** A choice of colour, ears or extra: on the draft while one is made, else on the saved character at once. */
-  private change(part: Partial<Pick<Draft, "color" | "ears" | "deco">>) {
+  /** A choice of colour or ears: on the draft while one is made, else on the saved character at once. */
+  private change(part: Partial<Pick<Draft, "color" | "ears">>) {
     const d = this.draft;
     if (d) {
       Object.assign(d, part);
@@ -245,7 +240,7 @@ export class Maker {
       const s = this.page.settings();
       await this.page.save({
         ...s,
-        picture: { id, on: true, region: d.region, color: d.color, ears: d.ears, deco: d.deco, zoom: 1, x: 0, y: 0 },
+        picture: { id, on: true, region: d.region, color: d.color, ears: d.ears, zoom: 1, x: 0, y: 0 },
       });
       this.draft = null;
       this.note = null;
@@ -385,7 +380,7 @@ export class Maker {
       void this.drawThumb();
     } else this.thumb = "";
     if (!p) this.swatches = [];
-    // The colour, ears and extra are one set of buttons: under the saved character, or in the steps while one is made.
+    // The colour and ears are one set of buttons: under the saved character, or in the steps while one is made.
     const [sw, parts] = [$("own-swatches"), $("own-parts")];
     const spot = d ? this.home : [$("own-look"), $("own-look")];
     if (sw.parentElement !== spot[0]) spot[0].append(sw);
@@ -396,8 +391,6 @@ export class Maker {
     const color = d ? d.color : p!.color || this.swatches[0];
     for (const b of document.querySelectorAll<HTMLButtonElement>("[data-own-ears]"))
       b.setAttribute("aria-pressed", String(b.dataset.ownEars === now.ears));
-    for (const b of document.querySelectorAll<HTMLButtonElement>("[data-own-deco]"))
-      b.setAttribute("aria-pressed", String(b.dataset.ownDeco === now.deco));
     $("own-swatches").replaceChildren(
       ...now.swatches.map((c, i) => {
         const b = document.createElement("button");

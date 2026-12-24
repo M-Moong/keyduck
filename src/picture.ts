@@ -11,7 +11,6 @@ const SIDE = 768; // longest side that is kept
 /** An oval of a photo: centre and radii, as shares of its width and height. */
 export type Region = [number, number, number, number];
 export type Ears = "pointy" | "floppy" | "none";
-export type Deco = "bow" | "sprout" | "";
 
 /** How the sticker character is made of the saved photo, as the backend keeps it. */
 export interface Picture {
@@ -21,7 +20,6 @@ export interface Picture {
   region: Region | null;
   color: string;
   ears: Ears | "";
-  deco: Deco;
   zoom: number;
   x: number;
   y: number;

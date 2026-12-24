@@ -32,9 +32,6 @@ pub struct Placed {
     /// "pointy", "floppy" or "none"; empty follows the chosen character.
     #[serde(default)]
     ears: String,
-    /// "bow", "sprout" or empty.
-    #[serde(default)]
-    deco: String,
     zoom: f64,
     x: f64,
     y: f64,
@@ -48,7 +45,6 @@ impl Placed {
             region: None,
             color: String::new(),
             ears: String::new(),
-            deco: String::new(),
             zoom,
             x,
             y,
@@ -72,6 +68,16 @@ pub fn load(conn: &Connection) -> rusqlite::Result<Option<Placed>> {
     }))
 }
 
+/// The extra ("bow" or "sprout") a keycap picture was wearing before there were hats; empty when none was being worn.
+pub fn worn_extra(conn: &Connection) -> rusqlite::Result<String> {
+    let saved = db::get_setting(conn, KEY)?.unwrap_or_default();
+    let v: serde_json::Value = serde_json::from_str(&saved).unwrap_or_default();
+    Ok(match v["deco"].as_str() {
+        Some(extra @ ("bow" | "sprout")) if v["on"] == true => extra.into(),
+        _ => String::new(),
+    })
+}
+
 fn store(conn: &Connection, p: &Placed) -> rusqlite::Result<()> {
     let within = |v: f64, lo: f64, hi: f64| if v.is_finite() { v.clamp(lo, hi) } else { lo.max(0.0) };
     let hex = |c: &str| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit());
@@ -82,7 +88,6 @@ fn store(conn: &Connection, p: &Placed) -> rusqlite::Result<()> {
         region: p.region.map(|r| r.map(|v| within(v, -1.0, 2.0))),
         color: if hex(&p.color) { p.color.clone() } else { String::new() },
         ears: one_of(&p.ears, &["pointy", "floppy", "none"]),
-        deco: one_of(&p.deco, &["bow", "sprout"]),
         zoom: within(p.zoom, 0.5, 3.0),
         x: within(p.x, -0.5, 0.5),
         y: within(p.y, -0.5, 0.5),
@@ -207,16 +212,12 @@ mod tests {
             region: Some([0.5, 0.4, 0.3, f64::NAN]),
             color: "#c49a6c".into(),
             ears: "floppy".into(),
-            deco: "crown".into(),
             ..old
         };
         place(&conn, &made).unwrap();
         let now = load(&conn).unwrap().unwrap();
         assert_eq!(now.region, Some([0.5, 0.4, 0.3, 0.0]));
-        assert_eq!(
-            (now.color.as_str(), now.ears.as_str(), now.deco.as_str()),
-            ("#c49a6c", "floppy", "")
-        );
+        assert_eq!((now.color.as_str(), now.ears.as_str()), ("#c49a6c", "floppy"));
     }
 
     #[test]

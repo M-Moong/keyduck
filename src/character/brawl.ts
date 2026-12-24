@@ -319,6 +319,9 @@ export class Brawl {
     }
     if (crit) {
       this.flew = false;
+      // The hat flies off away from the blow, but not past an edge of the screen.
+      const { left = 9, right = 9 } = this.show.walls;
+      this.show.ch.hat?.knock(left < 1.9 ? 1 : right < 1.9 ? -1 : push);
       this.fx.hit(at.x, at.y, at.z + 0.4, 10);
     }
   }
@@ -843,7 +846,8 @@ export class Brawl {
       o.visible = stars;
       if (!stars) return;
       const a = this.now * (this.calm ? 1 : 3.6) + (i * PI) / 2;
-      o.position.set(top.x + cos(a) * 0.72, top.y + 0.26 + sin(a * 2) * 0.05, top.z + sin(a) * 0.4);
+      const above = 0.26 + (ch.hat?.height ?? 0);
+      o.position.set(top.x + cos(a) * 0.72, top.y + above + sin(a * 2) * 0.05, top.z + sin(a) * 0.4);
       o.rotation.y = -a;
       o.rotation.z = a * 0.7;
       o.scale.setScalar(0.12);

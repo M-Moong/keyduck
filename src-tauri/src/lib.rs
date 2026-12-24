@@ -206,6 +206,8 @@ pub struct Settings {
     layout: String,
     /// The user's own face picture, if one is saved.
     picture: Option<picture::Placed>,
+    /// The hat every character wears (`HATS`), or empty for none.
+    hat: String,
     /// The character over the desktop: on or off, and its size in percent (`overlay::PERCENTS`).
     overlay: bool,
     overlay_size: u32,
@@ -334,6 +336,7 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
             .map_err(err)?
             .unwrap_or_else(|| "default".into()),
         picture: picture::load(conn).map_err(err)?,
+        hat: db::get_setting(conn, "hat").map_err(err)?.unwrap_or_default(),
         // On until turned off.
         overlay: db::get_setting(conn, "overlay").map_err(err)?.is_none_or(|v| v == "1"),
         overlay_size: overlay::percent_saved(
@@ -350,6 +353,30 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
             .map_err(err)?
             .unwrap_or_else(|| "system".into()),
     })
+}
+
+/// The hats one can choose (the pages draw them, character/look.ts).
+const HATS: [&str; 9] = [
+    "sprout",
+    "egg",
+    "tangerine",
+    "beanie",
+    "hardhat",
+    "straw",
+    "rubberduck",
+    "crown",
+    "bow",
+];
+
+/// Before there were hats a keycap picture carried its own extra: the one being worn becomes the hat. Done while no
+/// hat has ever been saved, so running it again changes nothing.
+fn migrate_hat(conn: &Connection) -> Result<(), String> {
+    let err = |e: rusqlite::Error| e.to_string();
+    if db::get_setting(conn, "hat").map_err(err)?.is_none() {
+        let worn = picture::worn_extra(conn).map_err(err)?;
+        db::set_setting(conn, "hat", &worn).map_err(err)?;
+    }
+    Ok(())
 }
 
 /// The theme forced on every window (title bar and page alike); None follows the system, also when it changes.
@@ -868,6 +895,9 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
     if !["system", "light", "dark"].contains(&settings.theme.as_str()) {
         return Err(format!("unknown theme: {}", settings.theme));
     }
+    if !settings.hat.is_empty() && !HATS.contains(&settings.hat.as_str()) {
+        return Err(format!("unknown hat: {}", settings.hat));
+    }
     let settings = {
         let conn = state.db.lock().unwrap();
         db::set_setting(&conn, "layout", &settings.layout).map_err(|e| e.to_string())?;
@@ -876,6 +906,7 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
         db::set_setting(&conn, "milestone_notifications", milestone).map_err(|e| e.to_string())?;
         db::set_setting(&conn, "character", &settings.character).map_err(|e| e.to_string())?;
         db::set_setting(&conn, "theme", &settings.theme).map_err(|e| e.to_string())?;
+        db::set_setting(&conn, "hat", &settings.hat).map_err(|e| e.to_string())?;
         if let Some(p) = &settings.picture {
             picture::place(&conn, p).map_err(|e| e.to_string())?;
         }
@@ -970,6 +1001,7 @@ pub fn run() {
             let dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&dir)?;
             let conn = db::open(dir.join("desktrace.sqlite"))?;
+            migrate_hat(&conn)?;
             let Settings {
                 language,
                 overlay: over,
@@ -1210,6 +1242,39 @@ mod tests {
             assert_eq!(shown(&load_settings(&db::open(&path).unwrap()).unwrap()), (on, on));
         }
         std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn the_extra_a_keycap_wore_becomes_the_hat_and_only_once() {
+        let saved = |on: bool, deco: &str| {
+            format!(
+                r#"{{"id":1,"on":{on},"region":null,"color":"","ears":"","deco":"{deco}","zoom":1.0,"x":0.0,"y":0.0}}"#
+            )
+        };
+        for (picture, hat) in [
+            (Some(saved(true, "sprout")), "sprout"),
+            (Some(saved(true, "bow")), "bow"),
+            (Some(saved(true, "")), ""),
+            (Some(saved(false, "bow")), ""),      // put away: not being worn
+            (Some("17 1.5 0.1 -0.2".into()), ""), // as 1.4 wrote it
+            (None, ""),
+        ] {
+            let conn = db::open(":memory:").unwrap();
+            if let Some(p) = &picture {
+                db::set_setting(&conn, "picture", p).unwrap();
+            }
+            migrate_hat(&conn).unwrap();
+            migrate_hat(&conn).unwrap();
+            assert_eq!(load_settings(&conn).unwrap().hat, hat, "{picture:?}");
+        }
+        // A hat chosen since, none included, is never overwritten by the old extra.
+        let conn = db::open(":memory:").unwrap();
+        db::set_setting(&conn, "picture", &saved(true, "bow")).unwrap();
+        for hat in ["crown", ""] {
+            db::set_setting(&conn, "hat", hat).unwrap();
+            migrate_hat(&conn).unwrap();
+            assert_eq!(load_settings(&conn).unwrap().hat, hat);
+        }
     }
 
     #[test]
