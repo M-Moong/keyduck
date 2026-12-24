@@ -4,6 +4,7 @@
 // grant (permission granted after 1.5s),
 // milestone (fire a milestone), typing (simulate fast typing), page=settings,
 // char=duck|dog|cat, hat=<id> (look.ts HATS), pic (an own picture is set),
+// total=<keys ever typed> (2,000,000, every hat open, without it), title=<id> (look.ts NEEDS), kept (the sprout from before),
 // update=latest|available (otherwise the check fails, as with no readable release),
 // demo (a plausible working day for the README pictures; window.__mock.type(n) then presses n keys),
 // window=overlay (the page of the character over the desktop; window.__mock.holder, room and cursor drive it),
@@ -20,6 +21,7 @@ export function installMock(params: URLSearchParams) {
   const dash = {
     running: scenario !== "stopped",
     keys: zero ? 0 : 4321,
+    total_keys: Number(params.get("total") ?? 2_000_000),
     left_clicks: zero ? 0 : 812,
     right_clicks: zero ? 0 : 203,
     middle_clicks: zero ? 0 : 31,
@@ -94,6 +96,8 @@ export function installMock(params: URLSearchParams) {
     // As a picture saved by 1.4 comes: no oval, no colour, no ears.
     picture: params.has("pic") ? { id: 1, on: true, region: null, color: "", ears: "", zoom: 1, x: 0, y: 0 } : null,
     hat: params.get("hat") ?? "",
+    title: params.get("title") ?? "",
+    sprout_kept: params.has("kept"),
     overlay: true,
     overlay_size: 50,
     overlay_bubble: !params.has("quiet"),
@@ -112,6 +116,7 @@ export function installMock(params: URLSearchParams) {
   const emitCounts = () =>
     emit("counts-updated", {
       keys: dash.keys,
+      total_keys: dash.total_keys,
       clicks: { left: dash.left_clicks, right: dash.right_clicks, middle: dash.middle_clicks },
       distance_m: dash.move_m,
       wheel_turns: dash.wheel_turns,
@@ -220,6 +225,7 @@ export function installMock(params: URLSearchParams) {
     overlay_resting: note("overlay_resting"),
     overlay_menu: note("overlay_menu"),
     overlay_settings: note("overlay_settings"),
+    toast_ready: note("toast_ready"),
     hide_panel: () => undefined,
     send_test_notification: () =>
       params.has("testfail") ? Promise.reject("mock: notification not allowed") : undefined,
@@ -289,6 +295,7 @@ export function installMock(params: URLSearchParams) {
       },
       type(n: number) {
         dash.keys += n;
+        dash.total_keys += n;
         dash.hourly[new Date().getHours()] += n;
         emitCounts();
       },

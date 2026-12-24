@@ -116,6 +116,13 @@ body.toast-body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A hat's line may run to two. */
+.t-line.wrap {
+  white-space: normal;
+  font-size: 12px;
+  line-height: 1.3;
+  word-break: keep-all;
+}
 .t-close {
   flex: none;
   width: 24px;

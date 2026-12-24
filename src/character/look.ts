@@ -14,6 +14,21 @@ export interface Own {
 export const HATS = ["sprout", "egg", "tangerine", "beanie", "hardhat", "straw", "rubberduck", "crown", "bow"] as const;
 export type HatId = (typeof HATS)[number];
 
+/** Keys ever typed at which a hat and its title open (stats.rs UNLOCKS). The bow is open from the start. */
+export const NEEDS = {
+  sprout: 10_000,
+  egg: 50_000,
+  tangerine: 100_000,
+  beanie: 200_000,
+  hardhat: 300_000,
+  straw: 500_000,
+  rubberduck: 700_000,
+  crown: 1_000_000,
+} satisfies Partial<Record<HatId, number>>;
+export type TitleId = keyof typeof NEEDS;
+export const TITLES = Object.keys(NEEDS) as TitleId[];
+export const needOf = (hat: HatId | ""): number => NEEDS[hat as TitleId] ?? 0;
+
 export interface Look {
   character: CharId;
   own: Own | null;

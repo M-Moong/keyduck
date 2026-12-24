@@ -464,6 +464,24 @@ pub fn crossed_milestones(prev: u64, now: u64) -> impl Iterator<Item = u64> {
     (prev / MILESTONE_STEP + 1..=now / MILESTONE_STEP).map(|k| k * MILESTONE_STEP)
 }
 
+/// Each hat that has to be earned, with the keys ever typed that open it and its title, ascending (look.ts NEEDS).
+pub const UNLOCKS: [(&str, u64); 8] = [
+    ("sprout", 10_000),
+    ("egg", 50_000),
+    ("tangerine", 100_000),
+    ("beanie", 200_000),
+    ("hardhat", 300_000),
+    ("straw", 500_000),
+    ("rubberduck", 700_000),
+    ("crown", 1_000_000),
+];
+
+/// The hats that open as the keys ever typed go from `prev` to `now`.
+pub fn opened(prev: u64, now: u64) -> Vec<&'static str> {
+    let crossed = UNLOCKS.iter().filter(|(_, need)| prev < *need && *need <= now);
+    crossed.map(|(hat, _)| *hat).collect()
+}
+
 pub fn group_thousands(n: u64) -> String {
     let s = n.to_string();
     s.as_bytes()
@@ -488,6 +506,15 @@ mod tests {
             vec![10_000, 20_000, 30_000]
         );
         assert_eq!(crossed_milestones(20_000, 5_000).count(), 0); // day rollover
+    }
+
+    #[test]
+    fn a_hat_opens_at_its_count_and_not_one_key_before() {
+        assert!(opened(0, 9_999).is_empty());
+        assert_eq!(opened(9_999, 10_000), ["sprout"]);
+        assert!(opened(10_000, 10_000).is_empty());
+        assert_eq!(opened(0, 250_000), ["sprout", "egg", "tangerine", "beanie"]);
+        assert_eq!(opened(999_999, 5_000_000), ["crown"]);
     }
 
     #[test]

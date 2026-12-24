@@ -42,6 +42,7 @@
         <div class="say"><span id="say"></span></div>
         <div class="arena">
           <div id="stage" class="stage"></div>
+          <p id="nametag" class="nametag"><b></b><span hidden></span></p>
           <div id="weapons" class="weapons" role="group" data-i18n-label="weapons">
             <button type="button" class="pet" data-weapon="pet" data-i18n-label="petHand">
               <svg viewBox="0 0 32 32" aria-hidden="true"><use href="#w-pet" /></svg>
@@ -403,7 +404,12 @@
           </div>
           <div class="row-set pick">
             <span id="hat-label" data-i18n="hat"></span>
+            <small id="hat-progress" class="muted"></small>
             <div id="hats" class="tiles hats" role="radiogroup" aria-labelledby="hat-label"></div>
+          </div>
+          <div class="row-set pick">
+            <span id="title-label" data-i18n="title"></span>
+            <div id="titles" class="titles" role="radiogroup" aria-labelledby="title-label"></div>
           </div>
           <div id="own" class="row-set pick own">
             <input id="own-file" type="file" accept="image/*" hidden />

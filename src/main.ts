@@ -30,7 +30,7 @@ import {
 import type { Report } from "./character/brawl";
 import type { CharId } from "./character/chars";
 import { WEAPONS } from "./character/hit";
-import { HATS, lookOf, type HatId, type Own } from "./character/look";
+import { HATS, lookOf, needOf, TITLES, type HatId, type Own, type TitleId } from "./character/look";
 import { Bag, level } from "./character/mood";
 import type { Fate } from "./character/brink";
 import type { Blown } from "./character/rest";
@@ -41,6 +41,7 @@ import { STILLS } from "./character/still";
 import { Maker } from "./own";
 import { bindOverlay, holding, OVERLAY, shareStage } from "./overlay";
 import { TOOL_ICON } from "./tool-icons";
+import { hatIcon } from "./hat-icons";
 import {
   greetings,
   BRINK_LINES,
@@ -67,6 +68,7 @@ interface HourKeys {
 }
 interface Dashboard {
   running: boolean;
+  total_keys: number;
   keys: number;
   left_clicks: number;
   right_clicks: number;
@@ -80,6 +82,7 @@ interface Dashboard {
 }
 interface CountsPayload {
   keys: number;
+  total_keys: number;
   clicks: { left: number; right: number; middle: number };
   distance_m: number;
   wheel_turns?: number;
@@ -136,6 +139,7 @@ let sideCall = 0;
 let running = false;
 let shownRunning: boolean | null = null;
 let loaded = false;
+let totalKeys = 0; // keys ever counted: what opens hats and titles
 let counts: Counts = { keys: 0, left: 0, right: 0, middle: 0, distance_m: 0, wheel: 0, since: null, top: [] };
 let hourly: number[] = Array(24).fill(0);
 let toastTimer = 0;
@@ -255,6 +259,7 @@ async function setSide(open: boolean, tab?: SideTab) {
   if (!open) maker.cancel();
   else {
     void readAutostart(true);
+    renderHats();
     void dressTiles();
   }
   const call = ++sideCall;
@@ -827,12 +832,8 @@ function renderSettings() {
   });
   ($("overlay-size") as HTMLInputElement).value = String(settings.overlay_size);
   showSize($("overlay-size") as HTMLInputElement);
-  document.querySelectorAll<HTMLButtonElement>("[data-hat]").forEach((b) => {
-    const on = b.dataset.hat === settings.hat;
-    b.setAttribute("aria-checked", String(on));
-    b.tabIndex = on ? 0 : -1;
-    b.querySelector("span")!.textContent = t((b.dataset.hat as HatId) || "hatNone");
-  });
+  renderHats();
+  renderNameTag();
   void dressTiles();
   document.querySelectorAll<HTMLButtonElement>("[data-char]").forEach((b) => {
     const on = b.dataset.char === settings.character;
@@ -842,6 +843,54 @@ function renderSettings() {
   });
   maker.render();
   renderUpdate();
+}
+
+const locked = (hat: HatId | "") => totalKeys < needOf(hat) && !(hat === "sprout" && settings.sprout_kept);
+const titleOpen = (id: TitleId) => totalKeys >= needOf(id);
+/** The count a hat opens at, short enough for a tile: "10만", "100K". */
+const shortCount = (n: number) =>
+  state.lang === "ko" ? stepLabel(n) : n.toLocaleString("en-US", { notation: "compact" });
+
+// The hats and titles as far as they are open. Also run as the count rises while the settings are open.
+function renderHats() {
+  document.querySelectorAll<HTMLButtonElement>("[data-hat]").forEach((b) => {
+    const id = b.dataset.hat as HatId | "";
+    const shut = locked(id);
+    const on = id === settings.hat;
+    const name = t(id || "hatNone");
+    b.setAttribute("aria-checked", String(on));
+    b.setAttribute("aria-disabled", String(shut));
+    b.tabIndex = on ? 0 : -1;
+    b.querySelector("span")!.textContent = name;
+    const title = needOf(id) && titleOpen(id as TitleId) ? t(`title_${id as TitleId}`) : "";
+    b.querySelector("small")!.textContent = shut ? t("hatNeed", { n: shortCount(needOf(id)) }) : title;
+    if (shut) b.setAttribute("aria-label", t("hatLocked", { hat: name, n: fmt(needOf(id)) }));
+    else b.removeAttribute("aria-label");
+  });
+  const next = TITLES.find((id) => !titleOpen(id));
+  setText(
+    "hat-progress",
+    next
+      ? t("hatNext", { n: fmt(totalKeys), hat: t(next), left: fmt(needOf(next) - totalKeys) })
+      : t("hatAll", { n: fmt(totalKeys) }),
+  );
+  document.querySelectorAll<HTMLButtonElement>("[data-title]").forEach((b) => {
+    const id = b.dataset.title as TitleId | "";
+    const on = id === settings.title;
+    b.hidden = !!id && !titleOpen(id);
+    b.setAttribute("aria-checked", String(on));
+    b.tabIndex = on ? 0 : -1;
+    b.textContent = id ? t(`title_${id}`) : t("hatNone");
+  });
+}
+
+// Under the character: its name, and the one title chosen.
+function renderNameTag() {
+  const tag = $("nametag");
+  tag.querySelector("b")!.textContent = t(settings.picture?.on ? "own" : settings.character);
+  const title = tag.querySelector("span")!;
+  title.hidden = !settings.title;
+  title.textContent = settings.title ? t(`title_${settings.title}`) : "";
 }
 
 // The note under the version. "available" and later states turn the button into Install.
@@ -918,33 +967,52 @@ function buildTiles() {
   });
 }
 
-const HAT_ICONS = import.meta.glob<string>("./assets/hat-*.png", { eager: true, query: "?url", import: "default" });
+const LOCK = `<svg class="lock" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M8 11V8a4 4 0 0 1 8 0v3"/><rect x="5" y="11" width="14" height="9" rx="2.5" fill="currentColor"/></svg>`;
 const NO_HAT = `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/></svg>`;
 
+// The arrows go round a group of radio buttons, those out of sight left out; `act` chooses the one arrived at.
+function radioArrows(b: HTMLButtonElement, act: (next: HTMLButtonElement) => void) {
+  b.addEventListener("keydown", (e) => {
+    const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const all = [...b.parentElement!.children].filter((c): c is HTMLButtonElement => !(c as HTMLElement).hidden);
+    const next = all[(all.indexOf(b) + step + all.length) % all.length];
+    act(next);
+    next.focus();
+  });
+}
+
 function buildHats() {
-  const ids = ["", ...HATS] as const;
+  // A locked one can be reached, to hear what opens it, but not put on.
   const choose = (hat: HatId | "") => {
-    if (hat !== settings.hat) void saveSettings({ ...settings, hat });
+    if (hat !== settings.hat && !locked(hat)) void saveSettings({ ...settings, hat });
   };
-  ids.forEach((id, i) => {
+  for (const id of ["", ...HATS] as const) {
     const b = document.createElement("button");
     b.type = "button";
     b.className = "tile";
     b.dataset.hat = id;
     b.setAttribute("role", "radio");
-    const picture = id ? `<img src="${HAT_ICONS[`./assets/hat-${id}.png`]}" alt="" draggable="false">` : NO_HAT;
-    b.innerHTML = `${picture}<span></span>`;
+    const picture = id ? `<img src="${hatIcon(id)}" alt="" draggable="false">` : NO_HAT;
+    b.innerHTML = `${picture}${LOCK}<span></span><small></small>`;
     b.addEventListener("click", () => choose(id));
-    b.addEventListener("keydown", (e) => {
-      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
-      if (!step) return;
-      e.preventDefault();
-      const next = ids[(i + step + ids.length) % ids.length];
-      choose(next);
-      document.querySelector<HTMLElement>(`[data-hat="${next}"]`)!.focus();
-    });
+    radioArrows(b, (next) => choose(next.dataset.hat as HatId | ""));
     $("hats").append(b);
-  });
+  }
+  for (const id of ["", ...TITLES] as const) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "chip";
+    b.dataset.title = id;
+    b.setAttribute("role", "radio");
+    const choose = (title: TitleId | "") => {
+      if (title !== settings.title) void saveSettings({ ...settings, title });
+    };
+    b.addEventListener("click", () => choose(id));
+    radioArrows(b, (next) => choose(next.dataset.title as TitleId | ""));
+    $("titles").append(b);
+  }
 }
 
 // The character tiles show the chosen hat. Drawn only while the settings are open: it takes a 3D scene of its own.
@@ -1097,6 +1165,7 @@ async function loadDashboard() {
       top: d.top_keys ?? [],
     };
     if (seq === trackingSeq) running = d.running;
+    totalKeys = d.total_keys;
     renderAll();
     markActive();
     if (!loaded) {
@@ -1129,6 +1198,8 @@ function onCounts(p: CountsPayload) {
   };
   hourly = p.hour;
   hourKeys = p.hour_keys;
+  totalKeys = p.total_keys;
+  if (sideOpen) renderHats();
   const dKeys = counts.keys - prev.keys;
   const dClicks = clicksOf(counts) - clicksOf(prev);
   const dWheel = counts.wheel - prev.wheel;

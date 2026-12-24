@@ -24,7 +24,10 @@ struct UpdatePayload {
 
 #[derive(Clone, Serialize)]
 struct Payload {
+    /// The 10,000 step of today's keys just crossed, or 0 for none.
     keys: u64,
+    /// The hats that have just opened.
+    hats: Vec<&'static str>,
     test: bool,
 }
 
@@ -61,9 +64,9 @@ fn place(app: &AppHandle) -> Result<(), String> {
 }
 
 /// Shows the toast and hides it after 5 s.
-pub fn show(app: &AppHandle, keys: u64, test: bool) -> Result<(), String> {
+pub fn show(app: &AppHandle, keys: u64, hats: Vec<&'static str>, test: bool) -> Result<(), String> {
     place(app)?;
-    app.emit_to(LABEL, "toast-show", Payload { keys, test })
+    app.emit_to(LABEL, "toast-show", Payload { keys, hats, test })
         .map_err(|e| e.to_string())?;
 
     let gen = app.state::<Generation>().0.fetch_add(1, Ordering::SeqCst) + 1;

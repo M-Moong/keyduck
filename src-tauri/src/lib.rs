@@ -45,6 +45,10 @@ pub struct AppState {
     fallen: AtomicBool,
     /// What the rage gauge measures time from.
     launched: Instant,
+    /// Keys ever counted before this launch: with `pending.typed()` the total, without reading the database again.
+    keys_before: u64,
+    /// The toast page is listening, so what it is sent is not lost.
+    toast_ready: AtomicBool,
     /// Language and milestone switch, kept so the ticker never reads the database for them. Refreshed by `apply_settings`.
     ticker_settings: Mutex<(String, bool)>,
 }
@@ -124,9 +128,16 @@ fn refresh_menu(app: &AppHandle, language: &str) {
     show_menu(app, language, &total, running);
 }
 
+impl AppState {
+    fn total_keys(&self) -> u64 {
+        self.keys_before + self.pending.typed()
+    }
+}
+
 #[derive(Serialize)]
 pub struct Dashboard {
     running: bool,
+    total_keys: u64,
     tracking_since: Option<String>,
     top_keys: Vec<KeyCount>,
     #[serde(flatten)]
@@ -145,6 +156,8 @@ struct Clicks {
 #[derive(Clone, PartialEq, Serialize)]
 struct CountsPayload {
     keys: u64,
+    /// Keys ever counted, for the hats.
+    total_keys: u64,
     clicks: Clicks,
     distance_m: f64,
     wheel_turns: f64,
@@ -208,6 +221,10 @@ pub struct Settings {
     picture: Option<picture::Placed>,
     /// The hat every character wears (`HATS`), or empty for none.
     hat: String,
+    /// The title on the name tag, named after the hat it opens with (`stats::UNLOCKS`), or empty for none.
+    title: String,
+    /// The sprout was being worn before hats had to be earned, so it stays open. Only read: `lock_hats` writes it.
+    sprout_kept: bool,
     /// The character over the desktop: on or off, and its size in percent (`overlay::PERCENTS`).
     overlay: bool,
     overlay_size: u32,
@@ -337,6 +354,10 @@ fn load_settings(conn: &Connection) -> Result<Settings, String> {
             .unwrap_or_else(|| "default".into()),
         picture: picture::load(conn).map_err(err)?,
         hat: db::get_setting(conn, "hat").map_err(err)?.unwrap_or_default(),
+        title: db::get_setting(conn, "title").map_err(err)?.unwrap_or_default(),
+        sprout_kept: db::get_setting(conn, "sprout_kept")
+            .map_err(err)?
+            .is_some_and(|v| v == "1"),
         // On until turned off.
         overlay: db::get_setting(conn, "overlay").map_err(err)?.is_none_or(|v| v == "1"),
         overlay_size: overlay::percent_saved(
@@ -377,6 +398,39 @@ fn migrate_hat(conn: &Connection) -> Result<(), String> {
         db::set_setting(conn, "hat", &worn).map_err(err)?;
     }
     Ok(())
+}
+
+/// Once, when hats first have to be earned: a sprout already worn stays open, any other hat not yet earned comes off.
+fn lock_hats(conn: &Connection) -> Result<(), String> {
+    let err = |e: rusqlite::Error| e.to_string();
+    if db::get_setting(conn, "sprout_kept").map_err(err)?.is_some() {
+        return Ok(());
+    }
+    let worn = db::get_setting(conn, "hat").map_err(err)?.unwrap_or_default();
+    let total = db::total_keys(conn).map_err(err)?;
+    let locked = stats::UNLOCKS.iter().any(|(hat, need)| *hat == worn && total < *need);
+    if locked && worn != "sprout" {
+        db::set_setting(conn, "hat", "").map_err(err)?;
+    }
+    let kept = if worn == "sprout" { "1" } else { "0" };
+    db::set_setting(conn, "sprout_kept", kept).map_err(err)
+}
+
+/// The hats that have opened since the last time this was asked, also across restarts.
+fn announce_hats(conn: &Connection, announced: &mut u64, total: u64) -> Vec<&'static str> {
+    let hats = stats::opened(*announced, total);
+    if !hats.is_empty() {
+        *announced = total;
+        if let Err(e) = db::set_setting(conn, "hats_announced", &total.to_string()) {
+            eprintln!("failed to record the hats announced: {e}");
+        }
+    }
+    hats
+}
+
+fn hats_announced(conn: &Connection) -> u64 {
+    let saved = db::get_setting(conn, "hats_announced").ok().flatten();
+    saved.and_then(|v| v.parse().ok()).unwrap_or(0)
 }
 
 /// The theme forced on every window (title bar and page alike); None follows the system, also when it changes.
@@ -623,6 +677,7 @@ fn spawn_ticker(app: AppHandle) {
         let mut shown = [false; 3];
         let mut feeds: [Feed; 3] = Default::default();
         let mut typed = (state.pending.typed(), Instant::now());
+        let mut announced = hats_announced(&state.db.lock().unwrap());
         loop {
             let until_beat = next_beat.saturating_duration_since(Instant::now());
             std::thread::sleep(if visible {
@@ -672,8 +727,9 @@ fn spawn_ticker(app: AppHandle) {
                         eprintln!("failed to record day start: {e}");
                     }
                 }
+                let enabled = state.ticker_settings.lock().unwrap().1;
+                let mut milestone = 0;
                 if keys > last_keys {
-                    let enabled = state.ticker_settings.lock().unwrap().1;
                     report_milestones(
                         last_keys,
                         keys,
@@ -681,14 +737,30 @@ fn spawn_ticker(app: AppHandle) {
                         |m| {
                             let _ = app.emit("milestone", Milestone { keys: m });
                         },
-                        |m| toast::show(&app, m, false),
+                        |m| {
+                            milestone = m;
+                            Ok(())
+                        },
                     );
                 }
                 last_keys = keys;
+                // Recorded as told even while the toast is switched off, so that switching it on tells of nothing old.
+                let total_keys = state.total_keys();
+                let hats = if state.toast_ready.load(Ordering::Relaxed) {
+                    announce_hats(&state.db.lock().unwrap(), &mut announced, total_keys)
+                } else {
+                    Vec::new()
+                };
+                if enabled && (milestone > 0 || !hats.is_empty()) {
+                    if let Err(e) = toast::show(&app, milestone, hats, false) {
+                        eprintln!("milestone toast failed: {e}");
+                    }
+                }
 
                 let new_day = date_changed(&mut seen_date, &date);
                 let payload = CountsPayload {
                     keys,
+                    total_keys,
                     clicks: Clicks {
                         left: s.total.left,
                         right: s.total.right,
@@ -754,6 +826,7 @@ async fn get_dashboard(state: State<'_, AppState>) -> Result<Dashboard, String> 
     } = today_summary(&state)?;
     Ok(Dashboard {
         running: state.tracker.lock().unwrap().is_some(),
+        total_keys: state.total_keys(),
         tracking_since: since,
         top_keys,
         totals: (&summary.total).into(),
@@ -784,12 +857,14 @@ async fn clear_records(state: State<'_, AppState>, all: bool) -> Result<(), Stri
     {
         // The flush moves pending counts into the db under this lock, so none can slip back in.
         let conn = state.db.lock().unwrap();
-        let date = db::local_now().0;
+        let (date, hour) = db::local_now();
+        // Saved first: what is erased with them stays in the total the hats go by.
         let unsaved = state.pending.take();
-        if let Err(e) = db::clear(&conn, (!all).then_some(date.as_str())) {
+        if let Err(e) = db::add(&conn, &date, hour, &unsaved) {
             state.pending.put_back(&unsaved);
             return Err(e.to_string());
         }
+        db::clear(&conn, (!all).then_some(date.as_str())).map_err(|e| e.to_string())?;
         if running {
             db::record_start(&conn, &date, &db::local_iso(Local::now())).map_err(|e| e.to_string())?;
         }
@@ -827,7 +902,13 @@ fn get_rage(state: State<'_, AppState>) -> rage::View {
 
 #[tauri::command]
 fn send_test_notification(app: AppHandle) -> Result<(), String> {
-    toast::show(&app, 0, true)
+    toast::show(&app, 0, Vec::new(), true)
+}
+
+/// The toast page has its listeners up. Hats opened by an update are told only from now on.
+#[tauri::command]
+fn toast_ready(state: State<'_, AppState>) {
+    state.toast_ready.store(true, Ordering::Relaxed);
 }
 
 #[tauri::command]
@@ -898,6 +979,9 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
     if !settings.hat.is_empty() && !HATS.contains(&settings.hat.as_str()) {
         return Err(format!("unknown hat: {}", settings.hat));
     }
+    if !settings.title.is_empty() && !stats::UNLOCKS.iter().any(|(t, _)| *t == settings.title) {
+        return Err(format!("unknown title: {}", settings.title));
+    }
     let settings = {
         let conn = state.db.lock().unwrap();
         db::set_setting(&conn, "layout", &settings.layout).map_err(|e| e.to_string())?;
@@ -907,6 +991,7 @@ async fn set_settings(app: AppHandle, state: State<'_, AppState>, settings: Sett
         db::set_setting(&conn, "character", &settings.character).map_err(|e| e.to_string())?;
         db::set_setting(&conn, "theme", &settings.theme).map_err(|e| e.to_string())?;
         db::set_setting(&conn, "hat", &settings.hat).map_err(|e| e.to_string())?;
+        db::set_setting(&conn, "title", &settings.title).map_err(|e| e.to_string())?;
         if let Some(p) = &settings.picture {
             picture::place(&conn, p).map_err(|e| e.to_string())?;
         }
@@ -1002,6 +1087,8 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             let conn = db::open(dir.join("desktrace.sqlite"))?;
             migrate_hat(&conn)?;
+            lock_hats(&conn)?;
+            let keys_before = db::total_keys(&conn)?;
             let Settings {
                 language,
                 overlay: over,
@@ -1022,6 +1109,8 @@ pub fn run() {
                 rage: Mutex::default(),
                 fallen: AtomicBool::new(false),
                 launched: Instant::now(),
+                keys_before,
+                toast_ready: AtomicBool::new(false),
                 ticker_settings: Mutex::new((language.clone(), milestone_notifications)),
             });
 
@@ -1130,6 +1219,7 @@ pub fn run() {
             cut_picture,
             send_test_notification,
             hide_toast,
+            toast_ready,
             update::check_update,
             update::install_update,
             open_main,
@@ -1189,6 +1279,7 @@ mod tests {
         let counts = |keys| {
             let payload = CountsPayload {
                 keys,
+                total_keys: keys,
                 clicks: Clicks {
                     left: 0,
                     right: 0,
@@ -1275,6 +1366,55 @@ mod tests {
             migrate_hat(&conn).unwrap();
             assert_eq!(load_settings(&conn).unwrap().hat, hat);
         }
+    }
+
+    #[test]
+    fn only_a_worn_sprout_stays_on_once_hats_have_to_be_earned() {
+        for (keys, worn, hat, kept) in [
+            (0, "sprout", "sprout", true),
+            (0, "egg", "", false),
+            (49_999, "egg", "", false),
+            (50_000, "egg", "egg", false),
+            (0, "bow", "bow", false),
+            (0, "", "", false),
+        ] {
+            let conn = db::open(":memory:").unwrap();
+            let (date, hour) = db::local_now();
+            db::add(
+                &conn,
+                &date,
+                hour,
+                &Delta {
+                    keys,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            db::set_setting(&conn, "hat", worn).unwrap();
+            lock_hats(&conn).unwrap();
+            let s = load_settings(&conn).unwrap();
+            assert_eq!((s.hat.as_str(), s.sprout_kept), (hat, kept), "{keys} {worn}");
+            // Only the first time: a sprout put on later is not one from before.
+            db::set_setting(&conn, "hat", "sprout").unwrap();
+            lock_hats(&conn).unwrap();
+            assert_eq!(load_settings(&conn).unwrap().sprout_kept, kept);
+        }
+    }
+
+    #[test]
+    fn opened_hats_are_told_of_together_and_never_again_after_a_restart() {
+        let path = std::env::temp_dir().join(format!("keyduck-hats-{}.db", std::process::id()));
+        let _ = std::fs::remove_file(&path);
+        let launch = |total| {
+            let conn = db::open(&path).unwrap();
+            let mut announced = hats_announced(&conn);
+            announce_hats(&conn, &mut announced, total)
+        };
+        assert!(launch(9_999).is_empty());
+        assert_eq!(launch(120_000), ["sprout", "egg", "tangerine"]);
+        assert!(launch(120_000).is_empty());
+        assert_eq!(launch(200_000), ["beanie"]);
+        std::fs::remove_file(&path).unwrap();
     }
 
     #[test]

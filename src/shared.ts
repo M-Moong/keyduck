@@ -1,7 +1,7 @@
 // Code both windows share: language, formatting and DOM translation.
 import NumberFlow, { canAnimate } from "number-flow";
 import type { CharId } from "./character/chars";
-import type { HatId } from "./character/look";
+import type { HatId, TitleId } from "./character/look";
 import type { Picture } from "./picture";
 import { DICT, KEY_NAMES, KO_LETTERS, type Key, type Lang } from "./i18n";
 
@@ -18,6 +18,10 @@ export interface Settings {
   picture: Picture | null;
   /** The hat every character wears, or "" for none. */
   hat: HatId | "";
+  /** The title on the name tag, or "" for none. */
+  title: TitleId | "";
+  /** The sprout was being worn before hats had to be earned, so it stays open. The backend's to say. */
+  sprout_kept: boolean;
   /** The character over the desktop, and its size. */
   overlay: boolean;
   /** Percent of the largest size (350 pt), from `SIZE_MIN` to `SIZE_MAX` in steps of `SIZE_STEP` (overlay.rs `PERCENTS`). */
@@ -44,6 +48,8 @@ export const DEFAULTS: Settings = {
   layout: "default",
   picture: null,
   hat: "",
+  title: "",
+  sprout_kept: false,
   overlay: true,
   overlay_size: 50,
   overlay_bubble: true,

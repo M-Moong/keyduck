@@ -2,7 +2,7 @@
 // the floor, in the keyboard or upside down, nor away from its head, nor cut off by the window; while something is
 // where it goes it is taken off. LOG=1 prints for each act the share of its frames the hat was off.
 import { expect, test } from "@playwright/test";
-import { open } from "./helpers.mjs";
+import { open, rectOf, resize } from "./helpers.mjs";
 
 const HATS = ["sprout", "egg", "tangerine", "beanie", "hardhat", "straw", "rubberduck", "crown", "bow"];
 const panel = async (page) => {
@@ -18,7 +18,7 @@ test("choosing a hat: saved, worn at once, kept across characters, shown on the 
   await panel(page);
   await expect(page.locator("[data-hat]")).toHaveCount(HATS.length + 1);
   await expect(page.locator('[data-hat=""]')).toHaveAttribute("aria-checked", "true");
-  await expect(page.locator('[data-hat="beanie"]')).toHaveText("비니");
+  await expect(page.locator('[data-hat="beanie"] span')).toHaveText("비니");
   const plain = await tileSources(page);
 
   await page.click('[data-hat="crown"]');
@@ -334,4 +334,163 @@ test("a hat goes on the user's own keycap too, and the word on top gives way", a
       return [!!ch.own, ch.hat?.id, ch.legend.material.visible];
     });
   await expect.poll(worn).toEqual([true, "bow", false]);
+});
+
+const tile = (page, hat) => page.locator(`[data-hat="${hat}"]`);
+const titles = (page) => page.locator("[data-title]:visible");
+
+test("a hat opens at its count and not one key before, also while the settings are open", async ({ page }) => {
+  await open(page, "&total=9999");
+  await panel(page);
+  await expect(tile(page, "sprout")).toHaveAttribute("aria-disabled", "true");
+  await expect(tile(page, "sprout")).toHaveAccessibleName("새싹, 잠김. 누적 10,000타에 열려요.");
+  await expect(tile(page, "sprout").locator("small")).toHaveText("1만 타");
+  await expect(tile(page, "sprout").locator(".lock")).toBeVisible();
+  await expect(tile(page, "bow")).toHaveAttribute("aria-disabled", "false");
+  await expect(page.locator("#hat-progress")).toHaveText("지금까지 9,999타 · 새싹까지 1타");
+  await expect(titles(page)).toHaveText(["없음"]);
+  await tile(page, "sprout").click({ force: true });
+  expect((await settings(page)).hat).toBe("");
+
+  await page.evaluate(() => window.__mock.type(1));
+  await expect(tile(page, "sprout")).toHaveAttribute("aria-disabled", "false");
+  await expect(tile(page, "sprout").locator("small")).toHaveText("새싹 타자");
+  await expect(tile(page, "sprout").locator(".lock")).toBeHidden();
+  await expect(page.locator("#hat-progress")).toHaveText("지금까지 10,000타 · 달걀 프라이까지 40,000타");
+  await expect(titles(page)).toHaveText(["없음", "새싹 타자"]);
+  // Nothing is put on by itself.
+  expect((await settings(page)).hat).toBe("");
+
+  // Clearing the records leaves it open.
+  await page.evaluate(() => window.__TAURI_INTERNALS__.invoke("clear_records", { all: true }));
+  await page.evaluate(() => window.__mock.type(1));
+  await expect(tile(page, "sprout")).toHaveAttribute("aria-disabled", "false");
+});
+
+test("the keyboard reaches a locked hat without putting it on", async ({ page }) => {
+  await open(page, "&total=10000");
+  await panel(page);
+  await tile(page, "").press("ArrowRight");
+  await expect.poll(() => hatOn(page)).toBe("sprout");
+  await tile(page, "sprout").press("ArrowRight");
+  await expect(tile(page, "egg")).toBeFocused();
+  expect((await settings(page)).hat).toBe("sprout");
+  await tile(page, "egg").press("Enter");
+  expect((await settings(page)).hat).toBe("sprout");
+  // The chips of titles not yet open are not in the way of the arrows.
+  await page.locator('[data-title=""]').press("ArrowRight");
+  await expect.poll(async () => (await settings(page)).title).toBe("sprout");
+  await page.locator('[data-title="sprout"]').press("ArrowRight");
+  await expect.poll(async () => (await settings(page)).title).toBe("");
+});
+
+test("a sprout worn from before stays open, its title does not", async ({ page }) => {
+  await open(page, "&total=0&hat=sprout&kept");
+  await panel(page);
+  await expect(tile(page, "sprout")).toHaveAttribute("aria-disabled", "false");
+  await expect(tile(page, "sprout").locator("small")).toHaveText("");
+  await expect(tile(page, "egg")).toHaveAttribute("aria-disabled", "true");
+  await expect(titles(page)).toHaveText(["없음"]);
+  await tile(page, "").click();
+  await tile(page, "sprout").click();
+  await expect.poll(() => hatOn(page)).toBe("sprout");
+});
+
+test("the title is chosen apart from the hat and shows on the name tag, in either language", async ({ page }) => {
+  await open(page, "&total=250000&hat=sprout");
+  const tag = page.locator("#nametag");
+  await expect(tag).toHaveText("오리");
+  await panel(page);
+  await expect(titles(page)).toHaveText(["없음", "새싹 타자", "손끝이 뜨끈", "손끝이 상큼", "꾹꾹이 장인"]);
+  await page.click('[data-title="tangerine"]');
+  await expect(tag).toHaveText("오리손끝이 상큼");
+  expect(await hatOn(page)).toBe("sprout");
+  await page.click('[data-hat="egg"]');
+  await expect.poll(() => hatOn(page)).toBe("egg");
+  await expect(tag.locator("span")).toHaveText("손끝이 상큼");
+  await page.click('.tile[data-char="cat"]');
+  await expect(tag).toHaveText("고양이손끝이 상큼");
+
+  await page.click("#stab-general");
+  await page.click('[data-lang="en"]');
+  await expect(tag).toHaveText("CatZesty Fingers");
+  await page.click("#stab-look");
+  await expect(page.locator("#hat-progress")).toHaveText("250,000 keys so far · 50,000 to Hard hat");
+  await expect(tile(page, "crown").locator("small")).toHaveText("1M keys");
+  await page.click('[data-title=""]');
+  await expect(tag.locator("span")).toBeHidden();
+  await expect(tag).toHaveText("Cat");
+});
+
+for (const scheme of ["light", "dark"])
+  for (const layout of ["default", "hud"])
+    test(`the name tag pushes nothing, ${layout} ${scheme}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      for (const [w, h] of [
+        [800, 700],
+        [880, 760],
+      ]) {
+        await resize(page, w, h);
+        await open(page, `&layout=${layout}&total=1000000&title=hardhat`);
+        await page.evaluate(() => document.querySelector("#devpanel")?.remove());
+        await expect(page.locator("#nametag")).toContainText("키보드 현장반장");
+        const tag = await rectOf(page, "#nametag");
+        expect(tag.l >= 0 && tag.r <= w && tag.t >= 0 && tag.b <= h - 28).toBe(true);
+        const others = ["#weapons .bar", "#weapons .pet", ...(layout === "hud" ? [".stats", ".top"] : [".controls"])];
+        for (const sel of others) {
+          const o = await rectOf(page, sel);
+          const apart = tag.r <= o.l || tag.l >= o.r || tag.b <= o.t || tag.t >= o.b;
+          expect(apart, `${sel} at ${w}x${h}`).toBe(true);
+        }
+        const scrolls = await page.evaluate(() => {
+          const el = document.documentElement;
+          return el.scrollHeight > el.clientHeight || el.scrollWidth > el.clientWidth;
+        });
+        expect(scrolls).toBe(false);
+      }
+    });
+
+test("the toast tells of opened hats, together with each other and with 10,000 keys", async ({ page }) => {
+  await page.setViewportSize({ width: 340, height: 96 });
+  const tell = (keys, hats) => page.evaluate((p) => window.__mock.emit("toast-show", p), { keys, hats, test: false });
+  const picture = page.locator("#stage .still img").last();
+  const load = async (query) => {
+    await page.goto(`/toast.html?${query}`);
+    await expect.poll(() => page.evaluate(() => window.__mock?.sent.some(([c]) => c === "toast_ready"))).toBe(true);
+  };
+
+  await load("lang=ko&char=dog");
+  await tell(0, ["sprout"]);
+  await expect(page.locator("#t-title")).toHaveText("새 모자: 새싹");
+  await expect(page.locator("#t-line")).toHaveText("누적 1만 타 · 칭호 ‘새싹 타자’");
+  // The character wearing it, which the settings are not told to put on.
+  await expect(picture).toHaveAttribute("src", /^data:/, { timeout: 20_000 });
+  expect((await settings(page)).hat).toBe("");
+
+  await load("lang=ko");
+  await tell(0, ["sprout", "egg", "tangerine", "beanie"]);
+  await expect(page.locator("#t-title")).toHaveText("새 모자: 비니 외 3개");
+  await expect(page.locator("#t-line")).toHaveText("누적 20만 타 · 칭호 ‘꾹꾹이 장인’ 외 3개");
+
+  await load("lang=ko");
+  await tell(10_000, []);
+  await expect(page.locator("#t-title")).toHaveText("키보드 1만 타 돌파!");
+  await tell(0, ["sprout"]);
+  await expect(page.locator("#t-title")).toHaveText("키보드 1만 타 돌파!");
+  await expect(page.locator("#t-line")).toHaveText("새 모자 새싹 · 칭호 ‘새싹 타자’");
+
+  await load("lang=en&pic&hat=crown");
+  await tell(50_000, ["sprout", "egg"]);
+  await expect(page.locator("#t-title")).toHaveText("50,000 keystrokes!");
+  await expect(page.locator("#t-line")).toHaveText("New hats: Fried egg +1 · “Toasty Tips” +1");
+});
+
+test("the milestone toast shows the hat being worn and the user's own keycap", async ({ page }) => {
+  await page.setViewportSize({ width: 340, height: 96 });
+  for (const query of ["hat=crown", "pic"]) {
+    await page.goto(`/toast.html?lang=ko&${query}`);
+    await expect.poll(() => page.evaluate(() => window.__mock?.sent.some(([c]) => c === "toast_ready"))).toBe(true);
+    await page.evaluate(() => window.__mock.emit("toast-show", { keys: 10_000, hats: [], test: false }));
+    await expect(page.locator("#stage .still img").last()).toHaveAttribute("src", /^data:/, { timeout: 20_000 });
+  }
 });

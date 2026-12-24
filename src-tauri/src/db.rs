@@ -250,9 +250,28 @@ pub fn hit_counts(conn: &Connection, date: Option<&str>) -> Result<BTreeMap<Stri
     rows.collect()
 }
 
-/// Deletes the counts and hit records of one day, or of all days with `None`. Settings stay.
+/// Keys ever counted: the saved hours, and what clearing records has taken out of them. The hats go by it.
+pub fn total_keys(conn: &Connection) -> Result<u64> {
+    conn.query_row(
+        "SELECT COALESCE((SELECT value FROM settings WHERE key = 'keys_cleared'), 0)
+              + COALESCE((SELECT SUM(keys) FROM hourly), 0)",
+        [],
+        |r| r.get::<_, i64>(0).map(|n| n as u64),
+    )
+}
+
+/// Deletes the counts and hit records of one day, or of all days with `None`. Settings stay, and `total_keys` does
+/// not fall.
 pub fn clear(conn: &Connection, date: Option<&str>) -> Result<()> {
     let tx = conn.unchecked_transaction()?;
+    tx.execute(
+        "INSERT INTO settings (key, value)
+         SELECT 'keys_cleared',
+                COALESCE((SELECT value FROM settings WHERE key = 'keys_cleared'), 0) + COALESCE(SUM(keys), 0)
+         FROM hourly WHERE ?1 IS NULL OR date = ?1
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+        [date],
+    )?;
     for table in ["hourly", "key_daily", "key_hourly", "day_meta", "hit_daily"] {
         tx.execute(&format!("DELETE FROM {table} WHERE ?1 IS NULL OR date = ?1"), [date])?;
     }
@@ -287,10 +306,14 @@ mod tests {
                 !hit_counts(&conn, Some(date)).unwrap().is_empty(),
             ]
         };
+        assert_eq!(total_keys(&conn).unwrap(), 2);
         clear(&conn, Some("2026-12-08")).unwrap();
+        assert_eq!(total_keys(&conn).unwrap(), 2);
         assert_eq!(has("2026-12-08"), [false; 5]);
         assert_eq!(has("2026-12-07"), [true; 5]);
         clear(&conn, None).unwrap();
+        clear(&conn, None).unwrap();
+        assert_eq!(total_keys(&conn).unwrap(), 2);
         assert_eq!(has("2026-12-07"), [false; 5]);
         assert_eq!(get_setting(&conn, "language").unwrap().as_deref(), Some("ko"));
     }

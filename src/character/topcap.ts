@@ -83,8 +83,8 @@ export async function capViews(look: Look): Promise<HTMLCanvasElement[]> {
   return (await pictures([look], topView, poses, 208))[0]; // as the animals' pictures
 }
 
-/** The camera and the pose of the animals' stills (tools/render.ts), for those that wear a hat. */
-export async function hatStills(characters: CharId[], hat: Look["hat"]) {
+/** The camera and the pose of the animals' stills (tools/render.ts), for those that wear a hat or are one's own. */
+export async function frontStills(looks: Look[]) {
   const aim = (st: Stage) => {
     st.floor.visible = st.contact.visible = false;
     st.cam.fov = 20;
@@ -94,6 +94,8 @@ export async function hatStills(characters: CharId[], hat: Look["hat"]) {
   const pose = (ch: Character) => {
     for (let i = 0; i < 300; i++) ch.apply({ ...REST, mouth: ch.id === "duck" ? 0.25 : 0 }, 1 / 60);
   };
-  const looks = characters.map((character) => ({ character, own: null, hat }));
   return (await pictures(looks, aim, [pose], 192)).map(([c]) => c.toDataURL());
 }
+
+export const hatStills = (characters: CharId[], hat: Look["hat"]) =>
+  frontStills(characters.map((character) => ({ character, own: null, hat })));

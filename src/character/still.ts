@@ -26,10 +26,11 @@ export class Still {
     host.prepend(this.el);
   }
 
-  // A picture of the user's own covers the face, so it has no smiling version.
-  set({ character, own }: Look, happy = false) {
-    const src = (own ? PLAIN : happy ? HAPPY : STILLS)[character];
-    const image = own?.image ?? null;
+  // A picture of the user's own covers the face, so it has no smiling version. `drawn` is a picture taken on the spot
+  // of this look (topcap.ts), shown whole instead.
+  set({ character, own }: Look, happy = false, drawn?: string) {
+    const src = drawn ?? (own ? PLAIN : happy ? HAPPY : STILLS)[character];
+    const image = drawn ? null : (own?.image ?? null);
     if (this.shown?.src !== src || this.shown.image !== image) this.replace(src, image);
   }
 
