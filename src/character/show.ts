@@ -1019,14 +1019,7 @@ export class Show {
     this.kb.apply(p, dt);
     this.brawl.after(dt);
     this.touch(dt);
-    this.rest.after(
-      dt,
-      this.ch,
-      this.now,
-      this.away || this.id !== "blown" ? null : this.resting,
-      this.running ? this.heat : 0,
-      this.calm,
-    );
+    this.rest.after(dt, this.ch, this.now, this.away || this.id !== "blown" ? null : this.resting, this.calm);
     // The plaster goes on as it gets up, or as it is left lying: it sticks at once, with a small bump and no sparkle.
     if (this.fresh && !this.resting && !this.brawl.hits.down && (this.id !== "getup" || c.t >= PLASTER_AT)) {
       this.fresh = null;

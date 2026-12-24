@@ -281,3 +281,26 @@ for (const [percent, box] of [
     );
     for (const [name, near] of found) expect(near, `${name}: ${JSON.stringify(found)}`).toBeGreaterThan(0);
   });
+
+test("the cat grows no spikes, however hot it gets or when it bursts", async ({ page }) => {
+  await open(page, "&char=cat");
+  // The spikes were the only cones on the stage.
+  const cones = () =>
+    page.evaluate(() => {
+      let n = 0;
+      window.__stage.show.st.scene.traverseVisible((o) => (n += o.geometry?.type === "ConeGeometry"));
+      return n;
+    });
+  const fate = { boom: true, care: 0 };
+  for (const heat of [70, 90]) {
+    await rage(page, heat, null, fate);
+    await type(page);
+    await page.waitForTimeout(500);
+    expect(await cones()).toBe(0);
+    await stop(page);
+  }
+  await rage(page, 0, fate, null);
+  await page.waitForFunction(() => window.__stage.show.id === "blown");
+  await page.waitForTimeout(300);
+  expect(await cones()).toBe(0);
+});

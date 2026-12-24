@@ -839,11 +839,6 @@ export class Character {
     blob(steth, mat("#cfd6df", 0.2), [0.47, -0.04, 0.12], [0.1, 0.1, 0.05]);
   }
 
-  /** Matrix pinned to a point of the soft body, z pointing along `n`. */
-  pin(at: Vector3, n: Vector3, out: Matrix4) {
-    return this.frame(at, out, n);
-  }
-
   private skinPatch<M extends Material>(shape: Shape, material: M) {
     material.onBeforeCompile = (s) => inject(s, this.u, false);
     material.customProgramCacheKey = () => "patch";

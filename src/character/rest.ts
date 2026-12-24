@@ -5,8 +5,6 @@ import {
   BoxGeometry,
   CapsuleGeometry,
   CatmullRomCurve3,
-  ConeGeometry,
-  Color,
   CylinderGeometry,
   DoubleSide,
   Group,
@@ -22,14 +20,13 @@ import {
   type Scene,
 } from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { CHARS, plainSdf } from "./chars";
 import type { Fx } from "./fx";
 import type { Keyboard } from "./keyboard";
 import { brace, COLLAPSES, ending, type Ending } from "./brink";
 import { crash, flat, hand, headPoint, MOTIONS, sit, stand, throwCaps, topple, type Cue } from "./motions";
 import { purified, REVIVED_AT, Revive } from "./revive";
 import type { Character, Pose } from "./rig";
-import { clamp, grad, lerp, march, smooth } from "./sdf";
+import { clamp, lerp, smooth } from "./sdf";
 import { CURE_AT, Visit } from "./visit";
 import { CARE_FROM, DOWN_S, HAND_CARE, HAND_S, REVIVE_S, VISIT_FROM } from "./wounds";
 
@@ -288,9 +285,6 @@ export class Rest {
   private fx: Fx;
   private root = new Group(); // carries the props along with the character
   private props = makeProps();
-  private fur = new Group();
-  private spikes: { o: Group; at: Vector3; n: Vector3 }[] = [];
-  private furMat = mat("#5d5399", 0.7);
   private visit: Visit;
   private reviving: Revive;
   /** The doctor's visit is on the stage. */
@@ -305,36 +299,11 @@ export class Rest {
   constructor(scene: Scene, fx: Fx) {
     this.fx = fx;
     this.root.matrixAutoUpdate = false;
-    this.root.add(...this.props.all.flat(), this.fur);
+    this.root.add(...this.props.all.flat());
     scene.add(this.root);
-    this.makeFur();
     this.visit = new Visit(scene, fx);
     this.reviving = new Revive(scene);
     this.hide();
-  }
-
-  // Tufts that stand up round the cat's outline.
-  private makeFur() {
-    const f = plainSdf(CHARS.cat);
-    const tuft = new ConeGeometry(0.095, 0.24, 20).rotateX(PI / 2).translate(0, 0, 0.06);
-    const middle = [0, 0.8, -0.15];
-    for (const [z, from, to, n] of [
-      [-0.15, -0.35, PI + 0.35, 13],
-      [-0.5, -0.1, PI + 0.1, 9],
-    ])
-      for (let i = 0; i < n; i++) {
-        const a = lerp(from, to, i / (n - 1));
-        const dir = [-cos(a), -sin(a), 0];
-        const p = march(f, [cos(a) * 2.2, middle[1] + sin(a) * 2.2, z], dir);
-        const g = grad(f, p);
-        const o = new Group();
-        o.matrixAutoUpdate = false;
-        const cone = new Mesh(tuft, this.furMat);
-        cone.scale.setScalar(0.8 + ((i * 7) % 3) * 0.2);
-        o.add(cone);
-        this.fur.add(o);
-        this.spikes.push({ o, at: new Vector3().fromArray(p), n: new Vector3(g[0], g[1], g[2]) });
-      }
   }
 
   doctor(ch: Character) {
@@ -375,7 +344,6 @@ export class Rest {
   hide() {
     this.last = -1;
     for (const o of this.props.all.flat()) o.visible = false;
-    this.fur.visible = false;
     this.visit.hide();
     this.reviving.hide();
     this.visiting = false;
@@ -679,8 +647,8 @@ export class Rest {
     }
   }
 
-  /** Puts the props, the fur and the doctor in place, after the character has its pose. */
-  after(dt: number, ch: Character, now: number, b: Blown | null, heat: number, calm: boolean) {
+  /** Puts the props and the doctor in place, after the character has its pose. */
+  after(dt: number, ch: Character, now: number, b: Blown | null, calm: boolean) {
     const t = b ? this.elapsed(b) : 0;
     const from = b ? careFrom(b) : TREAT;
     const caring = !!b?.cure && !b.revive && t >= from && t <= BACK;
@@ -695,17 +663,6 @@ export class Rest {
     this.root.matrix.copy(ch.root.matrix);
     this.root.matrixWorldNeedsUpdate = true;
     this.root.visible = ch.root.visible;
-
-    this.fur.visible = ch.id === "cat" && ((!b && heat >= 60) || (!!b && !b.cure && t < POP + 0.2));
-    if (this.fur.visible) {
-      const grow = b ? 1.3 : heat >= 85 ? 1.15 : 0.7;
-      this.furMat.color.set("#5d5399").lerp(RED, b ? 0.55 : heat >= 85 ? 0.45 : 0.2);
-      for (const s of this.spikes) {
-        ch.pin(s.at, s.n, s.o.matrix);
-        s.o.matrix.multiply(M.makeScale(grow, grow, grow * (1 + (calm ? 0 : sin(now * 40 + s.at.x * 9) * 0.07))));
-        s.o.matrixWorldNeedsUpdate = true;
-      }
-    }
 
     const id = caring && !b!.hospital ? b!.care : -1;
     props.all.forEach((set, i) => set.forEach((o) => (o.visible = i === id)));
@@ -804,4 +761,3 @@ export class Rest {
 }
 
 const M = new Matrix4();
-const RED = new Color("#e8402c");
