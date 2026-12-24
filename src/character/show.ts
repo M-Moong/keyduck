@@ -20,9 +20,12 @@ import {
   ASIDE,
   FAVOURITES,
   FIDGETS,
+  HANG_TYPE,
+  HANGING,
   MOTIONS,
   PLAYS,
   SLEEPS,
+  WALL_PLAYS,
   wear,
   type Cue,
   type Fidget,
@@ -39,6 +42,7 @@ import { KB } from "./props";
 import type { BufferAttribute, BufferGeometry } from "three";
 import { LEG, REST, word, type Character, type Pose } from "./rig";
 import { geometry, makeStage } from "./scene";
+import { smooth } from "./sdf";
 import type { Hat } from "./hat";
 import type { Shape } from "./sdf";
 
@@ -126,6 +130,7 @@ export class Show {
   private aloneAt = 0;
   private sink = 0; // how far the ground is brought down to the bottom edge of the screen
   private footUp = 0; // how high both feet were in the last frame
+  private nudge = 0; // how far the games with the wall move it sideways, to meet the screen's edge
   /** Percent of the rage gauge. */
   heat = 0;
   private resting: Blown | null = null;
@@ -148,6 +153,8 @@ export class Show {
   private dwell = 0;
   private bags: Partial<Record<Group, Bag<MotionId>>> = {};
   private sideBags: Partial<Record<MotionId, Bag<MotionId>>> = {};
+  private wallBag = new Bag(WALL_PLAYS);
+  private wallTurn = false; // the next thing at a side is a game with the wall
   private change = new Change<Character>();
   private cap: Mesh<BufferGeometry, MeshPhysicalMaterial>;
   // The head's word while the keycap stands in for the head; the same size as on the head.
@@ -745,8 +752,12 @@ export class Show {
     this.hopCap = 0;
     // The keycap just hops; the work goes on with the next key after the change.
     const beaten = this.brawl.typed();
-    if (
+    // Hung from the wall, it answers up there for a moment before it comes down.
+    const hung = this.id === "wallHang" && c.t > HANGING[0] && c.t < HANGING[1];
+    if (!beaten && !this.away && hung && !this.brink.next && !this.calm) this.play("wallHangType", c.m.v);
+    else if (
       !beaten &&
+      !(this.id === "wallHangType" && c.t < HANG_TYPE) &&
       !this.away &&
       group !== "party" &&
       group !== "held" &&
@@ -937,8 +948,10 @@ export class Show {
     const side = edge.id === "wall" || edge.id === "nook";
     let id: MotionId;
     if (side) {
+      // Turn and turn about, on and off the wall: a game with it (with the headroom for one), then something else.
+      this.wallTurn = !this.wallTurn && (this.walls.top ?? 9) > 2.6;
       const all: MotionId[] = [...ASIDE, "stroll", "glance", "bounce", ...(edge.id === "wall" ? PLAYS : [])];
-      id = (this.sideBags[edge.id] ??= new Bag(all)).next();
+      id = this.wallTurn ? this.wallBag.next() : (this.sideBags[edge.id] ??= new Bag(all)).next();
       if (id === "stroll" && far <= 0.8) id = "glance";
     } else {
       const picks: MotionId[] = ["glance", "reach", "bounce"];
@@ -948,8 +961,8 @@ export class Show {
     // Not so late that it would put off falling asleep.
     if (this.now - this.lastStir + (MOTIONS[id].dur ?? 5) > this.sleepAfter) return;
     const stirred = this.lastStir;
-    // For the `aside` ones `v` is the side it is against, not the way it walks: the other side is out of the window.
-    this.play(id, ASIDE.includes(id) ? edge.side : d);
+    // For the `aside` ones and the wall games `v` is the side it is against, not the way it walks: the other side is out of the window.
+    this.play(id, ASIDE.includes(id) || WALL_PLAYS.includes(id) ? edge.side : d);
     Object.assign(this.c.m, { a: x0, p: x0 + d * far });
     this.alone = true;
     this.lastStir = stirred;
@@ -1026,6 +1039,7 @@ export class Show {
     this.ch.apply(p, dt);
     this.place(p);
     this.kb.apply(p, dt);
+    this.meetWall(dt);
     this.brawl.after(dt);
     this.touch(dt);
     this.rest.after(dt, this.ch, this.now, this.away || this.id !== "blown" ? null : this.resting, this.calm);
@@ -1062,6 +1076,28 @@ export class Show {
     this.footUp = up;
     this.quake *= Math.exp(-dt * 9);
     this.orbit += (this.orbitTo - this.orbit) * ease(dt, 9);
+  }
+
+  // Games with the wall: nothing of the character goes past the screen's edge at its side, and by `m.touch` (0 to 1)
+  // the furthest of it is right on it, whatever its shape or hat.
+  private meetWall(dt: number) {
+    let nudge = this.nudge * Math.exp(-dt * 13); // eased away once the game is over
+    const d = this.c.m.v ?? 1;
+    const wall = d < 0 ? this.walls.left : this.walls.right;
+    if (MOTIONS[this.id].solid && wall !== undefined) {
+      const { cam } = this.st;
+      const { width, box } = this.frame;
+      const unit = box.width / 3.5;
+      const at = box.x + box.width / 2 + d * wall * unit;
+      let past = -Infinity; // in pixels
+      this.ch.outline((q) => (past = Math.max(past, d * (((q.project(cam).x + 1) / 2) * width - at))));
+      // Coming from the pose at the edge, which is a little past it, it is not thrown back at once.
+      const keep = past > 0 ? smooth(0, 0.3, this.c.t) : (this.c.m.touch ?? 0);
+      nudge = (-d * past * keep) / unit;
+    }
+    this.nudge = Math.abs(nudge) < 1e-3 ? 0 : nudge;
+    this.ch.root.position.x += this.nudge;
+    if (this.id === "wallHangType") this.kb.group.position.x += this.nudge;
   }
 
   // Takes the hat off while something else is where it sits, and rests it on the floor rather than in it. Looked at
@@ -1230,7 +1266,7 @@ export class Show {
     const { blobs, shape } = this.st;
     // On the visit the whole character is moved across the stage and made smaller.
     this.ch.root.updateMatrix();
-    const moved = this.rest.visiting || p.size !== 1 ? this.ch.root.matrix : null;
+    const moved = this.rest.visiting || p.size !== 1 || this.nudge ? this.ch.root.matrix : null;
     const body = this.ch.bodyPoint(0, 0.5, 0);
     if (moved) body.applyMatrix4(moved);
     const size = Math.max(this.change.size, 0.5) * p.size;

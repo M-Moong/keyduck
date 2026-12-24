@@ -1164,6 +1164,71 @@ export class Character {
     return out;
   }
 
+  private hull?: number[];
+  private edge = new Vector3();
+  private inner = new Vector3();
+  private outer = new Vector3();
+  // The vertices that can be furthest out in any pose: of the body and of each half of each limb, the furthest in 26
+  // directions, as [x, y, z, bone, how much of the limb, how much of its outer half].
+  private hullOf(shape: Shape) {
+    const at = shape.attrs.position.data,
+      limb = shape.attrs.aLimb.data;
+    const dirs: P3[] = [];
+    for (const x of [-1, 0, 1])
+      for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) dirs.push([x, y, z]);
+    const best = new Map<string, [number, number]>(); // part and direction: how far, which vertex
+    for (let i = 0; i < at.length; i += 3) {
+      const part = limb[i + 1] < 0.5 ? "" : `${limb[i]}${limb[i + 2] > 0.5}`;
+      dirs.forEach(([x, y, z], d) => {
+        const far = at[i] * x + at[i + 1] * y + at[i + 2] * z;
+        const was = best.get(`${part} ${d}`);
+        if (!was || far > was[0]) best.set(`${part} ${d}`, [far, i]);
+      });
+    }
+    return [...new Set([...best.values()].map((b) => b[1]))].flatMap((i) => [
+      at[i],
+      at[i + 1],
+      at[i + 2],
+      limb[i],
+      limb[i + 1],
+      limb[i + 2],
+    ]);
+  }
+
+  /** Points of its outline, and of its hat, where they are on the stage now (the shader's skinning). */
+  outline(each: (p: Vector3) => void) {
+    const hull = (this.hull ??= this.hullOf(this.shapes.body));
+    const { edge: p, inner, outer } = this;
+    this.root.updateMatrix();
+    for (let i = 0; i < hull.length; i += 6) {
+      const x = hull[i],
+        y = hull[i + 1],
+        z = hull[i + 2],
+        bone = hull[i + 3],
+        w = hull[i + 4];
+      this.skin(x, y, z, p);
+      if (w > 0) {
+        outer.set(x, y, z).applyMatrix4(this.bones[bone + 1]);
+        inner.set(x, y, z).applyMatrix4(this.bones[bone]);
+        p.lerp(inner.lerp(outer, hull[i + 5]), w);
+      }
+      each(p.applyMatrix4(this.root.matrix));
+    }
+    // The beak or snout stands out of the body: its boxes' corners.
+    this.faceGroup.updateMatrixWorld();
+    this.faceGroup.traverseVisible((o) => {
+      const g = (o as Mesh).geometry;
+      if (!g) return;
+      if (!g.boundingBox) g.computeBoundingBox();
+      const { min, max } = g.boundingBox!;
+      for (let i = 0; i < 8; i++)
+        each(p.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(o.matrixWorld));
+    });
+    const hat = this.hat;
+    if (hat?.g.visible && hat.worn > 0.9)
+      for (const point of hat.points) each(p.copy(point).applyMatrix4(hat.g.matrix).applyMatrix4(this.root.matrix));
+  }
+
   bodyPoint(x: number, y: number, z: number) {
     return new Vector3(x, y, z).applyMatrix4(this.body);
   }

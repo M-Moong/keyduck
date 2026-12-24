@@ -193,26 +193,29 @@ for (const hat of BIGGEST)
       await prepare(page, who, hat);
       const acts = await page.evaluate(async () => {
         const { MOTIONS, FIDGETS } = await import("/src/character/motions.ts");
-        return [...document.querySelectorAll("#devpanel section button")]
-          .map((b) => b.dataset.act)
-          .filter((a) => !/^(marks:|char:|reset)/.test(a))
-          .map((a) => {
-            const m = a.startsWith("motion:") && MOTIONS[a.slice(7)];
-            const D = m
-              ? (m.dur ?? { nook: 26, ceil: 13, mask: 10, pillow: 8 }[a.slice(7)] ?? 5)
-              : a.startsWith("fall:")
-                ? 13
-                : a.startsWith("brink")
-                  ? 8
-                  : /^(care:|heal|ambulance|revive)/.test(a)
-                    ? 18
-                    : a.startsWith("fidget:")
-                      ? FIDGETS[a.slice(7)].d + 0.3
-                      : a === "pet:long"
-                        ? 11
-                        : 8;
-            return [a, D];
-          });
+        return (
+          [...document.querySelectorAll("#devpanel section button")]
+            .map((b) => b.dataset.act)
+            // Looking past the edge is what that one is for.
+            .filter((a) => !/^(marks:|char:|reset)|wallSpy/.test(a))
+            .map((a) => {
+              const m = a.startsWith("motion:") && MOTIONS[a.slice(7)];
+              const D = m
+                ? (m.dur ?? { nook: 26, ceil: 13, mask: 10, pillow: 8 }[a.slice(7)] ?? 5)
+                : a.startsWith("fall:")
+                  ? 13
+                  : a.startsWith("brink")
+                    ? 8
+                    : /^(care:|heal|ambulance|revive)/.test(a)
+                      ? 18
+                      : a.startsWith("fidget:")
+                        ? FIDGETS[a.slice(7)].d + 0.3
+                        : a === "pet:long"
+                          ? 11
+                          : 8;
+              return [a, D];
+            })
+        );
       });
       const found = await playAll(page, acts, (show, act) => {
         document.querySelector('#devpanel [data-act="reset"]').click();
@@ -248,10 +251,12 @@ for (const hat of BIGGEST)
       const found = [];
       for (const box of rooms) {
         await page.evaluate((b) => window.__mock.emit("overlay-room", { ...b, walls: [true, true, true, true] }), box);
+        // The games with the wall go with one at their side: only in the corner, the left one.
+        const here = box === rooms[0] ? acts.filter(([id]) => !id.startsWith("wall") || id === "wallslam") : acts;
         found.push(
-          ...(await playAll(page, acts, (show, id, group) => {
+          ...(await playAll(page, here, (show, id, group) => {
             show.setRunning(true);
-            show.play(id);
+            show.play(id, id.startsWith("wall") && id !== "wallslam" && id !== "wall" ? -1 : undefined);
             // Typing motions only go on while keys come in.
             const pace = { slow: 500, normal: 200, fast: 100 }[group];
             if (pace) window.__typing = setInterval(() => show.keys(1, 0.1), pace);

@@ -48,11 +48,13 @@ for (const [name, edges] of [
     await emit(page, "overlay-room", { ...far, ...edges });
     const base = edges.bottom ? "nook" : "wall";
     await expect.poll(() => motion(page)).toBe(base);
-    const { done, seen, reach } = await run(page, 270);
-    const early = new Set(done.filter((d) => d.at < 110).map((d) => d.id));
+    const { done, seen, reach } = await run(page, 540);
+    const early = new Set(done.filter((d) => d.at < 220).map((d) => d.id));
     expect(early.size).toBeGreaterThanOrEqual(5);
-    // One round of the bag: at a side the games with the keyboard are in it too, in a corner they are not.
-    const round = done.slice(0, base === "wall" ? 15 : 11).map((d) => d.id);
+    // Every other one is a game with the wall (wall-play.spec). One round of the rest: at a side the games with the
+    // keyboard are in it too, in a corner they are not.
+    const rest = done.map((d) => d.id).filter((id) => !id.startsWith("wall"));
+    const round = rest.slice(0, base === "wall" ? 15 : 11);
     expect(ASIDE.filter((id) => !round.includes(id))).toEqual([]);
     expect(seen).toContain(base); // and sits back down
     expect(reach).toBeLessThan(2.5); // never off to the other side of the screen, out of the window

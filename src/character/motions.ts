@@ -30,7 +30,7 @@ export interface Cue {
   side: number; // -1 or 1, changes with every key
   rate: number; // keys per second
   hitNow: boolean;
-  m: { a?: number; v?: number; p?: number }; // scratch values of the motion
+  m: { a?: number; v?: number; p?: number; touch?: number }; // scratch values of the motion
   shake(k: number): void;
   every(seconds: number): boolean;
   pass(at: number, u: number): boolean;
@@ -47,6 +47,7 @@ export interface Motion {
   bed?: boolean; // dozes off as it is: sleep does not take over
   deaf?: boolean; // keys do not go down on the keyboard
   alone?: boolean; // done by itself at an edge: the edge pose does not take over until it is over
+  solid?: boolean; // the screen's edge at its side (`m.v`) is a wall it cannot go past, and touches by `m.touch`
   fn(p: Pose, c: Cue): void;
   key?(c: Cue): number; // which key goes down
   hit?(c: Cue): void;
@@ -282,6 +283,86 @@ export function wear(p: Pose, c: Cue, heat: number, steaming: number, hush = 0) 
     if (c.every(0.9)) c.fx.breath(c.ch.bodyPoint(0, 0.6, 1.2));
   }
 }
+
+// The wall games are written for a wall on the right; on the left the whole pose is mirrored.
+const mirror = (p: Pose) => {
+  for (const k of ["x", "yaw", "roll", "fy", "fz", "bx", "tw", "lx", "wag", "kx", "kw", "kr"] as const) p[k] = -p[k];
+  [p.hLx, p.hRx] = [-p.hRx, -p.hLx];
+  [p.fLx, p.fRx] = [-p.fRx, -p.fLx];
+  [p.fLw, p.fRw] = [-p.fRw, -p.fLw];
+  for (const k of ["y", "z"] as const) {
+    [p[`hL${k}`], p[`hR${k}`]] = [p[`hR${k}`], p[`hL${k}`]];
+    [p[`fL${k}`], p[`fR${k}`]] = [p[`fR${k}`], p[`fL${k}`]];
+  }
+  [p.hbL, p.hbR] = [p.hbR, p.hbL];
+  [p.fLp, p.fRp] = [p.fRp, p.fLp];
+  [p.earL, p.earR] = [p.earR, p.earL];
+};
+// `W` is how far the screen's edge is from the middle of the box, `far` how far it may go from the wall.
+type WallFn = (p: Pose, c: Cue, W: number, t: number, far: number, d: number) => void;
+const atWall = (fn: WallFn) => (p: Pose, c: Cue) => {
+  const d = c.m.v ?? 1;
+  const W = (d < 0 ? c.walls.left : c.walls.right) ?? 1.5;
+  fn(p, c, W, c.t, c.m.p === undefined ? 1.3 : abs(c.m.p - (c.m.a ?? 0)), d);
+  if (d < 0) mirror(p);
+};
+const wallPlay = (dur: number, fn: WallFn): Motion => ({
+  group: "idle",
+  bare: true,
+  alone: true,
+  solid: true,
+  dur,
+  fn: atWall(fn),
+});
+// The one that goes past the edge on purpose.
+const peekOut = (dur: number, fn: WallFn): Motion => ({ ...wallPlay(dur, fn), solid: false });
+// Stands there, the feet under it.
+const upright = (p: Pose, x: number, y = 0) => {
+  at(p, x);
+  stand(p, y);
+};
+// Sat with its back to the wall as `lean` has it, `k` 0 standing.
+const rested = (p: Pose, c: Cue, W: number, k: number) => lean(p, { ...c, walls: { right: W } }, 1, k);
+// A paw against the wall, or anywhere else on the stage.
+const paw = (p: Pose, s: Side, k: number, x: number, y: number, z: number) => {
+  const m = s === "L" ? -1 : 1;
+  // From where it hangs beside the body, roughly, to the place on the stage.
+  p[`h${s}x`] = lerp(p.x + m * 1.15 * cos(p.yaw), x, k);
+  p[`h${s}y`] = lerp(p.y + 0.7, y, k);
+  p[`h${s}z`] = lerp(0.16 - m * 1.15 * sin(p.yaw), z, k);
+  p[`hb${s}`] = 0;
+};
+// A foot at a place on the stage, `w` and `q` which way it points and tips.
+const step = (p: Pose, s: Side, k: number, x: number, y: number, z: number, w: number, q: number) => {
+  p[`f${s}x`] = lerp(p[`f${s}x`], x, k);
+  p[`f${s}y`] = lerp(p[`f${s}y`], y, k);
+  p[`f${s}z`] = lerp(p[`f${s}z`], z, k);
+  p[`f${s}w`] = lerp(p[`f${s}w`], w, k);
+  p[`f${s}p`] = lerp(p[`f${s}p`], q, k);
+};
+
+/** While it hangs by one paw: keys typed now are answered up there first. */
+export const HANGING: [number, number] = [1.2, 6.6];
+/** For this long it types hanging, then it comes down. */
+export const HANG_TYPE = 0.75;
+const HIGH = 1.05;
+// Hung by the wall-side paw, `up` 0 on the floor and 1 up there.
+const hung = (p: Pose, c: Cue, W: number, up: number, k: number) => {
+  const t = c.calm ? 0 : c.clock;
+  const sway = sin(t * 2.3);
+  upright(p, W - lerp(1.02, 1.22, up) + sway * 0.04 * up, HIGH * up);
+  p.yaw = -0.2;
+  p.roll = -0.2 * up + sway * 0.07 * up;
+  p.sq += 0.13 * up + sin(t * 4.6) * 0.015;
+  paw(p, "R", k, W, HIGH * up + 2.45, 0.3);
+  for (const s of ["L", "R"] as const) {
+    const m = s === "L" ? -1 : 1;
+    p[`f${s}y`] += (max(0, sin(t * 3.1 + m * 1.4)) * 0.2 - 0.08) * up;
+    p[`f${s}x`] += sway * 0.12 * up;
+  }
+  p.tailUp = -0.5 * up;
+  p.wag = sway * 0.6;
+};
 
 const defs = {
   // The gauge filled: rest.ts moves the character while this one stands.
@@ -742,6 +823,243 @@ const defs = {
     p.ly = c.look.y * cross;
     p.mouth = 0.16;
     p.wag = sin(t * 4) * 0.4;
+  }),
+  // ───────── games with the wall at a side or in a lower corner (`wander` in show.ts). `v` is the side.
+  // Scrabbles up the wall in three pulls, loses its grip and slides back down.
+  wallClimb: wallPlay(6.5, (p, c, W, t, _far, d) => {
+    const near = smooth(0, 0.6, t) * smooth(6, 5.3, t);
+    const slide = clamp((t - 4.1) / 0.9) ** 2;
+    const pull = smooth(1, 1.5, t) * 0.4 + smooth(1.9, 2.4, t) * 0.4 + smooth(2.8, 3.3, t) * 0.35;
+    const h = pull * (1 - slide);
+    const off = smooth(0.02, 0.3, h); // the feet have left the floor
+    const busy = smooth(0.8, 1.1, t) * smooth(3.9, 3.5, t);
+    const scrabble = sin(t * 9) * busy;
+    c.m.touch = near * smooth(0.6, 1, t);
+    rested(p, c, W, 1 - smooth(0, 0.5, t) * smooth(6.5, 5.6, t));
+    const k = 1 - smooth(0, 0.5, t) * smooth(6.5, 5.6, t);
+    if (k < 1) {
+      const q = { ...REST };
+      upright(q, W - lerp(1.02, 1.12, near), h);
+      q.yaw = 1.25 * near;
+      q.roll = -0.08 * near + scrabble * 0.04;
+      q.sq = scrabble * 0.04 - bump((t - 5.05) / 0.45) * 0.2 + sin(c.clock * 2.2) * 0.02;
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        paw(q, s, near * smooth(0.4, 0.9, t), W - 0.14, h + 1.45 + m * scrabble * 0.28, -m * 0.42);
+        step(q, s, off, W - 0.3, h + 0.02 + max(0, m * scrabble) * 0.25, -m * 0.38, 1.3, -0.7);
+      }
+      for (const key of Object.keys(q) as (keyof Pose)[]) p[key] = lerp(q[key], p[key], k);
+    }
+    const falling = smooth(4.1, 4.35, t) * smooth(5.2, 5, t);
+    p.brow = max(busy, falling);
+    p.browA = busy - falling;
+    p.hot = 0.6 * busy;
+    p.mouth = 0.14 + 0.4 * busy * abs(scrabble) + 0.6 * falling;
+    p.open = 1 + 0.2 * falling;
+    p.lx = 0.8 * near;
+    p.ly = 0.9 * busy - 0.5 * falling;
+    p.earL = p.earR = -0.5 * max(busy, falling);
+    p.wag = scrabble * 0.7;
+    if (busy > 0.5 && c.every(0.4)) c.fx.sweat(c.ch.bodyPoint(0, 1.3, 0.2), 0.8);
+    if (c.pass(5.05, t)) crash(c, d * (W - 1.1), 0.3, 0.45);
+  }),
+  // Takes a step back, leaps, kicks off the wall, turns over once in the air, lands and hops back.
+  wallKick: wallPlay(4.6, (p, c, W, t, far, d) => {
+    const x0 = W - 1.02;
+    const from = x0 - min(0.45, far);
+    const to = x0 - min(1.5, far);
+    const leap = smooth(0.85, 1.15, t);
+    const u = clamp((t - 1.38) / 0.85); // the flight
+    const home = clamp((t - 3.1) / 1);
+    const air = smooth(1.38, 1.55, t) * smooth(2.23, 2.05, t);
+    const push = leap * smooth(1.5, 1.38, t);
+    c.m.touch = push;
+    const up = smooth(0, 0.45, t) * smooth(4.6, 4.2, t);
+    const y = t < 1.38 ? 0.55 * leap + bump(leap) * 0.15 : 0.55 * (1 - u) + 0.75 * bump(u);
+    const x = t < 1.38 ? lerp(lerp(x0, from, smooth(0.25, 0.75, t)), W - 1.08, leap) : lerp(W - 1.08, to, u);
+    rested(p, c, W, 1 - up);
+    const back = lerp(to, x0, smooth(0, 1, home));
+    const hops = abs(sin(home * PI * 3)) * 0.22;
+    if (up > 0) {
+      const q = { ...REST };
+      upright(q, t < 3.1 ? x : back, t < 3.1 ? y : hops);
+      q.yaw = 1.1 * smooth(0.2, 0.6, t) * smooth(1.5, 1.38, t) + 0.8 * bump(home);
+      q.roll = 0.32 * push;
+      q.fz = u < 1 ? 2 * PI * smooth(0, 1, u) : 0;
+      // Crouches before the leap and on the wall, and gives on landing.
+      q.sq = -0.2 * bump((t - 0.6) / 0.4) - 0.22 * bump((t - 1.12) / 0.3) - 0.24 * bump((t - 2.2) / 0.4);
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        step(q, s, push, W - 0.3, 0.42 + m * 0.2, -m * 0.3, 1.4, -1);
+        // In the air the feet go over with it, tucked up.
+        step(q, s, air, m * 0.42, 0.22, 0.2, m * 0.22, -0.3);
+      }
+      q.fb = air;
+      const proud = smooth(2.45, 2.65, t) * smooth(3.15, 2.95, t);
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        const rise = max(air * 0.6, proud);
+        hand(q, s, m * lerp(1.22, 1.15, rise), lerp(0.34, 1.6, rise), 0.3, 1);
+      }
+      for (const key of Object.keys(q) as (keyof Pose)[]) p[key] = lerp(p[key], q[key], up);
+      p.happy = proud > 0.5 ? 1 : 0;
+      p.mouth = 0.14 + 0.45 * max(air, proud);
+      p.brow = push;
+      p.browA = push;
+      p.open = 1 + 0.15 * air;
+      p.lx = push;
+      p.earL = p.earR = 0.4 * proud - 0.5 * air;
+      p.wag = sin(t * 14) * 0.6 * proud;
+    }
+    if (c.pass(1.15, t)) {
+      c.fx.dust(d * (W - 0.15), 0.6, 0.4, 8, 0.7);
+      c.shake(0.04);
+    }
+    if (c.pass(2.23, t)) crash(c, d * to, 0.3, 0.5);
+  }),
+  // Jumps up, catches the wall high with one paw and dangles there.
+  wallHang: wallPlay(8, (p, c, W, t) => {
+    const up = t < HANGING[1] ? smooth(0.8, 1.15, t) : 1 - clamp((t - HANGING[1]) / 0.4) ** 2;
+    hung(p, c, W, up, smooth(0.55, 1, t) * smooth(6.9, 6.6, t));
+    c.m.touch = smooth(0.9, 1.2, t) * smooth(6.9, 6.6, t);
+    const k = 1 - smooth(0, 0.45, t) * smooth(8, 7.3, t);
+    if (k > 0) {
+      const q = { ...p };
+      rested(p, c, W, k);
+      for (const key of Object.keys(q) as (keyof Pose)[]) p[key] = lerp(q[key], p[key], k);
+    }
+    p.sq += -0.18 * bump((t - 0.5) / 0.35) - 0.22 * bump((t - 6.95) / 0.45);
+    const see = smooth(2.6, 3.2, t) * smooth(5.4, 4.8, t);
+    p.lx = c.look.x * (1 - see) - 0.8 * see;
+    p.ly = lerp(0.6, -0.7, see);
+    p.happy = see > 0.5 && sin(t * 5) > 0 ? 1 : 0;
+    p.mouth = 0.18 + see * 0.2;
+    if (c.pass(7, t)) crash(c, 0, 0.3, 0.2);
+  }),
+  // Keys came while it hung: it taps them with its free paw up there, then drops to the keyboard.
+  wallHangType: {
+    group: "greet",
+    solid: true,
+    dur: HANG_TYPE + 0.35,
+    fn: atWall((p, c, W, t) => {
+      const down = clamp((t - HANG_TYPE) / 0.35) ** 2;
+      hung(p, c, W, 1 - down, 1 - smooth(0, 0.6, down));
+      c.m.touch = 1 - smooth(0, 0.6, down);
+      // The keyboard is up there to meet the paw, and comes down with it.
+      p.kx = lerp(W - 1.95, 0, down);
+      p.ky = lerp(HIGH + 0.15, 0, down);
+      p.kz = lerp(1.25, 1.42, down);
+      p.ks = lerp(0.62, 1, down);
+      paw(p, "L", 1 - down, p.x - 0.75, p.ky + 0.34 + 0.35 * (1 - strike(c.ht)), 1.3);
+      p.ly = -0.8 * (1 - down);
+      p.lx = -0.5 * (1 - down);
+      p.mouth = 0.25;
+      p.brow = 0.5;
+    }),
+  },
+  // Cartwheels up into a handstand with its feet on the wall, holds it, and comes down dizzy.
+  wallStand: wallPlay(7.2, (p, c, W, t, _far, d) => {
+    const k = smooth(0.55, 1.35, t) * smooth(5.9, 5.1, t);
+    const held = smooth(1.35, 1.8, t) * smooth(5.1, 4.7, t);
+    const wobble = sin(t * 5.5) * 0.045 * held;
+    c.m.touch = smooth(1.1, 1.5, t) * smooth(5.4, 5, t);
+    const sitting = 1 - smooth(0, 0.45, t) * smooth(7.2, 6.4, t);
+    rested(p, c, W, sitting);
+    const q = { ...REST };
+    // Over, it stands further from the wall than half way round, where it lies flat.
+    upright(q, lerp(W - 1.02, W - 1.2, k) - bump(k) * 0.5, -0.1 * k + bump(k) * 0.12);
+    q.fz = (PI - 0.35) * k + wobble;
+    q.sq = sin(t * 4) * 0.02 * held;
+    for (const s of ["L", "R"] as const) {
+      const m = s === "L" ? -1 : 1;
+      // The left arm and foot end up on the wall side.
+      paw(q, s, smooth(0.45, 0.95, t) * smooth(6, 5.5, t), q.x - m * 0.9, 0.24, 0.45);
+      const kick = sin(t * 3.4 + m * 1.6) * held;
+      // The legs lean over to the wall together.
+      step(q, s, k, m * 0.3 - 0.55 + kick * 0.08, -0.3 - max(0, kick) * 0.1, 0.05, m * 0.3, 0);
+    }
+    q.fb = k;
+    for (const key of Object.keys(q) as (keyof Pose)[]) p[key] = lerp(q[key], p[key], sitting);
+    const dizzy = smooth(5.9, 6.1, t) * smooth(6.9, 6.6, t);
+    p.hot = 0.8 * smooth(1.5, 4.8, t) * held;
+    p.tw += sin(t * 11) * 0.25 * dizzy;
+    p.swirl = dizzy > 0.5 ? 1 : 0;
+    p.happy = held > 0.5 && sin(t * 1.9) > 0.3 ? 1 : 0;
+    p.brow = held * 0.6;
+    p.mouth = 0.16 + 0.3 * held + 0.2 * dizzy;
+    p.tailUp = 0.3 * k;
+    p.wag = sin(t * 6) * 0.5 * held;
+    p.earL = p.earR = -0.4 * k;
+    if (c.pass(1.35, t)) c.fx.dust(d * (W - 0.15), 2, 0.3, 6, 0.6);
+    if (c.pass(5.85, t)) crash(c, d * (W - 1.2), 0.3, 0.25);
+  }),
+  // Puts all of itself into pushing the wall, gets nowhere, turns round and slides down against it.
+  wallPush: wallPlay(8, (p, c, W, t, _far, d) => {
+    const near = smooth(0, 0.6, t);
+    const turned = smooth(4.2, 4.9, t);
+    const push = smooth(0.7, 1.1, t) * smooth(4.2, 3.8, t);
+    const strain = push * (1 + smooth(2.4, 3.4, t));
+    const slip = bump((t - 2.3) / 0.5);
+    const shake = sin(t * 38) * strain;
+    const tired = smooth(4.4, 5.6, t);
+    c.m.touch = push;
+    rested(p, c, W, 1 - near * (1 - smooth(4.9, 5.8, t)));
+    const k = near * (1 - smooth(4.9, 5.8, t));
+    if (k > 0) {
+      const q = { ...REST };
+      upright(q, W - lerp(1.02, 1.3, push));
+      q.yaw = lerp(1.25 * near, -0.6, turned);
+      q.roll = -0.24 * push - 0.1 * slip + shake * 0.008;
+      q.sq = -0.06 * push + shake * 0.012 + sin(c.clock * 2.2) * 0.02;
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        const scrape = max(0, sin(t * 8 + (m * PI) / 2)) * smooth(2.4, 2.8, t) * push;
+        paw(q, s, push, W - 0.14, 1.05 + m * 0.04 - slip * 0.25, -m * 0.45);
+        step(q, s, push, q.x - 0.25 + m * 0.3 - scrape * 0.3, 0.04 + scrape * 0.05, -m * 0.4, 1.3, 0);
+      }
+      for (const key of Object.keys(q) as (keyof Pose)[]) p[key] = lerp(p[key], q[key], k);
+    }
+    const puff = tired * smooth(8, 6.5, t);
+    p.sq += sin(t * 6) * 0.045 * puff;
+    p.hot = 0.85 * max(push * smooth(1, 3.5, t), puff * 0.8);
+    p.squint = strain > 1.3 ? 1 : 0;
+    p.brow = max(push, puff);
+    p.browA = push - puff;
+    p.mouth = 0.14 + 0.25 * push + puff * (0.45 + sin(t * 6) * 0.15);
+    p.tongue = puff > 0.4 ? 1 : 0;
+    p.lid = 0.3 * puff;
+    p.lx = push - 0.3 * turned;
+    p.earL = p.earR = -0.6 * max(push, puff);
+    if (push > 0.5 && c.every(0.45)) c.fx.sweat(c.ch.bodyPoint(0, 1.3, 0.2), 0.7 + strain * 0.2);
+    if (c.pass(5.7, t)) crash(c, d * (W - 1.2), 0.3, 0.25);
+  }),
+  // Leans out past the edge of the screen for a look, half of it still to be seen, and comes back.
+  wallSpy: peekOut(6.5, (p, c, W, t) => {
+    const out = smooth(0.7, 1.8, t) * smooth(5.4, 4.4, t);
+    // Twice it draws back a little, and looks again.
+    const shy = bump((t - 2.6) / 0.7) + bump((t - 3.6) / 0.5);
+    const x = lerp(W - 1.02, W - 0.2, out * (1 - shy * 0.3));
+    const up = smooth(0, 0.6, t) * smooth(6.5, 5.6, t);
+    const walking = bump((t - 0.7) / 1.1) + bump((t - 4.4) / 1);
+    rested(p, c, W, 1 - up);
+    if (up > 0) {
+      const q = { ...REST };
+      upright(q, x);
+      q.yaw = -0.1 * out;
+      q.roll = -0.2 * out + sin(t * 2) * 0.02;
+      q.sq = sin(c.clock * 2.2) * 0.02;
+      for (const s of ["L", "R"] as const) {
+        const m = s === "L" ? -1 : 1;
+        q[`f${s}y`] += max(0, sin(t * 11) * m) * 0.12 * min(1, walking);
+      }
+      for (const key of Object.keys(q) as (keyof Pose)[]) p[key] = lerp(p[key], q[key], up);
+    }
+    p.lx = out;
+    p.ly = 0.2 * out + sin(t * 3) * 0.3 * out;
+    p.open = 1 + 0.15 * out - shy * 0.3;
+    p.mouth = 0.14 + 0.25 * shy;
+    p.earL = p.earR = 0.5 * out - shy;
+    p.wag = sin(t * 5) * 0.5 * out;
   }),
   // Lost its grip: down it comes, lands on its seat, and picks itself up.
   drop: {
@@ -3670,3 +3988,4 @@ export const PLAYS: MotionId[] = ["balance", "slot", "slide", "pluck"];
 export const SLEEPS: MotionId[] = ["sleep", "mask", "pillow"];
 /** Against a side or in a lower corner, seated and getting up. */
 export const ASIDE: MotionId[] = ["lookAbout", "lookUp", "kick", "leanStretch", "peer", "hug", "knock", "reseat"];
+export const WALL_PLAYS: MotionId[] = ["wallClimb", "wallKick", "wallHang", "wallStand", "wallPush", "wallSpy"];
