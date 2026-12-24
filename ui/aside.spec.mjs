@@ -25,15 +25,17 @@ const run = (page, seconds) =>
     show.sideBags = {};
     show.sleepAfter = 1e9;
     const done = [];
+    let reach = 0; // how far from its place it got, in the scene's units
     const seen = new Set();
     let was = show.alone;
     for (let i = 0; i < s * 30; i++) {
       show.step(1 / 30);
       seen.add(show.id);
+      reach = Math.max(reach, Math.abs(show.pose.x));
       if (show.alone && !was) done.push({ id: show.id, at: i / 30 });
       was = show.alone;
     }
-    return { done, seen: [...seen] };
+    return { done, seen: [...seen], reach };
   }, seconds);
 
 for (const [name, edges] of [
@@ -46,13 +48,14 @@ for (const [name, edges] of [
     await emit(page, "overlay-room", { ...far, ...edges });
     const base = edges.bottom ? "nook" : "wall";
     await expect.poll(() => motion(page)).toBe(base);
-    const { done, seen } = await run(page, 270);
+    const { done, seen, reach } = await run(page, 270);
     const early = new Set(done.filter((d) => d.at < 110).map((d) => d.id));
     expect(early.size).toBeGreaterThanOrEqual(5);
     // One round of the bag: at a side the games with the keyboard are in it too, in a corner they are not.
     const round = done.slice(0, base === "wall" ? 15 : 11).map((d) => d.id);
     expect(ASIDE.filter((id) => !round.includes(id))).toEqual([]);
     expect(seen).toContain(base); // and sits back down
+    expect(reach).toBeLessThan(2.5); // never off to the other side of the screen, out of the window
   });
 }
 

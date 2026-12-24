@@ -944,7 +944,8 @@ export class Show {
     // Not so late that it would put off falling asleep.
     if (this.now - this.lastStir + (MOTIONS[id].dur ?? 5) > this.sleepAfter) return;
     const stirred = this.lastStir;
-    this.play(id, d);
+    // For the `aside` ones `v` is the side it is against, not the way it walks: the other side is out of the window.
+    this.play(id, ASIDE.includes(id) ? edge.side : d);
     Object.assign(this.c.m, { a: x0, p: x0 + d * far });
     this.alone = true;
     this.lastStir = stirred;
