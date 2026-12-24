@@ -152,7 +152,7 @@ function judge(got, id, what) {
     expect(got.past, `never looked past the edge: ${info}`).toBeGreaterThan(0.5);
     expect(got.half, `more than half gone: ${info}`).toBeLessThan(0.1);
   } else {
-    expect(got.past, `into the wall: ${info}`).toBeLessThan(0.2);
+    expect(got.past, `into the wall: ${info}`).toBeLessThanOrEqual(0.12);
     expect(got.past, `never touched the wall: ${info}`).toBeGreaterThan(-0.1);
   }
 }

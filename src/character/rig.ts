@@ -1168,6 +1168,7 @@ export class Character {
   private edge = new Vector3();
   private inner = new Vector3();
   private outer = new Vector3();
+  private placed = m4();
   // The vertices that can be furthest out in any pose: of the body and of each half of each limb, the furthest in 26
   // directions, as [x, y, z, bone, how much of the limb, how much of its outer half].
   private hullOf(shape: Shape) {
@@ -1215,14 +1216,16 @@ export class Character {
       each(p.applyMatrix4(this.root.matrix));
     }
     // The beak or snout stands out of the body: its boxes' corners.
-    this.faceGroup.updateMatrixWorld();
+    // (their place in the character, not `matrixWorld`: that still has where it stood in the frame drawn before)
     this.faceGroup.traverseVisible((o) => {
       const g = (o as Mesh).geometry;
       if (!g) return;
       if (!g.boundingBox) g.computeBoundingBox();
       const { min, max } = g.boundingBox!;
+      const to = this.placed.copy(o.matrix);
+      for (let n = o.parent; n; n = n === this.root ? null : n.parent) to.premultiply(n.matrix);
       for (let i = 0; i < 8; i++)
-        each(p.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(o.matrixWorld));
+        each(p.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(to));
     });
     const hat = this.hat;
     if (hat?.g.visible && hat.worn > 0.9)
