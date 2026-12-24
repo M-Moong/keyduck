@@ -157,6 +157,27 @@ const FACE: Partial<Record<Spot, [number, number]>> = {
   hip: [0.45, 0.24],
 };
 
+/** How far from a mark a bruise still counts as under it. */
+const UNDER = 0.5;
+/** The bruise under the mark at `spot`: the nearest one on the front within reach, or -1. */
+export function under(spot: Spot, bruises: readonly { p: number[] }[]) {
+  const at = FACE[spot];
+  let best = -1,
+    near = UNDER;
+  if (at)
+    bruises.forEach(({ p }, i) => {
+      const d = Math.hypot(p[0] - at[0], p[1] - at[1]);
+      if (p[2] > 0 && d < near) [best, near] = [i, d];
+    });
+  return best;
+}
+
+/** Seconds a mark takes to come off (its bruise fades as long), and of those how long one end lifts first. */
+export const PEEL_S = 1.2;
+const LIFT_S = 0.45;
+/** Half the width of a mark: it hinges on one end. */
+const END = 0.15;
+
 const M = new Matrix4();
 const T = new Matrix4();
 const Z = new Vector3(0, 0, 1);
@@ -178,6 +199,7 @@ export class Marks {
   private root = new Group(); // follows the character
   private items = new Map<Spot, Item>();
   private straps = new Group(); // the wrapping across the body, when all spots are taken
+  private leaving: { it: Item; t: number }[] = []; // coming off
   private held: Spot | null = null;
   private all = false;
 
@@ -227,6 +249,60 @@ export class Marks {
     this.held = null;
   }
 
+  /** The mark at `spot` comes off by itself: one end lifts, then it drops away and fades. */
+  peel(spot: Spot) {
+    const it = this.items.get(spot);
+    if (!it) return;
+    this.items.delete(spot);
+    if (!it.g.visible) {
+      this.root.remove(it.g);
+      return;
+    }
+    // Its own materials: the others share theirs and stay as they are.
+    it.g.traverse((o) => {
+      if (!(o instanceof Mesh)) return;
+      o.material = (o.material as Material).clone();
+      o.material.transparent = true;
+      o.castShadow = false;
+    });
+    this.leaving.push({ it, t: 0 });
+  }
+
+  /** Another character: nothing of the last one is left falling. */
+  drop() {
+    for (const l of this.leaving) this.discard(l.it);
+    this.leaving = [];
+  }
+
+  private discard(it: Item) {
+    this.root.remove(it.g);
+    it.g.traverse((o) => o instanceof Mesh && (o.material as Material).dispose());
+  }
+
+  private fall(ch: Character, dt: number, calm: boolean) {
+    this.leaving = this.leaving.filter((l) => {
+      l.t += dt;
+      if (l.t >= PEEL_S) {
+        this.discard(l.it);
+        return false;
+      }
+      const { it } = l;
+      const k = this.size(it, it.wrapped);
+      const down = calm ? 0 : smooth(LIFT_S, PEEL_S, l.t);
+      this.place(ch, it, M);
+      if (!calm)
+        M.multiply(T.makeTranslation(END, 0, down * 0.2))
+          .multiply(T.makeRotationY(smooth(0, LIFT_S, l.t) * 0.9))
+          .multiply(T.makeTranslation(-END, 0, 0));
+      it.g.matrix.copy(M).multiply(T.makeScale(k, k, k));
+      it.g.matrix.elements[13] -= down * down * 0.35;
+      it.g.matrixWorldNeedsUpdate = true;
+      const opacity = 1 - smooth(calm ? 0 : LIFT_S, PEEL_S, l.t);
+      it.g.traverse((o) => o instanceof Mesh && ((o.material as Material).opacity = opacity));
+      return true;
+    });
+  }
+
   /** Where on the stage the mark at `spot` is, or null while it is not drawn. */
   where(spot: Spot) {
     const it = this.items.get(spot);
@@ -265,12 +341,13 @@ export class Marks {
   }
 
   /** A mark stays at its own spot until it is treated; what the body is in front of is left to the depth buffer. */
-  after(ch: Character, dt: number, visible: boolean) {
+  after(ch: Character, dt: number, visible: boolean, calm: boolean) {
     ch.root.updateMatrix();
     this.root.matrix.copy(ch.root.matrix);
     this.root.matrixWorldNeedsUpdate = true;
     this.root.visible = visible;
     if (!visible) return;
+    this.fall(ch, dt, calm);
     for (const it of this.items.values()) {
       it.g.visible = it.spot !== this.held;
       if (!it.g.visible) {

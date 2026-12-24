@@ -382,10 +382,13 @@ function markHinted() {
 const voice = () => (settings.picture?.on ? "own" : settings.character);
 const petted = new Set<string>(); // who has been petted since the window opened
 
+let mendedAt = 0;
+
 function onPet(r: Extract<Report, { type: "pet" }>) {
   markHinted();
   const who = settings.character;
-  if (blown) return;
+  // The line for a mark that has just come off is left up.
+  if (blown || Date.now() - mendedAt < HIT_SAY_GAP) return;
   if (r.makeup) sayHit("makeup");
   else if (r.nth === 1 && !petted.has(who)) sayHit("petfirst");
   else if (r.area !== "head" && (r.nth === 1 || r.nth % 3 === 0)) sayHit(r.area === "cheek" ? "petcheek" : "petbelly");
@@ -520,6 +523,10 @@ function onReport(r: Report) {
   if (r.type === "brink" || r.type === "phew") return sayBrink(r.type);
   updateKit(); // down, up again, or cured: the button goes by it
   if (r.type === "stroked") return void record(["pet"], 0); // one petting: from the hand coming down to its lifting
+  if (r.type === "mended") {
+    mendedAt = Date.now();
+    return rageLine("mend", HEAL_LINES.stroke);
+  }
   if (r.type === "healed" || r.type === "visited") {
     if (r.type === "healed" && r.hand) rageLine("healice", HEAL_LINES.ice);
     else rageLine("healdone", HEAL_LINES.done);
@@ -914,7 +921,8 @@ function renderAll() {
 function applyLayout() {
   if (!overlay) root.dataset.layout = settings.layout;
   root.toggleAttribute("data-quiet", !settings.overlay_bubble);
-  root.toggleAttribute("data-no-cure", settings.show_cure === false);
+  // Only the character over the desktop: the dashboard always offers a treatment.
+  root.toggleAttribute("data-no-cure", overlay && settings.show_cure === false);
   document
     .querySelectorAll<HTMLButtonElement>("[data-set-layout]")
     .forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.setLayout === settings.layout)));

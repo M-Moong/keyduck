@@ -86,6 +86,22 @@ export function save(store: Pick<Storage, "setItem">, who: string, wounds: reado
   }
 }
 
+// Stroked long enough without a break, the latest mark comes off; and another after as long again.
+export const MEND_S = 8;
+/** A hand stopped or lifted for longer than this starts the count over. */
+export const MEND_GAP_S = 1;
+/** Counts `dt` of a hand that is `moving` over the character; true each time a mark is due. */
+export function stroke(c: { t: number; gap: number }, moving: boolean, dt: number) {
+  if (!moving) {
+    if ((c.gap += dt) > MEND_GAP_S) c.t = 0;
+    return false;
+  }
+  c.gap = 0;
+  if ((c.t += dt) < MEND_S) return false;
+  c.t -= MEND_S;
+  return true;
+}
+
 // A blow that lands hard leaves a bruise on the skin where it hit. It stays until a treatment takes it off; with too many
 // it is never one that goes, the nearest one only goes deeper (bigger and darker) instead.
 export interface Bruise {

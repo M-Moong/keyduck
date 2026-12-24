@@ -4,6 +4,7 @@ import { Mesh, MeshStandardMaterial, Vector3, type BufferGeometry, type Group, t
 import type { CharId } from "./chars";
 import { starGeometry, type Fx } from "./fx";
 import { Hits, THROWN, WEAPONS, type Outcome, type Weapon } from "./hit";
+import { PEEL_S } from "./marks";
 import { MOTIONS, type Cue, type MotionId } from "./motions";
 import type { Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
@@ -15,6 +16,7 @@ import { glove, makeWeapon } from "./weapons";
 export type Report =
   | { type: "hit"; outcome: Outcome; weapon: Weapon; combo: number; ko: boolean; typing: boolean; x: number; y: number }
   | { type: "pet"; nth: number; makeup: boolean; area: "head" | "cheek" | "belly" } // nth: how many pats in this go; makeup: it had been beaten
+  | { type: "mended" } // stroked long enough: a mark has come off
   | { type: "stroked" } // the hand was lifted: one petting is over
   | { type: "up"; variant: number }
   | { type: "sulk" }
@@ -93,6 +95,7 @@ export class Brawl {
   };
   private dodge: { t: number; push: number } | null = null; // apart from react, so the next hit does not cut it short
   private tears = 0; // seconds of crying left
+  private relief = 0; // seconds of looking comforted left, after a mark came off
   private halo: Mesh[] = [];
   private gloves = [glove(-1), glove(1)];
   private gloved = 0; // seconds the gloves stay on after a block
@@ -390,6 +393,16 @@ export class Brawl {
     }
   }
 
+  /** The petting hand is on it and it is taking it. */
+  get rubbing() {
+    return this.rub.on;
+  }
+
+  /** A mark has just come off: eyes closed and a little sigh, over whatever it is doing. */
+  soothe() {
+    this.relief = 1.8;
+  }
+
   /** Which part the hand is on: the belly low down, a cheek to the side, otherwise the head. */
   private area(): "head" | "cheek" | "belly" {
     const { x, y } = this.rub;
@@ -421,6 +434,7 @@ export class Brawl {
     } else if (was === "calm" && ["cry", "strike", "guard"].includes(this.show.id)) this.show.home();
     this.tears -= dt;
     this.gloved -= dt;
+    this.relief = Math.max(0, this.relief - dt);
     if (this.dodge && (this.dodge.t += dt) > DODGE_TIME + 0.4) this.dodge = null;
     const rub = this.rub;
     rub.k += ((rub.on ? 1 : 0) - rub.k) * (1 - Math.exp(-dt * (rub.on ? 9 : 4)));
@@ -464,6 +478,14 @@ export class Brawl {
     }
     if (this.rub.k > 0.01 && !hurt && !this.show.blown) this.rubbed(p, c, who, soft);
     else if (this.rub.near > 0.02 && !hurt) this.watch(p);
+    if (this.relief && !hurt) {
+      const k = smooth(0, 0.4, this.relief) * smooth(0, 0.25, 1.8 - this.relief);
+      p.happy = Math.max(p.happy, k);
+      p.blush = Math.max(p.blush, k);
+      p.mouth = lerp(p.mouth, 0.1, k);
+      p.sq += 0.05 * k * soft;
+      p.y -= 0.04 * k * soft;
+    }
     if (this.dodge && !hurt) this.evade(p, this.dodge.t, this.dodge.push, who, soft);
     const r = this.react;
     if (r) this.takeIt(p, c, r, who, soft, hurt, typing);
@@ -836,6 +858,12 @@ export class Brawl {
     ch.bruises.forEach((b) => (b.visible = false));
     if (shown)
       this.show.bruised.forEach(({ p, n, level }, i) => ch.stick(i, p, n, 1 + (level - 1) * 0.18, 0.62 + level * 0.1));
+    const gone = this.show.healing;
+    if (shown && gone) {
+      const { p, n, level } = gone.bruise;
+      const left = 1 - gone.t / PEEL_S;
+      ch.stick(this.show.bruised.length, p, n, 1 + (level - 1) * 0.18, (0.62 + level * 0.1) * left);
+    }
   }
 }
 

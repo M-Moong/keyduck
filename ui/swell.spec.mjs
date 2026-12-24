@@ -90,8 +90,8 @@ test("the hand button shows with a swelling and ice takes it away, the marks sta
   await expect.poll(() => state(page), { timeout: 30000 }).toEqual({ marks: 1, swell: 0 });
 });
 
-test("with the setting off no treatment button shows", async ({ page }) => {
-  await open(page, "&nocure");
+test("with the setting off no treatment button shows over the desktop", async ({ page }) => {
+  await open(page, "&nocure&window=overlay");
   await page.evaluate(() => {
     localStorage.setItem(
       `wounds.${window.__stage.show.ch.id}`,
@@ -217,7 +217,7 @@ test("over the desktop the buttons grow and shrink with the character, whole bes
   }
 });
 
-test("the settings switch hides and shows both buttons, and the choice is kept", async ({ page }) => {
+test("the settings switch is kept, and the dashboard shows both buttons either way", async ({ page }) => {
   await open(page);
   await wound(page, 5);
   await seed(page, 3);
@@ -229,8 +229,8 @@ test("the settings switch hides and shows both buttons, and the choice is kept",
   await expect(toggle).toBeVisible();
   await expect(box).toBeChecked();
   await toggle.click();
-  await expect(page.locator("#kit")).toBeHidden();
-  await expect(page.locator("#ice")).toBeHidden();
+  await expect(page.locator("#kit")).toBeVisible();
+  await expect(page.locator("#ice")).toBeVisible();
   expect(await page.evaluate(() => window.__mock.settings.show_cure)).toBe(false);
   await toggle.click();
   await expect(page.locator("#kit")).toBeVisible();

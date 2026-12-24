@@ -721,6 +721,12 @@ export const HEAL_LINES = {
     ["말끔해졌어요!", "Good as new!"],
     ["이제 안 아파요!", "It doesn't hurt anymore!"],
   ],
+  // A mark stroked off.
+  stroke: [
+    ["하아~ 편안해", "Ahh~ so comfy"],
+    ["쓰담쓰담이 약이네", "Pats are good medicine"],
+    ["덕분에 하나 나았어", "One less ouch, thanks to you"],
+  ],
   // The swollen hands off the ice.
   ice: [
     ["시원하다~", "So cool~"],

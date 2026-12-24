@@ -911,6 +911,13 @@ export class Character {
     return mesh;
   }
 
+  /** Puts the skin of bruise `from` at `to`, so that neither it nor the ones after have to be laid again. */
+  moveBruise(from: number, to: number) {
+    if (from >= this.bruises.length) return;
+    this.bruises.splice(to, 0, ...this.bruises.splice(from, 1));
+    this.stuck.splice(to, 0, ...this.stuck.splice(from, 1));
+  }
+
   /** Lays bruise `i` on the skin at `p`, facing `n` (as modelled), `scale` of its usual size and `opacity` deep; it follows the body from there. */
   stick(i: number, p: P3, n: P3, scale: number, opacity: number) {
     while (this.bruises.length <= i) this.makeBruise();

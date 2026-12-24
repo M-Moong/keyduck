@@ -32,7 +32,7 @@ import {
 } from "./motions";
 import { Bag, Mood, pickPause, type Pause } from "./mood";
 import { PauseProps } from "./pause";
-import { Marks } from "./marks";
+import { Marks, PEEL_S, under } from "./marks";
 import { Rest, type Blown } from "./rest";
 import * as wounds from "./wounds";
 import { KB } from "./props";
@@ -109,6 +109,10 @@ export class Show {
   /** How swollen the hands are, from keyboard downs: apart from the marks. */
   swell: wounds.Swell = wounds.CALM;
   private fresh: wounds.Spot | null = null;
+  /** The bruise fading away under a mark that was stroked off. */
+  healing: { bruise: wounds.Bruise; t: number } | null = null;
+  private stroked = { t: 0, gap: 0 };
+  private hand = { x: 0, y: 0, still: 1 }; // where the petting hand last moved, and seconds since
   /** Who is being treated and still has the marks on. */
   patient: string | null = null;
   private mended = 0; // marks the running treatment has taken off the picture
@@ -243,6 +247,9 @@ export class Show {
     this.lastStir = this.now;
     this.brawl.reset();
     this.fresh = null;
+    this.healing = null;
+    this.stroked.t = 0;
+    this.marks.drop();
     this.marked = wounds.load(storage(), ch.id);
     this.bruised = wounds.loadBruises(storage(), ch.id);
     this.marks.set(this.marked);
@@ -368,6 +375,26 @@ export class Show {
     wounds.save(storage(), this.ch.id, next);
     this.fresh = next[next.length - 1].spot;
     this.marks.set(next, this.fresh);
+  }
+
+  // Stroked long enough: the latest mark comes off, and the bruise under it fades. The swelling is for the ice.
+  private mendOne() {
+    const last = this.marked[this.marked.length - 1];
+    if (!last) return;
+    this.marked = this.marked.slice(0, -1);
+    wounds.save(storage(), this.ch.id, this.marked);
+    if (this.fresh === last.spot) this.fresh = null;
+    this.marks.peel(last.spot);
+    this.marks.set(this.marked, this.fresh);
+    const i = under(last.spot, this.bruised);
+    if (i >= 0) {
+      this.healing = { bruise: this.bruised[i], t: 0 };
+      this.bruised = this.bruised.filter((_, k) => k !== i);
+      wounds.saveBruises(storage(), this.ch.id, this.bruised);
+      this.ch.moveBruise(i, this.bruised.length);
+    }
+    this.brawl.soothe();
+    this.brawl.onReport?.({ type: "mended" });
   }
 
   /** A hard blow at `p` (facing `n`) leaves a bruise, or deepens the one there. */
@@ -630,6 +657,13 @@ export class Show {
     const depth = D.dot(target.sub(cam.position));
     const touching = !!at && h.down && h.on;
     this.brawl.touching(touching, at, dt);
+    // Only a hand on the move counts: the pointer itself, as the character stirs under a hand that is held still.
+    const last = this.hand;
+    last.still = h.px === last.x && h.py === last.y ? last.still + dt : 0;
+    last.x = h.px;
+    last.y = h.py;
+    if (wounds.stroke(this.stroked, this.brawl.rubbing && last.still < 0.25, dt)) this.mendOne();
+    if (this.healing && (this.healing.t += dt) >= PEEL_S) this.healing = null;
     h.step(dt, cam, this.frame.width, this.frame.height, depth, this.calm, this.brawl.rubSpeed);
   }
 
@@ -1001,7 +1035,7 @@ export class Show {
     }
     if (!this.resting) this.kb.group.visible = this.kb.loose.visible = !MOTIONS[this.id].bare;
     this.st.floor.visible = this.st.contact.visible = !MOTIONS[this.id].afloat;
-    this.marks.after(this.ch, dt, !this.away && this.ch.root.visible);
+    this.marks.after(this.ch, dt, !this.away && this.ch.root.visible, this.calm);
     this.pauseProps.after(this.away ? null : this.id, this.ch, c.t);
     if (this.resting && this.id === "blown") {
       this.mend(this.resting);
