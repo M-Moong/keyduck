@@ -552,7 +552,7 @@ function onReport(r: Report) {
     sayHit("groan");
     return void record(["hit", r.weapon], 0);
   }
-  if (r.outcome !== "hit" && r.outcome !== "crit") return sayHit(r.outcome === "miss" ? "dodge" : r.outcome);
+  if (r.outcome !== "hit" && r.outcome !== "crit") return sayHit(r.outcome === "miss" ? "dodge" : r.outcome, r.variant); // each counter has its own line
   sayHit(r.ko ? "ko" : r.typing ? "typing" : r.outcome === "crit" ? "crit" : r.combo >= 5 ? "combo" : "hit");
   if (++hitsSeen === HINT_AFTER && !hinted()) {
     markHinted();

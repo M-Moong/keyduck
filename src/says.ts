@@ -437,9 +437,9 @@ const HIT_ANIMALS = {
       ["훌쩍… 안 울었다냥.", "Sniff… not crying."],
     ],
     kotype: [
-      ["들어와 봐라냥.", "Come at me."],
-      ["가드 올렸다냥.", "My guard is up."],
-      ["글러브 맛 좀 볼 테냥?", "Want a taste of these?"],
+      ["지켜보고 있다냥.", "I'm watching you."],
+      ["흥, 삐졌다냥.", "Hmph. Sulking."],
+      ["볼 빵빵해졌다냥.", "My cheeks are all puffed."],
       ["타자는 나중이다냥.", "Typing can wait."],
     ],
     dodge: [
@@ -449,14 +449,14 @@ const HIT_ANIMALS = {
     ],
     // Only the cat blocks and strikes back.
     block: [
-      ["막았다냥. 훗.", "Blocked. Heh."],
-      ["어림없다냥.", "Not a chance."],
-      ["가드는 완벽하다냥.", "My guard is perfect."],
+      ["빼꼼. 다 막았다냥.", "Peek. All blocked."],
+      ["얼굴은 안 된다냥.", "Not the face."],
+      ["…끝났냥?", "…Is it over?"],
     ],
     counter: [
-      ["냥펀치다냥!", "Take this, cat punch!"],
-      ["받은 건 갚는다냥!", "Right back at you!"],
-      ["앞발 매운맛이다냥!", "Taste my paw!"],
+      ["톡톡! 냥펀치다냥.", "Tap tap! Cat punch."],
+      ["톡. 흥이다냥.", "Tap. Hmph."],
+      ["저리 가라냥~!", "Shoo, shoo!"],
     ],
     // Petted after a beating: all is forgiven.
     makeup: [

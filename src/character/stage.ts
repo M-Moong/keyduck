@@ -616,10 +616,7 @@ export class Stage {
       const y = Math.max(24, Math.min(r.y + c.y - h.y - 24, h.height - 24));
       if (r.outcome === "miss") this.pop("MISS", "miss", x, y);
       else if (r.outcome === "block") this.pop("BLOCK", "block", x, y);
-      else if (r.outcome === "counter") {
-        this.pop("", "claws", h.width / 2, h.height / 2);
-        if (!calm.matches) this.shake = [-9, 7, -2.5];
-      } else if (r.outcome === "crit") {
+      else if (r.outcome === "crit") {
         this.pop("CRITICAL!", "crit", h.width / 2, h.height * 0.08);
         if (!calm.matches) this.shake = [16, -12, 4];
       }

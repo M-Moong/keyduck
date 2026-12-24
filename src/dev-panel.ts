@@ -11,6 +11,7 @@ import { COLLAPSES, type Blown } from "./character/rest";
 import type { Show } from "./character/show";
 import type { Stage } from "./character/stage";
 import { STYLES } from "./character/strikes";
+import { SWATS } from "./character/swat";
 import * as wounds from "./character/wounds";
 
 export interface DevHooks {
@@ -133,7 +134,7 @@ const NAMES: Record<MotionId, string> = {
   getup: "일어나기",
   cry: "울며 치기 (강아지)",
   strike: "파업 (오리)",
-  guard: "가드 (고양이)",
+  guard: "삐짐 (고양이)",
   flip: "공중제비",
   trophy: "트로피",
   disco: "디스코",
@@ -569,7 +570,11 @@ export function mountDevPanel(h: DevHooks) {
         ["dizzy:stars", "별 보임", () => hit("hand", "hit", { daze: (h) => h.starsAt - 1 })],
         ["miss", "피하기 (MISS)", () => hit("hand", "miss")],
         ["block", "막기 (고양이)", () => hit("hand", "block")],
-        ["counter", "반격 (고양이)", () => hit("hand", "counter")],
+        ...["냥펀치", "새침", "솜방망이"].map((name, i): Act => [
+          `counter:${SWATS[i]}`,
+          `반격 · ${name} (고양이)`,
+          () => play(2500, (show) => ((show.brawl.swats = i), blow(show, "hand", "counter"))),
+        ]),
       ],
     ],
     ["크리티컬", [["critnow", "크리티컬 바로 일으키기", critNow]]],

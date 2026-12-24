@@ -311,9 +311,8 @@ test("in English too", async ({ page }) => {
 test("a photo keycap is no cat: no cat keycap on the way to it, and it never strikes back", async ({ page }) => {
   await open(page);
   // The dev panel's own button, on the duck.
-  await page.evaluate(() => document.querySelector('#devpanel [data-act="counter"]').click());
+  await page.evaluate(() => document.querySelector('#devpanel [data-act="counter:punch"]').click());
   await expect(page.locator("#stage .pop.miss")).toBeAttached();
-  await expect(page.locator("#stage .pop.claws")).toHaveCount(0);
   await page.evaluate(() => document.querySelector('#devpanel [data-act="reset"]').click());
 
   await panel(page);

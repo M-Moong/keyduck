@@ -8,6 +8,7 @@ import { KB, PITCH } from "./props";
 import { LEG, REST, type Character, type Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 import { BOILING, HOT, WARM } from "./mood";
+import { sulk } from "./swat";
 
 export type Group =
   "idle" | "paused" | "slow" | "normal" | "fast" | "pant" | "collapse" | "party" | "greet" | "hurt" | "blown" | "held";
@@ -3410,7 +3411,7 @@ const defs = {
           p.brow = smooth(1.9, 2.2, t);
           p.browA = p.brow;
         } else {
-          // Springs up with a twist and lands lightly, gloves up: round two.
+          // Springs up with a twist and lands lightly, paws up: round two.
           rise(0.1, 0.5);
           const j = clamp((t - 0.2) / 0.6);
           stand(p, 4 * j * (1 - j) * 0.85 * k);
@@ -3485,29 +3486,12 @@ const defs = {
       p.kw = 0.55 * k;
     },
   },
-  // The cat leaves the keyboard where it is and puts its gloves up. brawl.ts draws the gloves.
+  // The cat leaves the keyboard where it is and sulks at you.
   guard: {
     group: "hurt",
     deaf: true,
     fn(p, c) {
-      const b = abs(sin(c.t * 7.5));
-      const jab = strike(c.ht, 0.06, 0.22);
-      stand(p, b * 0.07);
-      p.sq = b * 0.05 - 0.06;
-      p.x = sin(c.t * 3.75) * 0.14;
-      p.bx = sin(c.t * 3.75) * -0.1;
-      p.bz = 0.12;
-      p.kz = 1.75;
-      const j = c.side < 0 ? jab : 0,
-        r = c.side > 0 ? jab : 0;
-      hand(p, "L", -0.62 + j * 0.25, 0.72 + sin(c.t * 7.5) * 0.06, 1.2 + j * 0.8, 1);
-      hand(p, "R", 0.62 - r * 0.25, 0.72 - sin(c.t * 7.5) * 0.06, 1.2 + r * 0.8, 1);
-      p.brow = 1;
-      p.browA = 1;
-      p.lid = 0.4;
-      p.earL = p.earR = -0.8;
-      p.tailUp = 1;
-      p.wag = sin(c.t * 5);
+      sulk(p, c.t, c.calm);
     },
   },
 

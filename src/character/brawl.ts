@@ -10,11 +10,22 @@ import type { Pose } from "./rig";
 import { clamp, lerp, smooth } from "./sdf";
 import type { Show } from "./show";
 import { CRIT_SHOW, hitStop, pickStyle, STYLES, swingK, type Style } from "./strikes";
+import { swat, SWATS, type Swat } from "./swat";
 import { MOVES } from "./swing";
-import { glove, makeWeapon } from "./weapons";
+import { makeWeapon } from "./weapons";
 
 export type Report =
-  | { type: "hit"; outcome: Outcome; weapon: Weapon; combo: number; ko: boolean; typing: boolean; x: number; y: number }
+  | {
+      type: "hit";
+      outcome: Outcome;
+      weapon: Weapon;
+      combo: number;
+      ko: boolean;
+      typing: boolean;
+      x: number;
+      y: number;
+      variant?: number;
+    } // variant: which of the SWATS
   | { type: "pet"; nth: number; makeup: boolean; area: "head" | "cheek" | "belly" } // nth: how many pats in this go; makeup: it had been beaten
   | { type: "mended" } // stroked long enough: a mark has come off
   | { type: "stroked" } // the hand was lifted: one petting is over
@@ -54,6 +65,7 @@ interface Reaction {
   weapon?: Weapon;
   style?: Style;
   outcome: Outcome;
+  swat?: Swat;
   combo: number;
   end?: "press" | "fly"; // a critical with its close-up: squashed, then off and back
 }
@@ -97,8 +109,7 @@ export class Brawl {
   private tears = 0; // seconds of crying left
   private relief = 0; // seconds of looking comforted left, after a mark came off
   private halo: Mesh[] = [];
-  private gloves = [glove(-1), glove(1)];
-  private gloved = 0; // seconds the gloves stay on after a block
+  swats = 0; // counters so far: the three take turns
   private flew = false;
 
   constructor(
@@ -118,7 +129,7 @@ export class Brawl {
       emissiveIntensity: 0.45,
     });
     this.halo = [0, 1, 2, 3].map(() => new Mesh(star, gold));
-    const all = [...Object.values(this.spare).flat(), ...this.halo, ...this.gloves];
+    const all = [...Object.values(this.spare).flat(), ...this.halo];
     for (const o of all) {
       o.visible = false;
       scene.add(o);
@@ -132,13 +143,13 @@ export class Brawl {
     this.show.ch?.unpress();
     this.rub.on = false;
     this.rub.k = this.rub.t = 0;
-    this.tears = this.freeze = this.gloved = 0;
+    this.tears = this.freeze = 0;
   }
 
   /** What a blow has left behind, for another window to carry on from. */
   snapshot() {
-    const { tears, gloved } = this;
-    return { hits: this.hits.save(this.now), tears, gloved };
+    const { tears, swats } = this;
+    return { hits: this.hits.save(this.now), tears, swats };
   }
 
   restore({ hits, ...left }: ReturnType<Brawl["snapshot"]>) {
@@ -205,6 +216,7 @@ export class Brawl {
     swing.land = () => {
       const close = this.crit?.swing === swing ? this.crit : null;
       if (close) Object.assign(close, { phase: "press", left: CRIT_SHOW.press });
+      const variant = r.outcome === "counter" ? this.swats++ % SWATS.length : undefined;
       if (r.outcome !== "miss")
         this.react = {
           t: 0,
@@ -212,10 +224,10 @@ export class Brawl {
           weapon,
           style,
           outcome: r.outcome,
+          swat: variant === undefined ? undefined : SWATS[variant],
           combo: r.combo,
           end: close ? "press" : undefined,
         };
-      if (r.outcome === "block" || r.outcome === "counter") this.gloved = this.hits.grudge ? 1.2 : 0;
       if (r.outcome === "hit" || r.outcome === "crit") {
         this.feel(weapon, style, -from, at, r.outcome === "crit", r.combo, typing);
         if (!THROWN.has(weapon) && !close) swing.beats = [...(style.beats ?? [])];
@@ -234,7 +246,7 @@ export class Brawl {
         }
       }
       if (r.ko && !close) show.fall(); // else when it is let up
-      this.onReport?.({ type: "hit", weapon, typing, x: px, y: py, ...r });
+      this.onReport?.({ type: "hit", weapon, typing, x: px, y: py, variant, ...r });
     };
     this.swings.push(swing);
     if (closeUp) {
@@ -377,7 +389,7 @@ export class Brawl {
         show.stir(0);
         const makeup = this.hits.down || this.hits.grudge || this.hits.daze >= this.hits.wobblyAt || this.tears > 0;
         this.hits.reset();
-        this.tears = this.gloved = 0;
+        this.tears = 0;
         this.react = null;
         show.ch.kick("s", 3);
         this.fx.love(show.ch.headTop());
@@ -436,7 +448,6 @@ export class Brawl {
       this.onReport?.({ type: "up", variant });
     } else if (was === "calm" && ["cry", "strike", "guard"].includes(this.show.id)) this.show.home();
     this.tears -= dt;
-    this.gloved -= dt;
     this.relief = Math.max(0, this.relief - dt);
     if (this.dodge && (this.dodge.t += dt) > DODGE_TIME + 0.4) this.dodge = null;
     const rub = this.rub;
@@ -650,26 +661,7 @@ export class Brawl {
       return;
     }
     if (r.outcome === "block" || r.outcome === "counter") {
-      // Gloves or paws up in front of the face; a counter shoots one out at the viewer.
-      const k = smooth(0, 0.07, t) * smooth(0.9, 0.6, t);
-      const swipe = r.outcome === "counter" ? bump((t - 0.12) / 0.42) : 0;
-      for (const s of [-1, 1]) {
-        const S = s < 0 ? "L" : "R";
-        const punch = s === -d ? swipe : 0;
-        p[`h${S}x`] = lerp(p[`h${S}x`], s * lerp(0.36, 0.1, punch), k);
-        p[`h${S}y`] = lerp(p[`h${S}y`], lerp(0.82, 1.0, punch), k);
-        p[`h${S}z`] = lerp(p[`h${S}z`], lerp(1.2, 2.4, punch), k);
-        p[`hb${S}`] = lerp(p[`hb${S}`], 1, k);
-      }
-      p.bz += (swipe * 0.45 - (1 - swipe) * 0.1) * k * soft;
-      if (k > 0.3) {
-        p.happy = 0;
-        p.brow = 1;
-        p.browA = 1;
-        p.lid = 0.35;
-        p.mouth = swipe * 0.8;
-        p.earL = p.earR = -0.8;
-      }
+      swat(p, r.swat ?? "block", t, -d, this.calm);
       return;
     }
 
@@ -810,7 +802,7 @@ export class Brawl {
     for (const s of [...this.swings]) this.putAway(s);
   }
 
-  /** Moves the weapons, stars, gloves and marks, after the character has its pose. */
+  /** Moves the weapons, stars and marks, after the character has its pose. */
   after(dt: number) {
     for (const s of [...this.swings]) {
       s.t += dt;
@@ -851,12 +843,6 @@ export class Brawl {
       o.rotation.y = -a;
       o.rotation.z = a * 0.7;
       o.scale.setScalar(0.12);
-    });
-
-    const gloves = shown && ch.id === "cat" && (this.show.id === "guard" || this.gloved > 0);
-    this.gloves.forEach((o, i) => {
-      o.visible = gloves;
-      if (gloves) o.position.copy(ch.hand(i ? 1 : -1));
     });
 
     ch.bruises.forEach((b) => (b.visible = false));

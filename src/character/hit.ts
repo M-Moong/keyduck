@@ -14,7 +14,7 @@ export const KO_MIN = 30;
 export const KO_MAX = 50;
 export const COMBO_GAP = 1.5; // a longer pause ends the combo and lets the head clear
 export const DOWN = 5; // lying after a KO by hitting (a keyboard down is DOWN_S in wounds.ts); nothing that happens in the meantime makes it longer
-export const GRUDGE = 7; // without a hit this long after getting up, all is forgiven
+export const GRUDGE = 7; // this long after getting up all is forgiven, hit or not
 const CLEARS = 10; // dizziness lost per second of peace
 
 // "down": a hit on someone lying there; it is counted as a hit and does nothing else.
@@ -25,8 +25,8 @@ export type Dizzy = "fine" | "wobbly" | "stars" | "ko";
 const DODGE: Record<CharId | "guard", [number, number, number]> = {
   duck: [0, 0, 0.07],
   dog: [0, 0, 0.04],
-  cat: [0, 0.08, 0.12],
-  guard: [0.4, 0.3, 0],
+  cat: [0, 0.04, 0.12],
+  guard: [0.25, 0.12, 0],
 };
 
 export class Hits {
@@ -38,6 +38,7 @@ export class Hits {
   private last = -99;
   private downUntil = 0;
   private grudgeUntil = 0;
+  private countered = false; // no counter right after a counter
 
   constructor(random: () => number = Math.random) {
     this.random = random;
@@ -69,12 +70,14 @@ export class Hits {
     if (this.down) return { outcome: "down", combo: 0, ko: false };
     if (now - this.last > COMBO_GAP) this.combo = 0;
     this.last = now;
-    if (this.grudge) this.grudgeUntil = now + GRUDGE;
     const [block, counter, miss] = DODGE[who === "cat" && this.grudge ? "guard" : who];
     // Rolled when the blow starts, and before the dodge: a critical cannot be dodged, blocked or countered.
     const crit = random() < CRIT; // the same for every weapon
     const r = crit ? 1 : random();
-    const dodge = r < block ? "block" : r < block + counter ? "counter" : r < block + counter + miss ? "miss" : null;
+    let dodge: Outcome | null =
+      r < block ? "block" : r < block + counter ? "counter" : r < block + counter + miss ? "miss" : null;
+    if (dodge === "counter" && this.countered) dodge = null;
+    this.countered = dodge === "counter";
     if (dodge) return { outcome: dodge, combo: this.combo, ko: false };
     this.combo++;
     let ko = false;
@@ -114,6 +117,7 @@ export class Hits {
       last: this.last - now,
       down: left(this.downUntil),
       grudge: left(this.grudgeUntil),
+      countered: this.countered,
     };
   }
   load(now: number, s: ReturnType<Hits["save"]>) {
@@ -123,6 +127,7 @@ export class Hits {
     this.last = now + s.last;
     this.downUntil = s.down && now + s.down;
     this.grudgeUntil = s.grudge && now + s.grudge;
+    this.countered = s.countered;
   }
 
   /** Petting makes up at once; so does another character. */
@@ -130,5 +135,6 @@ export class Hits {
     if (this.down) this.koAt = this.draw(); // petted up from a KO
     this.combo = this.daze = this.downUntil = this.grudgeUntil = 0;
     this.last = -99;
+    this.countered = false;
   }
 }

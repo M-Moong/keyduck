@@ -82,13 +82,69 @@ test("up again after the KO, forgiving after the grudge, at once when petted", (
   assert.ok(!h.grudge && !h.down);
 });
 
+// The cat, knocked out and up again, at time 30.
+const sulking = () => {
+  const h = new Hits();
+  for (let i = 0; i < h.koAt; i++) h.hit(25, "cat", rolls(0.99, 0.99));
+  h.step(25 + DOWN, 0.1);
+  return h;
+};
+
+// Numbers that repeat from run to run.
+const seeded = (n) => () => (n = (n * 48271) % 2147483647) / 2147483647;
+
+test("hit however much, the grudge ends 7 seconds after getting up", () => {
+  const h = sulking();
+  const random = seeded(7);
+  let calm = 0;
+  for (let t = 30; t < 40 && !calm; t += 0.1) {
+    h.daze = 0; // a new knockout would be a new grudge
+    h.hit(t, "cat", random);
+    if (h.step(t, 0.1) === "calm") calm = t;
+  }
+  assert.ok(Math.abs(calm - 30 - GRUDGE) < 0.15, `calm at ${calm}`);
+});
+
+test("sulking it blocks a quarter and counters 12%, never dodges and never counters twice in a row", () => {
+  const h = sulking();
+  const random = seeded(11);
+  const n = { block: 0, counter: 0, hit: 0, miss: 0, crit: 0 };
+  let last = "";
+  let free = 0;
+  for (let i = 0; i < 100_000; i++) {
+    h.daze = 0; // no knockout in between
+    const { outcome } = h.hit(30, "cat", random);
+    assert.ok(!(last === "counter" && outcome === "counter"));
+    if (last !== "counter") free++;
+    n[outcome]++;
+    last = outcome;
+  }
+  assert.equal(n.miss, 0);
+  assert.ok(Math.abs(n.block / 100_000 - 0.25) < 0.01, `block ${n.block}`);
+  assert.ok(Math.abs(n.counter / free - 0.12) < 0.01, `counter ${n.counter}`);
+});
+
+test("at peace it counters 4% and dodges 12%", () => {
+  const outcome = (r) => new Hits().hit(0, "cat", rolls(0.99, r)).outcome;
+  assert.deepEqual(
+    [outcome(0.039), outcome(0.041), outcome(0.159), outcome(0.161)],
+    ["counter", "miss", "miss", "hit"],
+  );
+});
+
+test("the counter just given is carried to another window", () => {
+  const h = sulking();
+  assert.equal(h.hit(30, "cat", rolls(0.99, 0.3)).outcome, "counter");
+  const other = new Hits();
+  other.load(100, h.save(30));
+  assert.equal(other.hit(100, "cat", rolls(0.99, 0.3)).outcome, "hit");
+});
+
 test("the cat on its guard blocks and strikes back far more", () => {
   const outcome = (h, r) => h.hit(30, "cat", rolls(0.99, r)).outcome;
   assert.equal(outcome(new Hits(), 0.3), "hit");
-  const guard = new Hits();
-  for (let i = 0; i < guard.koAt; i++) guard.hit(25, "cat", rolls(0.99, 0.99));
-  guard.step(25 + DOWN, 0.1);
-  assert.deepEqual([outcome(guard, 0.3), outcome(guard, 0.6), outcome(guard, 0.8)], ["block", "counter", "hit"]);
+  const guard = sulking();
+  assert.deepEqual([outcome(guard, 0.2), outcome(guard, 0.3), outcome(guard, 0.5)], ["block", "counter", "hit"]);
   // The others never block or strike back.
   for (const who of ["duck", "dog"])
     for (let r = 0; r < 1; r += 0.01)

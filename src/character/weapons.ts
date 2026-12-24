@@ -1,4 +1,4 @@
-// What the character is hit with, the cat's boxing gloves, and the marks that stay for a while.
+// What the character is hit with, and the marks that stay for a while.
 // Soft, chubby shapes from plain geometry. Each weapon's striking part is at its origin.
 import {
   CapsuleGeometry,
@@ -178,13 +178,3 @@ export const makeWeapon = (id: Weapon, key: BufferGeometry): Group =>
         : id === "rubber"
           ? big(rubber(), 1.15)
           : big(plunger(), 1.15);
-
-/** A boxing glove, thumb towards the middle of the body (`s` -1 left, 1 right). */
-export function glove(s: number) {
-  const g = new Group();
-  const red = soft("#ef3b4d", 0.3);
-  add(g, ball, red, [0, 0.05, 0], [0.27, 0.29, 0.25]);
-  add(g, ball, red, [-s * 0.2, -0.04, 0.08], [0.11, 0.15, 0.12]);
-  add(g, new CylinderGeometry(0.18, 0.2, 0.15, 48), soft("#ffffff"), [0, -0.25, 0]);
-  return g;
-}
